@@ -20,7 +20,7 @@ public sealed partial class KubernetesApi
     {
         ResourceDescriptor descriptor = T.Descriptor;
         using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, name, null), null,
-            RequestKind.Read, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+            RequestKind.Read, "get", descriptor.Plural, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return null;
@@ -60,7 +60,7 @@ public sealed partial class KubernetesApi
             query.Add("resourceVersionMatch", "NotOlderThan");
         }
         using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, null, null, query.ToString()), null,
-            RequestKind.Read, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+            RequestKind.Read, "list", descriptor.Plural, cancellationToken).ConfigureAwait(false);
         if (!response.Message.IsSuccessStatusCode)
         {
             throw await ErrorAsync(response, "LIST", Describe(descriptor, ns, null)).ConfigureAwait(false);
@@ -124,7 +124,7 @@ public sealed partial class KubernetesApi
         string? ns = NamespaceOf(descriptor, resource);
         using var content = JsonBodyContent.Of(resource);
         using Response response = await SendAsync(HttpMethod.Post, RequestUri.Of(_server, descriptor, ns, null, null, WriteQuery(options, false)),
-            content, RequestKind.Write, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+            content, RequestKind.Write, "create", descriptor.Plural, cancellationToken).ConfigureAwait(false);
         if (!response.Message.IsSuccessStatusCode)
         {
             throw await ErrorAsync(response, "CREATE", Describe(descriptor, ns, resource.Metadata?.Name)).ConfigureAwait(false);
@@ -183,10 +183,10 @@ public sealed partial class KubernetesApi
         string name = NameOf(resource);
         using var content = JsonBodyContent.Of(resource);
         using Response response = await SendAsync(HttpMethod.Put, RequestUri.Of(_server, descriptor, ns, name, subresource, WriteQuery(options, false)),
-            content, RequestKind.Write, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+            content, RequestKind.Write, "update", descriptor.Label(subresource), cancellationToken).ConfigureAwait(false);
         if (!response.Message.IsSuccessStatusCode)
         {
-            throw await ErrorAsync(response, "REPLACE", Describe(descriptor, ns, name)).ConfigureAwait(false);
+            throw await ErrorAsync(response, "REPLACE", Describe(descriptor, ns, name, subresource)).ConfigureAwait(false);
         }
         return await ReadAsync<T>(response).ConfigureAwait(false);
     }
@@ -256,10 +256,10 @@ public sealed partial class KubernetesApi
         using var content = JsonBodyContent.ApplyOf(resource);
         using Response response = await SendAsync(Patch,
             RequestUri.Of(_server, descriptor, ns, name, subresource, WriteQuery(new WriteOptions { FieldManager = fieldManager, DryRun = dryRun }, force)),
-            content, RequestKind.Write, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+            content, RequestKind.Write, "apply", descriptor.Label(subresource), cancellationToken).ConfigureAwait(false);
         if (!response.Message.IsSuccessStatusCode)
         {
-            throw await ErrorAsync(response, "APPLY", Describe(descriptor, ns, name)).ConfigureAwait(false);
+            throw await ErrorAsync(response, "APPLY", Describe(descriptor, ns, name, subresource)).ConfigureAwait(false);
         }
         return await ReadAsync<T>(response).ConfigureAwait(false);
     }
@@ -275,10 +275,10 @@ public sealed partial class KubernetesApi
         }
         using var content = JsonBodyContent.Of(patch);
         using Response response = await SendAsync(Patch, RequestUri.Of(_server, descriptor, ns, name, subresource, WriteQuery(options, force)),
-            content, RequestKind.Write, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+            content, RequestKind.Write, patch.Type == PatchType.Apply ? "apply" : "patch", descriptor.Label(subresource), cancellationToken).ConfigureAwait(false);
         if (!response.Message.IsSuccessStatusCode)
         {
-            throw await ErrorAsync(response, "PATCH", Describe(descriptor, ns, name)).ConfigureAwait(false);
+            throw await ErrorAsync(response, "PATCH", Describe(descriptor, ns, name, subresource)).ConfigureAwait(false);
         }
         return await ReadAsync<T>(response).ConfigureAwait(false);
     }
@@ -325,7 +325,7 @@ public sealed partial class KubernetesApi
         try
         {
             using Response response = await SendAsync(HttpMethod.Delete, RequestUri.Of(_server, descriptor, ns, name, null), content,
-                RequestKind.Write, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+                RequestKind.Write, "delete", descriptor.Plural, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
                 return false;
@@ -357,7 +357,7 @@ public sealed partial class KubernetesApi
             throw new NotSupportedException($"{descriptor} has no scale subresource.");
         }
         using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, name, "scale"), null,
-            RequestKind.Read, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+            RequestKind.Read, "get", descriptor.Label("scale"), cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return null;
@@ -387,7 +387,7 @@ public sealed partial class KubernetesApi
         using var content = JsonBodyContent.Of(new KubernetesPatch(PatchType.Merge,
             System.Text.Encoding.UTF8.GetBytes("{\"spec\":{\"replicas\":" + replicas.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}}")));
         using Response response = await SendAsync(Patch, RequestUri.Of(_server, descriptor, ns, name, "scale"), content,
-            RequestKind.Write, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+            RequestKind.Write, "patch", descriptor.Label("scale"), cancellationToken).ConfigureAwait(false);
         if (!response.Message.IsSuccessStatusCode)
         {
             throw await ErrorAsync(response, "PATCH", Describe(descriptor, ns, name) + "/scale").ConfigureAwait(false);
@@ -424,8 +424,8 @@ public sealed partial class KubernetesApi
     private static string NameOf<T>(T resource) where T : IKubernetesObject
         => resource.Metadata?.Name is { Length: > 0 } name ? name : throw new ArgumentException("Set metadata.name.", nameof(resource));
 
-    private static string Describe(ResourceDescriptor descriptor, string? ns, string? name)
+    private static string Describe(ResourceDescriptor descriptor, string? ns, string? name, string? subresource = null)
         => name is null
             ? (ns is null ? descriptor.ToString() : descriptor + " in " + ns)
-            : descriptor + " " + (ns is null ? name : ns + "/" + name);
+            : descriptor + " " + (ns is null ? name : ns + "/" + name) + (subresource is null ? "" : "/" + subresource);
 }

@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Security;
@@ -210,21 +211,73 @@ public sealed partial class KubernetesApi : IDisposable
             throw new ArgumentException("The path starts at the root of the API server, with '/'.", nameof(path));
         }
         RequestKind kind = method == HttpMethod.Get || method == HttpMethod.Head ? RequestKind.Read : RequestKind.Write;
-        Response response = await SendAsync(method, _server + path, content, kind, "raw", cancellationToken).ConfigureAwait(false);
+        Response response = await SendAsync(method, _server + path, content, kind, method.Method, "raw", cancellationToken).ConfigureAwait(false);
         return response.Message;
     }
 
-    internal async ValueTask<Response> SendAsync(HttpMethod method, string uri, HttpContent? content, RequestKind kind, string resource,
-        CancellationToken cancellationToken)
+    /// <summary>
+    /// Sends a request, with the retries its kind allows. <paramref name="verb"/> and <paramref name="resource"/> name it
+    /// in metrics and in its span, <c>k8s patch widgets/status</c> (PLAN §4.6): bounded sets, never a name or a path.
+    /// </summary>
+    internal async ValueTask<Response> SendAsync(HttpMethod method, string uri, HttpContent? content, RequestKind kind, string verb,
+        string resource, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        // One span for the call, retries included; HttpClient adds a span of its own under it for each attempt. No
+        // listener, no span, and no name built.
+        using Activity? activity = KubernetesTelemetry.ActivitySource.HasListeners()
+            ? KubernetesTelemetry.ActivitySource.StartActivity("k8s " + verb + " " + resource, ActivityKind.Client)
+            : null;
+        if (activity is not null)
+        {
+            activity.SetTag("k8s.verb", verb);
+            activity.SetTag("k8s.resource", resource);
+            activity.SetTag("http.request.method", method.Method);
+            activity.SetTag("server.address", Options.Server.Host);
+        }
+        try
+        {
+            Response response = await SendCoreAsync(method, uri, content, kind, resource, activity, cancellationToken).ConfigureAwait(false);
+            activity?.SetTag("http.response.status_code", (int)response.StatusCode);
+            if (activity is not null && (int)response.StatusCode >= 400)
+            {
+                activity.SetStatus(ActivityStatusCode.Error);
+                activity.SetTag("error.type", ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture));
+            }
+            return response;
+        }
+        catch (Exception exception) when (activity is not null)
+        {
+            // The type only: a message can carry what a span must not (invariant 10).
+            activity.SetStatus(ActivityStatusCode.Error);
+            activity.SetTag("error.type", exception.GetType().FullName);
+            throw;
+        }
+    }
+
+    private async ValueTask<Response> SendCoreAsync(HttpMethod method, string uri, HttpContent? content, RequestKind kind, string resource,
+        Activity? activity, CancellationToken cancellationToken)
+    {
         int attempt = 0;
         bool tokenRefreshed = false;
         while (true)
         {
+            if (attempt > 0)
+            {
+                activity?.SetTag("k8s.retries", attempt);
+            }
             if (_rateLimit is not null && kind != RequestKind.Stream)
             {
-                await _rateLimit.WaitAsync(cancellationToken).ConfigureAwait(false);
+                TimeSpan wait = _rateLimit.Reserve();
+                if (KubernetesTelemetry.RateLimiterWait.Enabled)
+                {
+                    KubernetesTelemetry.RateLimiterWait.Record(wait.TotalSeconds, new TagList { { "k8s.resource", resource } });
+                }
+                if (wait > TimeSpan.Zero)
+                {
+                    _log.Debug($"{method} {resource} waits {wait.TotalMilliseconds:0} ms in the rate limiter.");
+                    await Task.Delay(wait, Options.TimeProvider, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             Deadline? deadline = null;
@@ -284,6 +337,7 @@ public sealed partial class KubernetesApi : IDisposable
             Record(method, resource, status, started);
             if (status == 401 && Options.Token is { } source && !tokenRefreshed)
             {
+                _log.Debug($"{method} {resource}: 401, the token is fetched again.");
                 message.Dispose();
                 deadline?.Dispose();
                 source.Invalidate();
@@ -293,6 +347,7 @@ public sealed partial class KubernetesApi : IDisposable
             if (status == 429 && attempt < Options.ReadRetries + 2)
             {
                 TimeSpan? retryAfter = message.Headers.RetryAfter?.Delta;
+                _log.Debug($"{method} {resource}: 429, trying again after {(retryAfter ?? TimeSpan.Zero).TotalMilliseconds:0} ms.");
                 message.Dispose();
                 deadline?.Dispose();
                 await RetryDelayAsync(attempt++, retryAfter, method, resource, cancellationToken).ConfigureAwait(false);
@@ -300,6 +355,7 @@ public sealed partial class KubernetesApi : IDisposable
             }
             if (status >= 500 && kind == RequestKind.Read && attempt < Options.ReadRetries)
             {
+                _log.Debug($"{method} {resource}: {status}, trying again.");
                 message.Dispose();
                 deadline?.Dispose();
                 await RetryDelayAsync(attempt++, null, method, resource, cancellationToken).ConfigureAwait(false);

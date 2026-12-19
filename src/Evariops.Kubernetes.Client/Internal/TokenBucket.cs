@@ -27,19 +27,20 @@ internal sealed class TokenBucket
 
     public ValueTask WaitAsync(CancellationToken cancellationToken)
     {
-        TimeSpan wait;
+        TimeSpan wait = Reserve();
+        return wait == TimeSpan.Zero ? default : new ValueTask(Task.Delay(wait, _time, cancellationToken));
+    }
+
+    /// <summary>Takes a token, and says how long to wait before using it: zero when one was available.</summary>
+    public TimeSpan Reserve()
+    {
         lock (_lock)
         {
             long now = _time.GetTimestamp();
             _tokens = Math.Min(_burst, _tokens + _time.GetElapsedTime(_last, now).TotalSeconds * _rate);
             _last = now;
             _tokens -= 1;
-            if (_tokens >= 0)
-            {
-                return default;
-            }
-            wait = TimeSpan.FromSeconds(-_tokens / _rate);
+            return _tokens >= 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(-_tokens / _rate);
         }
-        return new ValueTask(Task.Delay(wait, _time, cancellationToken));
     }
 }

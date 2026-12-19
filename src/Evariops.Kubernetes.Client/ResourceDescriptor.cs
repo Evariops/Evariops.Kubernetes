@@ -65,6 +65,18 @@ public sealed class ResourceDescriptor
 
     internal byte[] KindUtf8 { get; }
 
+    private string? _statusLabel;
+    private string? _scaleLabel;
+
+    /// <summary>The resource as metrics and spans name it: <c>widgets</c>, <c>widgets/status</c>; made once.</summary>
+    internal string Label(string? subresource) => subresource switch
+    {
+        null => Plural,
+        "status" => _statusLabel ??= Plural + "/status",
+        "scale" => _scaleLabel ??= Plural + "/scale",
+        _ => Plural + "/" + subresource,
+    };
+
     /// <summary><c>plural.group</c>, or the plural alone for the core group, as RBAC rules and logs name it.</summary>
     /// <returns>The resource's name.</returns>
     public override string ToString() => Group.Length == 0 ? Plural : Plural + "." + Group;
