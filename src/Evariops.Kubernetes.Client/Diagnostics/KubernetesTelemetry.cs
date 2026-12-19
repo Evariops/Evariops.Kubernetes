@@ -30,6 +30,37 @@ public static class KubernetesTelemetry
     internal static readonly Counter<long> InformerRelists = Meter.CreateCounter<long>(
         "k8s.client.informer.relists", "{list}", "Lists made again by the informers after a 410, by resource.");
 
+    // The informers that run, for the staleness gauge: time since each one last heard from the API server.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<IInformerHealth, byte> s_informers = new();
+
+    internal static readonly ObservableGauge<double> InformerStaleness = Meter.CreateObservableGauge(
+        "k8s.client.informer.staleness", Staleness, "s", "Time since each informer last heard from the API server (an event or a bookmark).");
+
+    internal static void Track(IInformerHealth informer) => s_informers.TryAdd(informer, 0);
+
+    internal static void Untrack(IInformerHealth informer) => s_informers.TryRemove(informer, out _);
+
+    private static List<Measurement<double>> Staleness()
+    {
+        var measurements = new List<Measurement<double>>(s_informers.Count);
+        foreach (KeyValuePair<IInformerHealth, byte> pair in s_informers)
+        {
+            if (pair.Key.SinceLastObserved is { } since)
+            {
+                measurements.Add(new Measurement<double>(since.TotalSeconds, new KeyValuePair<string, object?>("k8s.resource", pair.Key.Resource)));
+            }
+        }
+        return measurements;
+    }
+
     internal static readonly Counter<long> RequestRetries = Meter.CreateCounter<long>(
         "k8s.client.request.retries", "{retry}", "Requests sent again after a throttling, a server error or a lost connection.");
+}
+
+/// <summary>What the staleness gauge reads of an informer.</summary>
+internal interface IInformerHealth
+{
+    string Resource { get; }
+
+    TimeSpan? SinceLastObserved { get; }
 }

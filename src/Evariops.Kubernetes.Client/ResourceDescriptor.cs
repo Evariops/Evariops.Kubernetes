@@ -65,6 +65,15 @@ public sealed class ResourceDescriptor
 
     internal byte[] KindUtf8 { get; }
 
+    private ResourceDescriptor? _metadataOnly;
+
+    /// <summary>Whether reads of this descriptor ask for <c>PartialObjectMetadata</c>: the one of <see cref="PartialObjectMetadata{T}"/>.</summary>
+    internal bool IsMetadataOnly { get; private init; }
+
+    /// <summary>The same resource, read as its metadata alone; made once.</summary>
+    internal ResourceDescriptor MetadataOnly()
+        => _metadataOnly ??= new ResourceDescriptor(Group, Version, Kind, Plural, Scope, Subresources) { IsMetadataOnly = true };
+
     private string? _statusLabel;
     private string? _scaleLabel;
 

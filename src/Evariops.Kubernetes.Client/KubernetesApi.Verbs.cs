@@ -20,7 +20,7 @@ public sealed partial class KubernetesApi
     {
         ResourceDescriptor descriptor = T.Descriptor;
         using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, name, null), null,
-            RequestKind.Read, "get", descriptor.Plural, cancellationToken).ConfigureAwait(false);
+            RequestKind.Read, "get", descriptor.Plural, cancellationToken, descriptor.IsMetadataOnly ? AcceptPartialObjectMetadata : null).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return null;
@@ -46,7 +46,7 @@ public sealed partial class KubernetesApi
     {
         ResourceDescriptor descriptor = T.Descriptor;
         using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, null, null, ListQuery(options, continueToken)), null,
-            RequestKind.Read, "list", descriptor.Plural, cancellationToken).ConfigureAwait(false);
+            RequestKind.Read, "list", descriptor.Plural, cancellationToken, descriptor.IsMetadataOnly ? AcceptPartialObjectMetadataList : null).ConfigureAwait(false);
         if (!response.Message.IsSuccessStatusCode)
         {
             throw await ErrorAsync(response, "LIST", Describe(descriptor, ns, null)).ConfigureAwait(false);
@@ -95,7 +95,7 @@ public sealed partial class KubernetesApi
         }
     }
 
-    private const string AcceptPartialObjectMetadata = "application/json;as=PartialObjectMetadata;g=meta.k8s.io;v=v1";
+    internal const string AcceptPartialObjectMetadata = "application/json;as=PartialObjectMetadata;g=meta.k8s.io;v=v1";
     private const string AcceptPartialObjectMetadataList = "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1";
 
     /// <summary>

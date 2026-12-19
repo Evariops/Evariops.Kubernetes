@@ -21,7 +21,7 @@ namespace Evariops.Kubernetes;
 /// <c>uid</c>) leaves the new one. A subscriber that throws is logged and isolated from the others.</para>
 /// </remarks>
 /// <typeparam name="T">The resource.</typeparam>
-public sealed class ResourceInformer<T> : IAsyncDisposable, IStoppable
+public sealed class ResourceInformer<T> : IAsyncDisposable, IStoppable, IInformerHealth
     where T : class, IKubernetesResource<T>
 {
     private readonly KubernetesApi _api;
@@ -180,8 +180,13 @@ public sealed class ResourceInformer<T> : IAsyncDisposable, IStoppable
 
     internal void AddReference() => Interlocked.Increment(ref _references);
 
+    string IInformerHealth.Resource => T.Descriptor.ToString();
+
+    TimeSpan? IInformerHealth.SinceLastObserved => LastObservedAt is { } at ? _api.Options.TimeProvider.GetUtcNow() - at : null;
+
     internal void Start()
     {
+        KubernetesTelemetry.Track(this);
         _loop = Task.Run(() => RunAsync(_stop.Token));
     }
 
@@ -205,6 +210,7 @@ public sealed class ResourceInformer<T> : IAsyncDisposable, IStoppable
             {
             }
         }
+        KubernetesTelemetry.Untrack(this);
         _synced.TrySetCanceled();
     }
 

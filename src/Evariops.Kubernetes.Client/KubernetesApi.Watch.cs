@@ -45,7 +45,7 @@ public sealed partial class KubernetesApi
             query.Add("resourceVersionMatch", "NotOlderThan");
         }
         using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, null, null, query.ToString()), null,
-            RequestKind.Stream, "watch", descriptor.Plural, cancellationToken).ConfigureAwait(false);
+            RequestKind.Stream, "watch", descriptor.Plural, cancellationToken, descriptor.IsMetadataOnly ? AcceptPartialObjectMetadata : null).ConfigureAwait(false);
         if (!response.Message.IsSuccessStatusCode)
         {
             throw await ErrorAsync(response, "WATCH", Describe(descriptor, ns, null)).ConfigureAwait(false);

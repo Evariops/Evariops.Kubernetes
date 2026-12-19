@@ -43,6 +43,9 @@ public static class ContractSuite
         new("a watch from a list's version sends each change, in order", ContractTarget.Both, WatchChanges),
         new("a watch with a selector sees objects come and go", ContractTarget.Both, WatchSelector),
         new("a streamed list sends every object, then a bookmark", ContractTarget.Both, WatchStreamedList),
+        new("an informer syncs, then follows the changes", ContractTarget.Both, InformerFollows),
+        new("an informer of metadata alone", ContractTarget.Both, MetadataInformer),
+        new("an informer of one node's pods", ContractTarget.Both, NodeInformer),
         new("label selectors, full grammar", ContractTarget.Both, LabelSelectors),
         new("field selector on the name", ContractTarget.Both, FieldSelector),
         new("apply creates, merges, and records its field manager", ContractTarget.Both, Apply),
@@ -481,6 +484,72 @@ public static class ContractSuite
         await c.Api.CreateAsync(ConfigMap(c, "c"), cancellationToken: c.CancellationToken);
         WatchEvent<V1ConfigMap> live = await watch.NextChangeAsync();
         Check.Equal("Added c", $"{live.Type} {live.Object?.Metadata?.Name}", "then the changes");
+    }
+
+    private static async Task<T> Eventually<T>(Func<T?> probe, string what) where T : class
+    {
+        for (int i = 0; i < 200; i++)
+        {
+            if (probe() is { } value)
+            {
+                return value;
+            }
+            await Task.Delay(50).ConfigureAwait(false);
+        }
+        throw new ContractException($"Not within 10 s: {what}.");
+    }
+
+    private static async Task InformerFollows(ContractContext c)
+    {
+        await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        await using ResourceInformer<V1ConfigMap> informer = c.Api.Informer<V1ConfigMap>(new InformerOptions { Namespace = c.Namespace });
+        await informer.WaitForSyncAsync(c.CancellationToken).WaitAsync(TimeSpan.FromSeconds(20), c.CancellationToken);
+        Check.True(informer.TryGet(c.Namespace, "a", out _), "the existing object after the sync");
+        await c.Api.PatchAsync<V1ConfigMap>(c.Namespace, "a", KubernetesPatch.FromJson(PatchType.Merge, """{"data":{"k":"w"}}"""), cancellationToken: c.CancellationToken);
+        await c.Api.CreateAsync(ConfigMap(c, "b"), cancellationToken: c.CancellationToken);
+        await c.Api.DeleteAsync<V1ConfigMap>(c.Namespace, "b", cancellationToken: c.CancellationToken);
+        await Eventually(() => informer.TryGet(c.Namespace, "a", out V1ConfigMap? a) && a.Data?["k"] == "w" && !informer.TryGet(c.Namespace, "b", out _) ? a : null,
+            "the change of a, b created then deleted");
+    }
+
+    private static async Task MetadataInformer(ContractContext c)
+    {
+        await c.Api.CreateAsync(new V1Secret
+        {
+            Metadata = new V1ObjectMeta { Name = "s", Namespace = c.Namespace, Labels = new() { ["app"] = "x" } },
+            StringData = new() { ["password"] = "hidden" },
+        }, cancellationToken: c.CancellationToken);
+        await using ResourceInformer<PartialObjectMetadata<V1Secret>> informer = c.Api.Informer<PartialObjectMetadata<V1Secret>>(new InformerOptions { Namespace = c.Namespace });
+        await informer.WaitForSyncAsync(c.CancellationToken).WaitAsync(TimeSpan.FromSeconds(20), c.CancellationToken);
+        Check.True(informer.TryGet(c.Namespace, "s", out PartialObjectMetadata<V1Secret>? secret), "the secret's metadata");
+        Check.Equal("PartialObjectMetadata", secret!.Kind, "metadata alone, as the server sent it");
+        Check.Equal("x", secret.Metadata?.Labels?["app"], "the labels");
+        await c.Api.PatchAsync<V1Secret>(c.Namespace, "s", KubernetesPatch.FromJson(PatchType.Merge, """{"metadata":{"labels":{"app":"y"}}}"""), cancellationToken: c.CancellationToken);
+        PartialObjectMetadata<V1Secret> changed = await Eventually(() => informer.TryGet(c.Namespace, "s", out PartialObjectMetadata<V1Secret>? s) && s.Metadata?.Labels?["app"] == "y" ? s : null,
+            "the label change through the watch");
+        Check.Equal("PartialObjectMetadata", changed.Kind, "the watch sends metadata alone too");
+        PartialObjectMetadata<V1Secret>? one = await c.Api.GetAsync<PartialObjectMetadata<V1Secret>>(c.Namespace, "s", c.CancellationToken);
+        Check.Equal("y", one?.Metadata?.Labels?["app"], "a get of metadata alone");
+    }
+
+    private static async Task NodeInformer(ContractContext c)
+    {
+        static V1Pod Pod(ContractContext c, string name, string node) => new()
+        {
+            Metadata = new V1ObjectMeta { Name = name, Namespace = c.Namespace },
+            Spec = new V1PodSpec { NodeName = node, Containers = [new V1Container { Name = "main", Image = "registry.example/app:1" }] },
+        };
+        // The ServiceAccount admission wants the namespace's default account, which no controller manager makes here.
+        await c.Api.CreateIfAbsentAsync(new V1ServiceAccount { Metadata = new V1ObjectMeta { Name = "default", Namespace = c.Namespace } }, cancellationToken: c.CancellationToken);
+        await c.Api.CreateAsync(Pod(c, "p1", "node-1"), cancellationToken: c.CancellationToken);
+        await c.Api.CreateAsync(Pod(c, "p2", "node-2"), cancellationToken: c.CancellationToken);
+        await using ResourceInformer<V1Pod> informer = c.Api.Informer<V1Pod>(new InformerOptions { Namespace = c.Namespace, FieldSelector = "spec.nodeName=node-1" });
+        await informer.WaitForSyncAsync(c.CancellationToken).WaitAsync(TimeSpan.FromSeconds(20), c.CancellationToken);
+        Check.Equal(1, informer.Count, "the pods of node-1 only");
+        Check.True(informer.TryGet(c.Namespace, "p1", out _), "p1");
+        await c.Api.CreateAsync(Pod(c, "p3", "node-1"), cancellationToken: c.CancellationToken);
+        await Eventually(() => informer.TryGet(c.Namespace, "p3", out V1Pod? p3) ? p3 : null, "a new pod of node-1");
+        Check.Equal(2, informer.Count, "still node-1 alone");
     }
 
     private static async Task LabelSelectors(ContractContext c)

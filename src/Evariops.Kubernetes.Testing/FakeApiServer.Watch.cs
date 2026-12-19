@@ -127,7 +127,10 @@ public sealed partial class FakeApiServer
     {
         var watch = new FakeWatch(this, descriptor, ResourceId(descriptor), request.Namespace,
             LabelSelector.Parse(request.QueryValue("labelSelector")), FieldSelector.Parse(request.QueryValue("fieldSelector")),
-            request.QueryValue("allowWatchBookmarks") is "true" or "1");
+            request.QueryValue("allowWatchBookmarks") is "true" or "1")
+        {
+            MetadataOnly = request.Accept is { } accept && accept.Contains("as=PartialObjectMetadata", StringComparison.Ordinal),
+        };
         string? from = request.QueryValue("resourceVersion");
         bool initialEvents = request.QueryValue("sendInitialEvents") is "true" or "1";
         if (initialEvents && !watch.Bookmarks)
@@ -270,6 +273,9 @@ public sealed partial class FakeApiServer
 
         public bool Bookmarks { get; }
 
+        /// <summary>Whether the client asked for <c>PartialObjectMetadata</c>: each object goes as its metadata alone.</summary>
+        public bool MetadataOnly { get; init; }
+
         public long LastVersion { get; set; }
 
         public bool Ended { get; private set; }
@@ -286,7 +292,10 @@ public sealed partial class FakeApiServer
             {
                 return;
             }
-            string line = new JsonObject { ["type"] = type, ["object"] = value.DeepClone() }.ToJsonString() + "\n";
+            JsonNode sent = MetadataOnly && type is not ("BOOKMARK" or "ERROR")
+                ? new JsonObject { ["kind"] = "PartialObjectMetadata", ["apiVersion"] = "meta.k8s.io/v1", ["metadata"] = value["metadata"]?.DeepClone() }
+                : value.DeepClone();
+            string line = new JsonObject { ["type"] = type, ["object"] = sent }.ToJsonString() + "\n";
             _lines.Writer.TryWrite(Encoding.UTF8.GetBytes(line));
         }
 

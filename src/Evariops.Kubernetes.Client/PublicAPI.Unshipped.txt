@@ -4305,6 +4305,14 @@ Evariops.Kubernetes.Models.V1WorkloadTopologyConstraint
 Evariops.Kubernetes.Models.V1WorkloadTopologyConstraint.Key.get -> string?
 Evariops.Kubernetes.Models.V1WorkloadTopologyConstraint.Key.set -> void
 Evariops.Kubernetes.Models.V1WorkloadTopologyConstraint.V1WorkloadTopologyConstraint() -> void
+Evariops.Kubernetes.PartialObjectMetadata<T>
+Evariops.Kubernetes.PartialObjectMetadata<T>.ApiVersion.get -> string?
+Evariops.Kubernetes.PartialObjectMetadata<T>.ApiVersion.set -> void
+Evariops.Kubernetes.PartialObjectMetadata<T>.Kind.get -> string?
+Evariops.Kubernetes.PartialObjectMetadata<T>.Kind.set -> void
+Evariops.Kubernetes.PartialObjectMetadata<T>.Metadata.get -> Evariops.Kubernetes.Models.V1ObjectMeta?
+Evariops.Kubernetes.PartialObjectMetadata<T>.Metadata.set -> void
+Evariops.Kubernetes.PartialObjectMetadata<T>.PartialObjectMetadata() -> void
 Evariops.Kubernetes.PatchType
 Evariops.Kubernetes.PatchType.Apply = 3 -> Evariops.Kubernetes.PatchType
 Evariops.Kubernetes.PatchType.Json = 0 -> Evariops.Kubernetes.PatchType
@@ -4587,6 +4595,9 @@ static Evariops.Kubernetes.Models.V1ValidatingAdmissionPolicyBinding.Descriptor.
 static Evariops.Kubernetes.Models.V1ValidatingWebhookConfiguration.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1VolumeAttachment.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1VolumeAttributesClass.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
+static Evariops.Kubernetes.PartialObjectMetadata<T>.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
+static Evariops.Kubernetes.PartialObjectMetadata<T>.TryReadJson(ref Evariops.Formats.SimdJson.SimdJsonReader reader, out Evariops.Kubernetes.PartialObjectMetadata<T!>? value) -> bool
+static Evariops.Kubernetes.PartialObjectMetadata<T>.WriteJson(ref Evariops.Formats.SimdJson.SimdJsonWriter writer, Evariops.Kubernetes.PartialObjectMetadata<T!>? value) -> void
 static Evariops.Kubernetes.ResourceIndexers.ByField<T>(System.Func<T!, string?>! field) -> Evariops.Kubernetes.ResourceIndexer<T!>!
 static Evariops.Kubernetes.ResourceIndexers.ByLabel<T>(string! label) -> Evariops.Kubernetes.ResourceIndexer<T!>!
 static Evariops.Kubernetes.ResourceIndexers.ByOwnerUid<T>() -> Evariops.Kubernetes.ResourceIndexer<T!>!
