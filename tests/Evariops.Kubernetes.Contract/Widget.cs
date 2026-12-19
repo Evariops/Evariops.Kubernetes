@@ -1,42 +1,16 @@
 using System.Text.Json.Serialization;
 using Evariops.Formats.SimdJson;
-using Evariops.Kubernetes.Models;
 
 namespace Evariops.Kubernetes.Contract;
 
-/// <summary>The custom resource of the contract: status and scale subresources, a spec that counts generations.</summary>
-[SimdJsonSerializable]
-public sealed partial class Widget : IKubernetesResource<Widget>
-{
-    /// <summary>The widget's descriptor.</summary>
-    public static ResourceDescriptor Descriptor { get; } = new("contract.evariops.io", "v1", "Widget", "widgets",
-        ResourceScope.Namespaced, ResourceSubresources.Status | ResourceSubresources.Scale);
-
-    /// <inheritdoc/>
-    [JsonPropertyName("apiVersion")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? ApiVersion { get; set; } = "contract.evariops.io/v1";
-
-    /// <inheritdoc/>
-    [JsonPropertyName("kind")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Kind { get; set; } = "Widget";
-
-    /// <inheritdoc/>
-    [JsonPropertyName("metadata")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public V1ObjectMeta? Metadata { get; set; }
-
-    /// <summary>What the widget should be.</summary>
-    [JsonPropertyName("spec")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public WidgetSpec? Spec { get; set; }
-
-    /// <summary>What the widget is.</summary>
-    [JsonPropertyName("status")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public WidgetStatus? Status { get; set; }
-}
+/// <summary>
+/// The custom resource of the contract: status and scale subresources, a spec that counts generations. It goes through
+/// the resource generator (<c>[KubernetesResource]</c>), so that the contract checks the generated descriptor and codec
+/// against every real API server.
+/// </summary>
+[KubernetesResource(Group = "contract.evariops.io", Version = "v1", Plural = "widgets",
+    Subresources = ResourceSubresources.Status | ResourceSubresources.Scale)]
+public sealed partial class Widget : CustomResource<WidgetSpec, WidgetStatus>;
 
 /// <summary>The spec of a widget.</summary>
 [SimdJsonSerializable]

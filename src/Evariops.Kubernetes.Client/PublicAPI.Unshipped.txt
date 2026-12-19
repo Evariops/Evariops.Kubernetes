@@ -69,6 +69,18 @@ Evariops.Kubernetes.ClientRateLimit.Deconstruct(out double RequestsPerSecond, ou
 Evariops.Kubernetes.ClientRateLimit.Equals(Evariops.Kubernetes.ClientRateLimit? other) -> bool
 Evariops.Kubernetes.ClientRateLimit.RequestsPerSecond.get -> double
 Evariops.Kubernetes.ClientRateLimit.RequestsPerSecond.init -> void
+Evariops.Kubernetes.CustomResource<TSpec, TStatus>
+Evariops.Kubernetes.CustomResource<TSpec, TStatus>.ApiVersion.get -> string?
+Evariops.Kubernetes.CustomResource<TSpec, TStatus>.ApiVersion.set -> void
+Evariops.Kubernetes.CustomResource<TSpec, TStatus>.CustomResource() -> void
+Evariops.Kubernetes.CustomResource<TSpec, TStatus>.Kind.get -> string?
+Evariops.Kubernetes.CustomResource<TSpec, TStatus>.Kind.set -> void
+Evariops.Kubernetes.CustomResource<TSpec, TStatus>.Metadata.get -> Evariops.Kubernetes.Models.V1ObjectMeta?
+Evariops.Kubernetes.CustomResource<TSpec, TStatus>.Metadata.set -> void
+Evariops.Kubernetes.CustomResource<TSpec, TStatus>.Spec.get -> TSpec?
+Evariops.Kubernetes.CustomResource<TSpec, TStatus>.Spec.set -> void
+Evariops.Kubernetes.CustomResource<TSpec, TStatus>.Status.get -> TStatus?
+Evariops.Kubernetes.CustomResource<TSpec, TStatus>.Status.set -> void
 Evariops.Kubernetes.DeleteOptions
 Evariops.Kubernetes.DeleteOptions.<Clone>$() -> Evariops.Kubernetes.DeleteOptions!
 Evariops.Kubernetes.DeleteOptions.DeleteOptions() -> void
@@ -297,6 +309,20 @@ Evariops.Kubernetes.KubernetesPatch.KubernetesPatch() -> void
 Evariops.Kubernetes.KubernetesPatch.KubernetesPatch(Evariops.Kubernetes.PatchType Type, System.ReadOnlyMemory<byte> Body) -> void
 Evariops.Kubernetes.KubernetesPatch.Type.get -> Evariops.Kubernetes.PatchType
 Evariops.Kubernetes.KubernetesPatch.Type.init -> void
+Evariops.Kubernetes.KubernetesResourceAttribute
+Evariops.Kubernetes.KubernetesResourceAttribute.Group.get -> string!
+Evariops.Kubernetes.KubernetesResourceAttribute.Group.set -> void
+Evariops.Kubernetes.KubernetesResourceAttribute.Kind.get -> string!
+Evariops.Kubernetes.KubernetesResourceAttribute.Kind.set -> void
+Evariops.Kubernetes.KubernetesResourceAttribute.KubernetesResourceAttribute() -> void
+Evariops.Kubernetes.KubernetesResourceAttribute.Plural.get -> string!
+Evariops.Kubernetes.KubernetesResourceAttribute.Plural.set -> void
+Evariops.Kubernetes.KubernetesResourceAttribute.Scope.get -> Evariops.Kubernetes.ResourceScope
+Evariops.Kubernetes.KubernetesResourceAttribute.Scope.set -> void
+Evariops.Kubernetes.KubernetesResourceAttribute.Subresources.get -> Evariops.Kubernetes.ResourceSubresources
+Evariops.Kubernetes.KubernetesResourceAttribute.Subresources.set -> void
+Evariops.Kubernetes.KubernetesResourceAttribute.Version.get -> string!
+Evariops.Kubernetes.KubernetesResourceAttribute.Version.set -> void
 Evariops.Kubernetes.ListOptions
 Evariops.Kubernetes.ListOptions.<Clone>$() -> Evariops.Kubernetes.ListOptions!
 Evariops.Kubernetes.ListOptions.Equals(Evariops.Kubernetes.ListOptions? other) -> bool
@@ -4352,6 +4378,8 @@ static Evariops.Kubernetes.Authentication.Impersonation.operator !=(Evariops.Kub
 static Evariops.Kubernetes.Authentication.Impersonation.operator ==(Evariops.Kubernetes.Authentication.Impersonation? left, Evariops.Kubernetes.Authentication.Impersonation? right) -> bool
 static Evariops.Kubernetes.ClientRateLimit.operator !=(Evariops.Kubernetes.ClientRateLimit? left, Evariops.Kubernetes.ClientRateLimit? right) -> bool
 static Evariops.Kubernetes.ClientRateLimit.operator ==(Evariops.Kubernetes.ClientRateLimit? left, Evariops.Kubernetes.ClientRateLimit? right) -> bool
+static Evariops.Kubernetes.CustomResource<TSpec, TStatus>.ReadJson<TSelf>(ref Evariops.Formats.SimdJson.SimdJsonReader reader, out TSelf? value) -> bool
+static Evariops.Kubernetes.CustomResource<TSpec, TStatus>.WriteJson<TSelf>(ref Evariops.Formats.SimdJson.SimdJsonWriter writer, TSelf? value, Evariops.Kubernetes.ResourceDescriptor! descriptor) -> void
 static Evariops.Kubernetes.DeleteOptions.Default.get -> Evariops.Kubernetes.DeleteOptions!
 static Evariops.Kubernetes.DeleteOptions.operator !=(Evariops.Kubernetes.DeleteOptions? left, Evariops.Kubernetes.DeleteOptions? right) -> bool
 static Evariops.Kubernetes.DeleteOptions.operator ==(Evariops.Kubernetes.DeleteOptions? left, Evariops.Kubernetes.DeleteOptions? right) -> bool
