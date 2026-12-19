@@ -1,0 +1,488 @@
+using System.Buffers;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using Evariops.Formats.SimdJson;
+using Evariops.Kubernetes.Coordination;
+using Evariops.Kubernetes.Diagnostics;
+using Evariops.Kubernetes.Internal;
+using Evariops.Kubernetes.Models;
+
+namespace Evariops.Kubernetes.Operators;
+
+/// <summary>How an <see cref="EntityRuntime{T}"/> runs. Every name it writes comes from the application (PLAN §3.1, F2).</summary>
+public sealed record EntityRuntimeOptions
+{
+    /// <summary>The defaults.</summary>
+    public static EntityRuntimeOptions Default { get; } = new();
+
+    /// <summary>The passes that run at once, on distinct keys. Default: 2.</summary>
+    public int Workers { get; init; } = 2;
+
+    /// <summary>
+    /// The longest a pass may run: one that hangs holds a worker the whole kind no longer has (mssql-operator). Default:
+    /// 10 min.
+    /// </summary>
+    public TimeSpan PassTimeout { get; init; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>How often a resource is looked at again after a success, ±20 %; zero for never. Default: 5 min.</summary>
+    public TimeSpan Resync { get; init; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>What is watched: a namespace or the cluster, selectors (PLAN §3.1, F4). The cluster by default.</summary>
+    public InformerOptions Watch { get; init; } = InformerOptions.Default;
+
+    /// <summary>
+    /// The annotation that pauses the reconciliation of a resource when <c>true</c>: deletion is not paused.
+    /// <see langword="null"/> (the default): no pause.
+    /// </summary>
+    public string? PauseAnnotation { get; init; }
+
+    /// <summary>
+    /// The condition the runtime sets while a resource is paused, by server-side apply on <c>/status</c> under
+    /// <see cref="FieldManager"/>, for a resource that implements <see cref="IHasConditions"/>. <see langword="null"/>
+    /// (the default): nothing is written (PLAN §3.1, F3).
+    /// </summary>
+    public string? PausedCondition { get; init; }
+
+    /// <summary>The field manager of what the runtime writes itself: the paused condition.</summary>
+    public string? FieldManager { get; init; }
+
+    /// <summary>How often a paused resource is looked at again. Default: 30 s.</summary>
+    public TimeSpan PausedRecheck { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>The gate the runtime waits on before it watches; <see langword="null"/> (the default) to start at once.</summary>
+    public SchemaGate? SchemaGate { get; init; }
+
+    /// <summary>The pacing of the queue.</summary>
+    public WorkQueueOptions Queue { get; init; } = WorkQueueOptions.Default;
+}
+
+/// <summary>
+/// The runtime of one resource in the per-entity model (PLAN L4, from mssql-operator's, see docs/design.md): an
+/// informer feeds a work queue, and workers run the passes, one at a time per resource.
+/// </summary>
+/// <remarks>
+/// <para>A change of the status alone is not queued: it is almost always the operator's own write. The finalizer is set
+/// before any other work, pause included, and removed once the finalizer succeeded; a deleted resource is told to the
+/// controller once, with its last known state. Each pass has a deadline, its id in the log, a span and a measure.</para>
+/// <para>The passes run only while the leadership holds, and the leadership is checked again before an action
+/// (<see cref="ReconcileContext.EnsureLeader"/>). The informer watches from the start, so that a new leader acts on a
+/// warm cache.</para>
+/// </remarks>
+/// <typeparam name="T">The resource.</typeparam>
+public sealed class EntityRuntime<T> : IAsyncDisposable
+    where T : class, IKubernetesResource<T>
+{
+    private readonly KubernetesApi _api;
+    private readonly IEntityController<T> _controller;
+    private readonly IEntityFinalizer<T>? _finalizer;
+    private readonly ILeadership? _leadership;
+    private readonly KubernetesLog _log;
+    private readonly TimeProvider _time;
+    private readonly ConcurrentDictionary<ResourceKey, T> _lastSeen = new();
+    private readonly ConcurrentDictionary<string, ResourceKey> _keyByUid = new(StringComparer.Ordinal);
+    private readonly string _kind;
+    private ResourceInformer<T>? _informer;
+    private long _passes;
+    private int _running;
+
+    /// <summary>Creates a runtime; nothing runs before <see cref="RunAsync"/>.</summary>
+    /// <param name="api">The client.</param>
+    /// <param name="controller">The application's controller.</param>
+    /// <param name="finalizer">The application's finalizer; none by default.</param>
+    /// <param name="leadership">The leadership the passes run under; none: they always run.</param>
+    /// <param name="options">How it runs.</param>
+    public EntityRuntime(KubernetesApi api, IEntityController<T> controller, IEntityFinalizer<T>? finalizer = null, ILeadership? leadership = null,
+        EntityRuntimeOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+        ArgumentNullException.ThrowIfNull(controller);
+        Options = options ?? EntityRuntimeOptions.Default;
+        ArgumentOutOfRangeException.ThrowIfLessThan(Options.Workers, 1, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(Options.PassTimeout, TimeSpan.Zero, nameof(options));
+        if (Options.PausedCondition is not null && (Options.PauseAnnotation is null || Options.FieldManager is null))
+        {
+            throw new ArgumentException("A paused condition needs the pause annotation and a field manager.", nameof(options));
+        }
+        if (finalizer is not null)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(finalizer.Identifier, nameof(finalizer));
+        }
+        _api = api;
+        _controller = controller;
+        _finalizer = finalizer;
+        _leadership = leadership;
+        _time = api.Options.TimeProvider;
+        _kind = T.Descriptor.Kind;
+        _log = new KubernetesLog(api.Options.Log, "Evariops.Kubernetes.Operators");
+        Queue = new WorkQueue<ResourceKey>(Options.Queue with { TimeProvider = _time });
+    }
+
+    /// <summary>How it runs.</summary>
+    public EntityRuntimeOptions Options { get; }
+
+    /// <summary>The queue of the keys to look at.</summary>
+    public WorkQueue<ResourceKey> Queue { get; }
+
+    /// <summary>The informer, once <see cref="RunAsync"/> started it.</summary>
+    public ResourceInformer<T>? Informer => _informer;
+
+    /// <summary>Queues a resource from outside its watch: a child's change routed to its parent.</summary>
+    /// <param name="key">The resource's key.</param>
+    /// <param name="urgent">Whether it goes in the urgent lane.</param>
+    public void Enqueue(ResourceKey key, bool urgent = false) => Queue.Add(key, urgent);
+
+    /// <summary>The key of the resource of a uid, as last seen; <see langword="null"/> when unknown.</summary>
+    /// <param name="uid">The uid.</param>
+    /// <returns>The key, or <see langword="null"/>.</returns>
+    public ResourceKey? KeyOfUid(string uid)
+        => _keyByUid.TryGetValue(uid, out ResourceKey key) && _lastSeen.TryGetValue(key, out T? seen) && seen.Metadata?.Uid == uid ? key : null;
+
+    /// <summary>
+    /// Watches the resource and runs the passes until <paramref name="cancellationToken"/> is cancelled or the leadership
+    /// ends. A runtime runs once.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the runtime.</param>
+    /// <returns>A task that completes once stopped.</returns>
+    public async Task RunAsync(CancellationToken cancellationToken = default)
+    {
+        if (Interlocked.Exchange(ref _running, 1) != 0)
+        {
+            throw new InvalidOperationException("A runtime runs once.");
+        }
+        try
+        {
+            if (Options.SchemaGate is { } gate)
+            {
+                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            await using ResourceInformer<T> informer = _api.Informer<T>(Options.Watch);
+            _informer = informer;
+            using IDisposable subscription = informer.Subscribe(OnChange);
+            await informer.WaitForSyncAsync(cancellationToken).ConfigureAwait(false);
+
+            CancellationToken leading = cancellationToken;
+            CancellationTokenSource? linked = null;
+            if (_leadership is not null)
+            {
+                await _leadership.WaitForLeadershipAsync(cancellationToken).ConfigureAwait(false);
+                linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _leadership.LeadershipEnded);
+                leading = linked.Token;
+            }
+            using (linked)
+            {
+                _log.Information($"The runtime of {_kind} runs, {Options.Workers} workers.");
+                var workers = new Task[Options.Workers];
+                for (int i = 0; i < workers.Length; i++)
+                {
+                    workers[i] = WorkerAsync(leading);
+                }
+                await Task.WhenAll(workers).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            _informer = null;
+        }
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        Queue.Dispose();
+        if (_manual is { } manual)
+        {
+            _manual = null;
+            manual.Subscription.Dispose();
+            await manual.Informer.DisposeAsync().ConfigureAwait(false);
+            _informer = null;
+        }
+    }
+
+    private (ResourceInformer<T> Informer, IDisposable Subscription)? _manual;
+
+    /// <summary>Starts the watch without the workers: the passes are run one by one (<c>ReconcileDriver</c>).</summary>
+    internal async Task StartManualAsync(CancellationToken cancellationToken)
+    {
+        if (Interlocked.Exchange(ref _running, 1) != 0)
+        {
+            throw new InvalidOperationException("A runtime runs once.");
+        }
+        if (Options.SchemaGate is { } gate)
+        {
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        ResourceInformer<T> informer = _api.Informer<T>(Options.Watch);
+        _informer = informer;
+        _manual = (informer, informer.Subscribe(OnChange));
+        await informer.WaitForSyncAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A new context for a pass run by hand.</summary>
+    internal ReconcileContext NewContext() => new(_api, _leadership, _log);
+
+    /// <summary>The next pass number.</summary>
+    internal long NextPass() => Interlocked.Increment(ref _passes);
+
+    private void OnChange(in ResourceChange<T> change)
+    {
+        ResourceKey key = change.Key;
+        Remember(key, change.Current);
+        // A change of the status alone carries no new intent: almost always the operator's own write. Without a
+        // generation (a resource without a status subresource), nothing can be concluded.
+        if (change.Kind == ResourceChangeKind.Updated && change.Current.Metadata?.Generation is not null && !ResourcePredicates.IsSpecChange(change))
+        {
+            return;
+        }
+        Queue.Add(key);
+    }
+
+    private void Remember(ResourceKey key, T item)
+    {
+        if (_lastSeen.TryGetValue(key, out T? previous) && previous.Metadata?.Uid is { } previousUid && previousUid != item.Metadata?.Uid)
+        {
+            _keyByUid.TryRemove(previousUid, out _);
+        }
+        _lastSeen[key] = item;
+        if (item.Metadata?.Uid is { } uid)
+        {
+            _keyByUid[uid] = key;
+        }
+    }
+
+    private async Task WorkerAsync(CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        var context = new ReconcileContext(_api, _leadership, _log);
+        var deadline = new CallDeadline(Options.PassTimeout, _time);
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            ResourceKey key;
+            try
+            {
+                key = await Queue.GetAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
+            {
+                return;
+            }
+            context.Key = key;
+            context.PassId = Interlocked.Increment(ref _passes);
+            context.CancellationToken = deadline.Start(cancellationToken);
+            long started = Stopwatch.GetTimestamp();
+            bool success = false;
+            string outcome = "error";
+            using Activity? activity = KubernetesTelemetry.ActivitySource.HasListeners()
+                ? KubernetesTelemetry.ActivitySource.StartActivity("reconcile " + _kind, ActivityKind.Internal)
+                : null;
+            activity?.SetTag("k8s.kind", _kind);
+            activity?.SetTag("k8s.reconcile.pass", context.PassId);
+            try
+            {
+                success = await PassAsync(key, context).ConfigureAwait(false);
+                outcome = success ? "success" : "failure";
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // A stop or the end of the leadership: no error, no backoff.
+                Queue.Done(key, success: false);
+                return;
+            }
+            catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
+            {
+                outcome = "timeout";
+                _log.Error($"The pass {context.PassId} of {_kind} {key} exceeded its {Options.PassTimeout.TotalSeconds:0} s and was cancelled.");
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                _log.Error($"The pass {context.PassId} of {_kind} {key} failed.", exception);
+            }
+            finally
+            {
+                deadline.Stop();
+            }
+            activity?.SetTag("k8s.reconcile.outcome", outcome);
+            if (OperatorTelemetry.PassDuration.Enabled)
+            {
+                OperatorTelemetry.PassDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds,
+                    new TagList { { "k8s.kind", _kind }, { "k8s.reconcile.outcome", outcome } });
+            }
+            Queue.Done(key, success);
+            if (!success)
+            {
+                Queue.AddWithBackoff(key);
+            }
+        }
+    }
+
+    /// <summary>One pass of a key: <see langword="false"/> when it failed and must be backed off.</summary>
+    internal async ValueTask<bool> PassAsync(ResourceKey key, ReconcileContext context)
+    {
+        CancellationToken cancellationToken = context.CancellationToken;
+        ResourceInformer<T> informer = _informer ?? throw new InvalidOperationException("The runtime does not run.");
+        if (!informer.TryGet(key.Namespace, key.Name, out T? entity) || entity is null)
+        {
+            // Gone: the controller hears it once, with the last known state, which is dropped only once it heard it.
+            if (_lastSeen.TryGetValue(key, out T? last))
+            {
+                await _controller.DeletedAsync(last, context).ConfigureAwait(false);
+                _lastSeen.TryRemove(key, out _);
+                if (last.Metadata?.Uid is { } uid)
+                {
+                    _keyByUid.TryRemove(uid, out _);
+                }
+            }
+            Queue.Forget(key);
+            return true;
+        }
+        Remember(key, entity);
+
+        if (entity.Metadata?.DeletionTimestamp is null)
+        {
+            // The finalizer before anything else, pause included: a resource created paused is deleted in order too.
+            if (_finalizer is not null && (!Finalizers.Has(entity, _finalizer.Identifier) || HasLegacy(entity)))
+            {
+                context.EnsureLeader();
+                await Finalizers.EnsureAsync(_api, entity, _finalizer.Identifier, _finalizer.LegacyIdentifiers, cancellationToken).ConfigureAwait(false);
+                Queue.Add(key);
+                return true;
+            }
+            bool paused = IsPaused(entity);
+            await WritePauseAsync(entity, paused, context).ConfigureAwait(false);
+            if (paused)
+            {
+                _log.Information($"The pass {context.PassId} of {_kind} {key} is skipped: {Options.PauseAnnotation}=true.");
+                Queue.AddAfter(key, Options.PausedRecheck);
+                return true;
+            }
+
+            context.EnsureLeader();
+            ReconcileResult result = await _controller.ReconcileAsync(entity, context).ConfigureAwait(false);
+            if (!result.IsSuccess)
+            {
+                _log.Warning($"The pass {context.PassId} of {_kind} {key} failed: {result.Error ?? "no reason given"}.");
+                return false;
+            }
+            if (result.RequeueAfter is { } requeue)
+            {
+                Queue.AddAfter(key, requeue, result.Urgent);
+            }
+            else if (Options.Resync > TimeSpan.Zero)
+            {
+                // ±20 %, so that a restart does not resync everything in one wave.
+                Queue.AddAfter(key, Options.Resync * (0.8 + (0.4 * Random.Shared.NextDouble())));
+            }
+            return true;
+        }
+
+        if (_finalizer is not null && Finalizers.HasAny(entity, _finalizer.Identifier, _finalizer.LegacyIdentifiers))
+        {
+            context.EnsureLeader();
+            ReconcileResult result = await _finalizer.FinalizeAsync(entity, context).ConfigureAwait(false);
+            if (!result.IsSuccess)
+            {
+                _log.Warning($"The finalizer of {_kind} {key} is not done (pass {context.PassId}): {result.Error ?? "no reason given"}.");
+                return false;
+            }
+            context.EnsureLeader();
+            await Finalizers.RemoveAsync(_api, entity, _finalizer.Identifier, _finalizer.LegacyIdentifiers, cancellationToken).ConfigureAwait(false);
+        }
+        return true;
+    }
+
+    private bool HasLegacy(T entity)
+    {
+        foreach (string legacy in _finalizer!.LegacyIdentifiers)
+        {
+            if (Finalizers.Has(entity, legacy))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool IsPaused(T entity)
+        => Options.PauseAnnotation is { } annotation
+            && entity.Metadata?.Annotations?.TryGetValue(annotation, out string? value) == true
+            && string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Says the pause in the status, and clears it once lifted: a paused resource once reported itself ready while nothing
+    /// ran, and a lifted pause stayed in the status for hours (mssql-operator). Only the runtime's condition is applied,
+    /// under its own field manager.
+    /// </summary>
+    private async ValueTask WritePauseAsync(T entity, bool paused, ReconcileContext context)
+    {
+        if (Options.PausedCondition is not { } type || entity is not IHasConditions conditions)
+        {
+            return;
+        }
+        bool shown = Conditions.IsTrue(conditions.GetConditions(create: false), type);
+        if (shown == paused || (!paused && Conditions.Find(conditions.GetConditions(create: false), type) is null))
+        {
+            return;
+        }
+        context.EnsureLeader();
+        string reason = paused ? "Paused" : "Resumed";
+        string message = paused
+            ? $"Reconciliation is paused by the {Options.PauseAnnotation} annotation."
+            : $"The {Options.PauseAnnotation} annotation was removed: reconciliation runs again.";
+        try
+        {
+            await _api.PatchStatusAsync<PartialObjectMetadata<T>>(entity.Metadata!.Namespace, entity.Metadata.Name!,
+                PauseCondition(entity, type, paused ? Conditions.True : Conditions.False, reason, message),
+                new WriteOptions { FieldManager = Options.FieldManager }, context.CancellationToken).ConfigureAwait(false);
+            _log.Information($"{_kind} {context.Key} is {(paused ? "paused" : "no longer paused")}.");
+        }
+        catch (KubernetesApiException exception) when (!exception.IsForbidden)
+        {
+            _log.Debug($"The pause of {_kind} {context.Key} could not be written in its status ({(int)exception.StatusCode}).");
+        }
+    }
+
+    /// <summary>The apply of one condition on <c>/status</c>: apiVersion, kind, name, namespace and the condition alone.</summary>
+    private KubernetesPatch PauseCondition(T entity, string type, string status, string reason, string message)
+    {
+        var buffer = new ArrayBufferWriter<byte>(512);
+        var writer = new SimdJsonWriter(buffer);
+        writer.WriteRaw("{\"apiVersion\":"u8);
+        writer.WriteString(T.Descriptor.ApiVersion);
+        writer.WriteRaw(",\"kind\":"u8);
+        writer.WriteString(T.Descriptor.Kind);
+        writer.WriteRaw(",\"metadata\":{\"name\":"u8);
+        writer.WriteString(entity.Metadata!.Name!);
+        if (entity.Metadata.Namespace is { } ns)
+        {
+            writer.WriteRaw(",\"namespace\":"u8);
+            writer.WriteString(ns);
+        }
+        writer.WriteRaw("},\"status\":{\"conditions\":[{\"type\":"u8);
+        writer.WriteString(type);
+        writer.WriteRaw(",\"status\":"u8);
+        writer.WriteString(status);
+        writer.WriteRaw(",\"reason\":"u8);
+        writer.WriteString(reason);
+        writer.WriteRaw(",\"message\":"u8);
+        writer.WriteString(message);
+        writer.WriteRaw(",\"lastTransitionTime\":"u8);
+        KubeTime.WriteJson(ref writer, new KubeTime(_time.GetUtcNow()));
+        if (entity.Metadata.Generation is long generation)
+        {
+            writer.WriteRaw(",\"observedGeneration\":"u8);
+            writer.WriteNumber(generation);
+        }
+        writer.WriteRaw("}]}}"u8);
+        writer.Flush();
+        return new KubernetesPatch(PatchType.Apply, buffer.WrittenMemory);
+    }
+}
+
+/// <summary>The engine's instruments, on the library's meter (PLAN §4.6).</summary>
+internal static class OperatorTelemetry
+{
+    internal static readonly System.Diagnostics.Metrics.Histogram<double> PassDuration = KubernetesTelemetry.Meter.CreateHistogram<double>(
+        "k8s.operator.reconcile.duration", "s", "Duration of the reconcile passes, by kind and outcome.");
+}

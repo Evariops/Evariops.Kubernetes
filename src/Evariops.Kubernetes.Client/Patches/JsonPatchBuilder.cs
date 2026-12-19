@@ -71,6 +71,18 @@ public sealed class JsonPatchBuilder : IDisposable
     /// <returns>The builder.</returns>
     public JsonPatchBuilder Test<T>(string path, T value) where T : ISimdJsonSerializable<T> => Operation("test"u8, path, value);
 
+    /// <summary>Adds an array of strings, replacing a member that exists: <c>/metadata/finalizers</c>.</summary>
+    /// <param name="path">The JSON pointer.</param>
+    /// <param name="values">The strings.</param>
+    /// <returns>The builder.</returns>
+    public JsonPatchBuilder Add(string path, IReadOnlyList<string> values) => Strings("add"u8, path, values);
+
+    /// <summary>Tests that a value is an array of these strings, in this order.</summary>
+    /// <param name="path">The JSON pointer.</param>
+    /// <param name="values">The strings.</param>
+    /// <returns>The builder.</returns>
+    public JsonPatchBuilder Test(string path, IReadOnlyList<string> values) => Strings("test"u8, path, values);
+
     /// <summary>Removes a member or an array item, which must exist.</summary>
     /// <param name="path">The JSON pointer.</param>
     /// <returns>The builder.</returns>
@@ -114,6 +126,24 @@ public sealed class JsonPatchBuilder : IDisposable
             writer.WriteString(value);
         }
         writer.WriteRaw("}"u8);
+        writer.Flush();
+        return this;
+    }
+
+    private JsonPatchBuilder Strings(ReadOnlySpan<byte> op, string path, IReadOnlyList<string> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var writer = Begin(op, path);
+        writer.WriteRaw(",\"value\":["u8);
+        for (int i = 0; i < values.Count; i++)
+        {
+            if (i > 0)
+            {
+                writer.WriteRaw(","u8);
+            }
+            writer.WriteString(values[i]);
+        }
+        writer.WriteRaw("]}"u8);
         writer.Flush();
         return this;
     }

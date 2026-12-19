@@ -205,6 +205,7 @@ Evariops.Kubernetes.Internal.KubernetesSerializationException.KubernetesSerializ
 Evariops.Kubernetes.Internal.KubernetesSerializationException.KubernetesSerializationException(string! message, System.Exception! innerException) -> void
 Evariops.Kubernetes.JsonPatchBuilder
 Evariops.Kubernetes.JsonPatchBuilder.Add(string! path, string? value) -> Evariops.Kubernetes.JsonPatchBuilder!
+Evariops.Kubernetes.JsonPatchBuilder.Add(string! path, System.Collections.Generic.IReadOnlyList<string!>! values) -> Evariops.Kubernetes.JsonPatchBuilder!
 Evariops.Kubernetes.JsonPatchBuilder.Add<T>(string! path, T value) -> Evariops.Kubernetes.JsonPatchBuilder!
 Evariops.Kubernetes.JsonPatchBuilder.Build() -> Evariops.Kubernetes.KubernetesPatch
 Evariops.Kubernetes.JsonPatchBuilder.Dispose() -> void
@@ -214,6 +215,7 @@ Evariops.Kubernetes.JsonPatchBuilder.Remove(string! path) -> Evariops.Kubernetes
 Evariops.Kubernetes.JsonPatchBuilder.Replace(string! path, string? value) -> Evariops.Kubernetes.JsonPatchBuilder!
 Evariops.Kubernetes.JsonPatchBuilder.Replace<T>(string! path, T value) -> Evariops.Kubernetes.JsonPatchBuilder!
 Evariops.Kubernetes.JsonPatchBuilder.Test(string! path, string? value) -> Evariops.Kubernetes.JsonPatchBuilder!
+Evariops.Kubernetes.JsonPatchBuilder.Test(string! path, System.Collections.Generic.IReadOnlyList<string!>! values) -> Evariops.Kubernetes.JsonPatchBuilder!
 Evariops.Kubernetes.JsonPatchBuilder.Test<T>(string! path, T value) -> Evariops.Kubernetes.JsonPatchBuilder!
 Evariops.Kubernetes.JsonPointer
 Evariops.Kubernetes.Kubeconfig

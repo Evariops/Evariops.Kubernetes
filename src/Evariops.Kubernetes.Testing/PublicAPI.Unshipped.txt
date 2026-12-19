@@ -1,4 +1,15 @@
 #nullable enable
+Evariops.Kubernetes.Testing.DrivenPass
+Evariops.Kubernetes.Testing.DrivenPass.<Clone>$() -> Evariops.Kubernetes.Testing.DrivenPass!
+Evariops.Kubernetes.Testing.DrivenPass.Deconstruct(out Evariops.Kubernetes.ResourceKey Key, out bool Success, out System.Exception? Error) -> void
+Evariops.Kubernetes.Testing.DrivenPass.DrivenPass(Evariops.Kubernetes.ResourceKey Key, bool Success, System.Exception? Error) -> void
+Evariops.Kubernetes.Testing.DrivenPass.Equals(Evariops.Kubernetes.Testing.DrivenPass? other) -> bool
+Evariops.Kubernetes.Testing.DrivenPass.Error.get -> System.Exception?
+Evariops.Kubernetes.Testing.DrivenPass.Error.init -> void
+Evariops.Kubernetes.Testing.DrivenPass.Key.get -> Evariops.Kubernetes.ResourceKey
+Evariops.Kubernetes.Testing.DrivenPass.Key.init -> void
+Evariops.Kubernetes.Testing.DrivenPass.Success.get -> bool
+Evariops.Kubernetes.Testing.DrivenPass.Success.init -> void
 Evariops.Kubernetes.Testing.FakeApiServer
 Evariops.Kubernetes.Testing.FakeApiServer.ActiveWatches.get -> int
 Evariops.Kubernetes.Testing.FakeApiServer.AfterList.get -> System.Action<Evariops.Kubernetes.Testing.FakeApiServer!, Evariops.Kubernetes.ResourceDescriptor!>?
@@ -84,6 +95,13 @@ Evariops.Kubernetes.Testing.ManualTimeProvider.AutoAdvance.get -> bool
 Evariops.Kubernetes.Testing.ManualTimeProvider.AutoAdvance.set -> void
 Evariops.Kubernetes.Testing.ManualTimeProvider.ManualTimeProvider(System.DateTimeOffset? start = null) -> void
 Evariops.Kubernetes.Testing.ManualTimeProvider.SetUtcNow(System.DateTimeOffset value) -> void
+Evariops.Kubernetes.Testing.ReconcileDriver<T>
+Evariops.Kubernetes.Testing.ReconcileDriver<T>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Evariops.Kubernetes.Testing.ReconcileDriver<T>.Passes.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Testing.DrivenPass!>!
+Evariops.Kubernetes.Testing.ReconcileDriver<T>.RunOnceAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Evariops.Kubernetes.Testing.DrivenPass?>!
+Evariops.Kubernetes.Testing.ReconcileDriver<T>.Runtime.get -> Evariops.Kubernetes.Operators.EntityRuntime<T!>!
+Evariops.Kubernetes.Testing.ReconcileDriver<T>.RunUntilIdleAsync(Evariops.Kubernetes.Testing.FakeApiServer? server = null, int maxPasses = 100, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Testing.DrivenPass!>!>!
+Evariops.Kubernetes.Testing.ReconcileDriver<T>.SettleAsync(Evariops.Kubernetes.Testing.FakeApiServer! server, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Evariops.Kubernetes.Testing.TargetGuard
 Evariops.Kubernetes.Testing.TargetGuard.Decision
 Evariops.Kubernetes.Testing.TargetGuard.Decision.Context.get -> string?
@@ -103,6 +121,9 @@ Evariops.Kubernetes.Testing.TargetGuard.Verdict.ExplicitContext = 1 -> Evariops.
 Evariops.Kubernetes.Testing.TargetGuard.Verdict.InCluster = 0 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
 Evariops.Kubernetes.Testing.TargetGuard.Verdict.Skip = 2 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
 Evariops.Kubernetes.Testing.TargetGuard.Verdict.UnknownContext = 3 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
+override Evariops.Kubernetes.Testing.DrivenPass.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Testing.DrivenPass.GetHashCode() -> int
+override Evariops.Kubernetes.Testing.DrivenPass.ToString() -> string!
 override Evariops.Kubernetes.Testing.FakeWrite.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Testing.FakeWrite.GetHashCode() -> int
 override Evariops.Kubernetes.Testing.FakeWrite.ToString() -> string!
@@ -112,6 +133,8 @@ override Evariops.Kubernetes.Testing.ManualTimeProvider.GetUtcNow() -> System.Da
 override Evariops.Kubernetes.Testing.ManualTimeProvider.LocalTimeZone.get -> System.TimeZoneInfo!
 override Evariops.Kubernetes.Testing.ManualTimeProvider.TimestampFrequency.get -> long
 override Evariops.Kubernetes.Testing.TargetGuard.Decision.GetHashCode() -> int
+static Evariops.Kubernetes.Testing.DrivenPass.operator !=(Evariops.Kubernetes.Testing.DrivenPass? left, Evariops.Kubernetes.Testing.DrivenPass? right) -> bool
+static Evariops.Kubernetes.Testing.DrivenPass.operator ==(Evariops.Kubernetes.Testing.DrivenPass? left, Evariops.Kubernetes.Testing.DrivenPass? right) -> bool
 static Evariops.Kubernetes.Testing.FakeFault.Hang(string? method = null, string? resource = null) -> Evariops.Kubernetes.Testing.FakeFault!
 static Evariops.Kubernetes.Testing.FakeFault.LoseRequest(string? method = null, string? resource = null) -> Evariops.Kubernetes.Testing.FakeFault!
 static Evariops.Kubernetes.Testing.FakeFault.LoseResponse(string? method = null, string? resource = null) -> Evariops.Kubernetes.Testing.FakeFault!
@@ -127,6 +150,7 @@ static Evariops.Kubernetes.Testing.KubeApiErrors.NotFound(Evariops.Kubernetes.Re
 static Evariops.Kubernetes.Testing.KubeApiErrors.PatchNotApplicable() -> Evariops.Kubernetes.KubernetesApiException!
 static Evariops.Kubernetes.Testing.KubeApiErrors.TooManyRequests(int retryAfterSeconds = 1) -> Evariops.Kubernetes.KubernetesApiException!
 static Evariops.Kubernetes.Testing.KubeApiErrors.Unauthorized() -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.ReconcileDriver<T>.StartAsync(Evariops.Kubernetes.Operators.EntityRuntime<T!>! runtime, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Evariops.Kubernetes.Testing.ReconcileDriver<T!>!>!
 static Evariops.Kubernetes.Testing.TargetGuard.Connect(string! kubeconfigPath, string? context = null) -> Evariops.Kubernetes.KubernetesApi!
 static Evariops.Kubernetes.Testing.TargetGuard.Decide(bool inCluster, string! contextVariable, string? requestedContext, System.Collections.Generic.IReadOnlyCollection<string!>! availableContexts, string? ambientContext, string? danger = null) -> Evariops.Kubernetes.Testing.TargetGuard.Decision
 static Evariops.Kubernetes.Testing.TargetGuard.Decision.operator !=(Evariops.Kubernetes.Testing.TargetGuard.Decision left, Evariops.Kubernetes.Testing.TargetGuard.Decision right) -> bool
