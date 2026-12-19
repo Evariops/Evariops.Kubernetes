@@ -21,6 +21,11 @@ public static class MergePatch
     [ThreadStatic]
     private static SimdJsonParser? t_after;
 
+    // A parser's buffers grow to about 13 bytes per input byte and stay. The thread keeps its two parsers only after
+    // inputs small enough to stay under SimdJson's own 2 MiB rule; a bigger diff leaves them to the GC. The input's
+    // length stands in for SimdJsonParser.RetainedBytes, which is internal (feature request in Evariops.Formats).
+    private const int KeptInputBytes = 128 * 1024;
+
     private static ReadOnlySpan<byte> Metadata => "metadata"u8;
 
     private static ReadOnlySpan<byte> Status => "status"u8;
@@ -72,36 +77,43 @@ public static class MergePatch
     /// <summary>The diff of two serialized states; <paramref name="original"/> is usually captured before a change.</summary>
     internal static KubernetesPatch? Diff(ReadOnlySpan<byte> original, ReadOnlySpan<byte> modified, MergeScope scope, string? resourceVersion)
     {
-        // An element is valid until its parser's next parse: two parsers, one per side.
-        SimdJsonElement before = (t_before ??= new SimdJsonParser()).Parse(original);
-        SimdJsonElement after = (t_after ??= new SimdJsonParser()).Parse(modified);
-        if (before.ValueKind != SimdJsonValueKind.Object || after.ValueKind != SimdJsonValueKind.Object)
+        // An element is valid until its parser's next parse: two parsers, one per side, taken out of their slots while
+        // in use.
+        SimdJsonParser left = t_before ?? new SimdJsonParser();
+        SimdJsonParser right = t_after ?? new SimdJsonParser();
+        t_before = t_after = null;
+        try
         {
-            throw new ArgumentException("A merge patch is computed between two objects.");
+            SimdJsonElement before = left.Parse(original);
+            SimdJsonElement after = right.Parse(modified);
+            if (before.ValueKind != SimdJsonValueKind.Object || after.ValueKind != SimdJsonValueKind.Object)
+            {
+                throw new ArgumentException("A merge patch is computed between two objects.");
+            }
+            if (EquivalentObject(before, after, Level.Root, scope))
+            {
+                return null;
+            }
+            var output = new ArrayBufferWriter<byte>(256);
+            var writer = new SimdJsonWriter(output);
+            writer.WriteStartObject();
+            bool first = true;
+            WriteObjectDiff(before, after, Level.Root, scope, resourceVersion, ref writer, ref first);
+            writer.WriteEndObject();
+            writer.Flush();
+            return new KubernetesPatch(PatchType.Merge, output.WrittenMemory);
         }
-        if (EquivalentObject(before, after, Level.Root, scope))
+        finally
         {
-            return null;
+            if (original.Length <= KeptInputBytes && modified.Length <= KeptInputBytes)
+            {
+                t_before = left;
+                t_after = right;
+            }
         }
-        var output = new ArrayBufferWriter<byte>(256);
-        var writer = new SimdJsonWriter(output);
-        writer.WriteStartObject();
-        bool first = true;
-        WriteObjectDiff(before, after, Level.Root, scope, resourceVersion, ref writer, ref first);
-        writer.WriteEndObject();
-        writer.Flush();
-        return new KubernetesPatch(PatchType.Merge, output.WrittenMemory);
     }
 
     /// <summary>Whether two states are the same, <c>managedFields</c> and <c>resourceVersion</c> aside.</summary>
-    internal static bool Equivalent(ReadOnlySpan<byte> original, ReadOnlySpan<byte> modified, MergeScope scope)
-    {
-        SimdJsonElement before = (t_before ??= new SimdJsonParser()).Parse(original);
-        SimdJsonElement after = (t_after ??= new SimdJsonParser()).Parse(modified);
-        return before.ValueKind == SimdJsonValueKind.Object && after.ValueKind == SimdJsonValueKind.Object
-            ? EquivalentObject(before, after, Level.Root, scope)
-            : EquivalentValue(before, after, Level.Other, scope);
-    }
 
     private enum Level
     {

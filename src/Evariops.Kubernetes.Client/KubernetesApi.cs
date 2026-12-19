@@ -482,7 +482,7 @@ public sealed partial class KubernetesApi : IDisposable
         try
         {
             using PooledBody body = await ReadBodyAsync(response, response.Token).ConfigureAwait(false);
-            if (JsonCodec.Parser.TryDeserialize(body.Span, out V1Status? decoded) == SimdJsonError.None && decoded?.Kind == "Status")
+            if (JsonCodec.TryDeserialize(body.Span, out V1Status? decoded) && decoded?.Kind == "Status")
             {
                 status = decoded;
                 detail = decoded.Message ?? decoded.Reason ?? "";

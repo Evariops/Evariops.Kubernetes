@@ -35,7 +35,7 @@ public sealed class RawJson : ISimdJsonSerializable<RawJson>, IEquatable<RawJson
     /// <typeparam name="T">The type.</typeparam>
     /// <returns>The object; <see langword="null"/> for a JSON <c>null</c>.</returns>
     /// <exception cref="SimdJsonException">The value does not fit the type.</exception>
-    public T? As<T>() where T : ISimdJsonSerializable<T> => new SimdJsonParser().Deserialize<T>(_utf8);
+    public T? As<T>() where T : ISimdJsonSerializable<T> => SimdJsonSerializer.Deserialize<T>(_utf8);
 
     /// <inheritdoc/>
     public static bool TryReadJson(ref SimdJsonReader reader, out RawJson? value)
