@@ -40,6 +40,16 @@ internal static class Measure
     }
 
     /// <summary>Runs an asynchronous call that must complete synchronously, so that this thread did all its work.</summary>
+    public static void Synchronously<T>(Task<T> task)
+    {
+        if (!task.IsCompletedSuccessfully)
+        {
+            throw new InvalidOperationException("The measured call did not complete synchronously: the thread's count would miss part of it.");
+        }
+        _ = task.Result;
+    }
+
+    /// <summary>Runs an asynchronous call that must complete synchronously, so that this thread did all its work.</summary>
     public static void Synchronously<T>(ValueTask<T> task)
     {
         if (!task.IsCompletedSuccessfully)

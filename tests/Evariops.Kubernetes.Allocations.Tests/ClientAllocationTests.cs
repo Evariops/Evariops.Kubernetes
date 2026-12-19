@@ -118,4 +118,5 @@ internal static class Budgets
     public const long PatchOverhead = 1664;
     public const long JsonPatchBuild = 64;
     public const long MergePatchDiff = 448;
+    public const long RenewalOverhead = 0;
 }

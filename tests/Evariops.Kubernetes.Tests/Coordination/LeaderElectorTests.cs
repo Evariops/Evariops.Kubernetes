@@ -292,13 +292,26 @@ public sealed class LeaderElectorTests : IDisposable
         Assert.True(await leader.TryAcquireAsync(Ct));
         _server.Inject(FakeFault.Hang("PUT", "leases"));
 
-        Task<RenewOutcome> renewal = leader.RenewAsync(Ct);
+        Task<RenewOutcome> renewal = leader.RenewAsync(Ct).AsTask();
         await Task.Yield();
         Assert.False(renewal.IsCompleted);
         _time.Advance(leader.CallTimeout);
 
         Assert.Equal(RenewOutcome.Failed, await renewal.WaitAsync(TimeSpan.FromSeconds(10), Ct));
         Assert.True(leader.IsLeader);
+    }
+
+    [Fact]
+    public async Task The_deadline_of_a_renewal_does_not_fire_between_two_renewals()
+    {
+        using LeaderElector leader = Elector("pod-a");
+        Assert.True(await leader.TryAcquireAsync(Ct));
+        Assert.Equal(RenewOutcome.Renewed, await leader.RenewAsync(Ct));
+        // Longer than the call timeout, between two renewals: the next renewal is not cancelled before it starts.
+        _time.Advance(leader.CallTimeout * 3);
+        Assert.Equal(RenewOutcome.Renewed, await leader.RenewAsync(Ct));
+        _time.Advance(leader.CallTimeout * 3);
+        Assert.Equal(RenewOutcome.Renewed, await leader.RenewAsync(Ct));
     }
 
     [Fact]
@@ -309,7 +322,7 @@ public sealed class LeaderElectorTests : IDisposable
         _server.Inject(FakeFault.Hang("PUT", "leases"));
         _time.Advance(TimeSpan.FromSeconds(5));
         // A slow renewal: it is sent at 5 s, and never answered within its call timeout.
-        Task<RenewOutcome> slow = leader.RenewAsync(Ct);
+        Task<RenewOutcome> slow = leader.RenewAsync(Ct).AsTask();
         _time.Advance(leader.CallTimeout);
         Assert.Equal(RenewOutcome.Failed, await slow.WaitAsync(TimeSpan.FromSeconds(10), Ct));
 

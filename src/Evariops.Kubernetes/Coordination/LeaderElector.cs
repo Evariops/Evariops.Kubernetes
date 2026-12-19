@@ -36,6 +36,7 @@ public sealed class LeaderElector : ILeadership, IDisposable
     private readonly CancellationTokenSource _ended = new();
     private readonly TaskCompletionSource _leading = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly SemaphoreSlim _writes = new(1, 1);
+    private readonly CallDeadline _renewal;
     private readonly int _durationSeconds;
     private V1Lease? _lease;
     private LeadershipTerm _term;
@@ -75,6 +76,7 @@ public sealed class LeaderElector : ILeadership, IDisposable
         _silence = new LeaseSilence(_time);
         _durationSeconds = (int)Math.Ceiling(options.LeaseDuration.TotalSeconds);
         CallTimeout = Clamp(options.RetryPeriod, TimeSpan.FromSeconds(1), options.RenewDeadline);
+        _renewal = new CallDeadline(CallTimeout, _time);
         DeadlineCheckPeriod = options.RetryPeriod < TimeSpan.FromMilliseconds(500) ? options.RetryPeriod : TimeSpan.FromMilliseconds(500);
     }
 
@@ -337,17 +339,17 @@ public sealed class LeaderElector : ILeadership, IDisposable
     }
 
     /// <summary>One renewal.</summary>
-    internal async Task<RenewOutcome> RenewAsync(CancellationToken cancellationToken)
+    internal async ValueTask<RenewOutcome> RenewAsync(CancellationToken cancellationToken)
     {
         if (!_holds || _ended.IsCancellationRequested)
         {
             return RenewOutcome.Lost;
         }
         await _writes.WaitAsync(cancellationToken).ConfigureAwait(false);
+        CancellationToken call = _renewal.Start(cancellationToken);
         try
         {
             V1Lease lease = _lease!;
-            using var call = new KubernetesApi.Deadline(CallTimeout, _time, cancellationToken);
             for (int attempt = 0; ; attempt++)
             {
                 long anchor = _time.GetTimestamp();
@@ -355,7 +357,7 @@ public sealed class LeaderElector : ILeadership, IDisposable
                 lease.Spec.LeaseDurationSeconds = _durationSeconds;
                 try
                 {
-                    V1Lease renewed = await _api.ReplaceAsync(lease, null, call.Token).ConfigureAwait(false);
+                    V1Lease renewed = await _api.ReplaceAsync(lease, null, call).ConfigureAwait(false);
                     if (_ended.IsCancellationRequested)
                     {
                         return RenewOutcome.Lost;
@@ -368,7 +370,7 @@ public sealed class LeaderElector : ILeadership, IDisposable
                 {
                     // The lease changed under this process: its own last write may have landed without its answer, or
                     // another took the lease. Only a read tells (PLAN invariant 3).
-                    V1Lease? fresh = await _api.GetAsync<V1Lease>(Options.Namespace, Options.LeaseName, call.Token).ConfigureAwait(false);
+                    V1Lease? fresh = await _api.GetAsync<V1Lease>(Options.Namespace, Options.LeaseName, call).ConfigureAwait(false);
                     if (fresh is null)
                     {
                         Lose("the lease was deleted");
@@ -401,6 +403,7 @@ public sealed class LeaderElector : ILeadership, IDisposable
         }
         finally
         {
+            _renewal.Stop();
             _writes.Release();
         }
     }

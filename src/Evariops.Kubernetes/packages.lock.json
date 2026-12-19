@@ -33,7 +33,6 @@
         "contentHash": "q+kmu/rhMedh5eZWl4mh1lOH3TorJ14dqoYswIkzCeE9vMqdcu/VFfFpzsVMENd+iYjcvh2oVblYRDmK+7zG9A=="
       }
     },
-    "net10.0/linux-x64": {},
     "net11.0": {
       "Microsoft.CodeAnalysis.BannedApiAnalyzers": {
         "type": "Direct",
@@ -65,7 +64,6 @@
         "resolved": "0.1.0",
         "contentHash": "q+kmu/rhMedh5eZWl4mh1lOH3TorJ14dqoYswIkzCeE9vMqdcu/VFfFpzsVMENd+iYjcvh2oVblYRDmK+7zG9A=="
       }
-    },
-    "net11.0/linux-x64": {}
+    }
   }
 }
