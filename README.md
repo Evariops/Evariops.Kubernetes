@@ -86,7 +86,11 @@ dotnet test --project tests/Evariops.Kubernetes.Client.Tests -c Release
 dotnet test --project tests/Evariops.Kubernetes.Contract.Tests -c Release   # fake + real API servers (tools/apiserver)
 tools/aot/check.sh net11.0                                                  # Native AOT: publish, replay the contract, measure
 tools/packaging/check.sh && tools/packaging/consume.sh                      # what a consumer gets, under SDK 10 and 11
+tools/evprof/pack-local.sh && dotnet evprof run samples/AotAgent --aot -f net11.0 -- <kubeconfig>   # profile (evprof)
 ```
+
+evprof, the profiler of the performance work, is a local tool (`.config/dotnet-tools.json`) built from a checkout of
+[profile-line](https://github.com/Evariops/profile-line) beside this repository until profile-line publishes it.
 
 `tools/apiserver` downloads `kube-apiserver`, `etcd` and `kube-controller-manager`, pinned by SHA-256, and starts them
 without a kubelet. Nothing in this repository reads or writes `~/.kube`: every test cluster has its own kubeconfig.

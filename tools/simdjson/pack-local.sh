@@ -12,7 +12,9 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 formats=$(cd "${1:-$root/../Evariops.Formats}" && pwd)
 
 commit=$(git -C "$formats" rev-parse --short=7 HEAD)
-version="0.1.0-local.$commit"
+# "g" before the commit, as git describe writes it: a commit of digits alone with a leading zero is not a valid SemVer
+# identifier, and NuGet refuses the version.
+version="0.1.0-local.g$commit"
 if [ -n "$(git -C "$formats" status --porcelain --untracked-files=no)" ]; then
   version="$version.dirty.$(date -u +%Y%m%d%H%M%S)"
 fi
