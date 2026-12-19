@@ -1,0 +1,26 @@
+<Project>
+
+  <!-- Every package version, in one place (central package management). -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The JSON engine (D9). Until Evariops.Formats publishes it, tools/simdjson/pack-local.sh packs it from a sibling
+         checkout into local-feed and writes its version here. -->
+    <PackageVersion Include="Evariops.Formats.SimdJson" Version="0.1.0-local.84b85f0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The libraries' build-time checks: no reflection, no LINQ, and every change of the public API declared. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
+    <!-- The compiler of the oldest supported SDK (10.0.100), which every SDK can load the source generators against
+         (D12). -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+
+</Project>

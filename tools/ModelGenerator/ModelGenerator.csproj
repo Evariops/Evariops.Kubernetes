@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Writes src/Evariops.Kubernetes.Client/Models/Generated from the pinned OpenAPI specification (PLAN L1.3). A tool,
+       not a package: it may read JSON with System.Text.Json's DOM, which the libraries ban. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+</Project>

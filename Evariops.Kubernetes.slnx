@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Evariops.Kubernetes.Client.SourceGeneration/Evariops.Kubernetes.Client.SourceGeneration.csproj" />
+    <Project Path="src/Evariops.Kubernetes.Client/Evariops.Kubernetes.Client.csproj" />
+    <Project Path="src/Evariops.Kubernetes.SourceGeneration/Evariops.Kubernetes.SourceGeneration.csproj" />
+    <Project Path="src/Evariops.Kubernetes/Evariops.Kubernetes.csproj" />
+    <Project Path="src/Evariops.Kubernetes.Hosting/Evariops.Kubernetes.Hosting.csproj" />
+    <Project Path="src/Evariops.Kubernetes.Testing/Evariops.Kubernetes.Testing.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Evariops.Kubernetes.Client.Tests/Evariops.Kubernetes.Client.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/ModelGenerator/ModelGenerator.csproj" />
+  </Folder>
+</Solution>

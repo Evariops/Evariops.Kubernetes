@@ -1,0 +1,82 @@
+using System.Buffers;
+using System.Text;
+using Evariops.Formats.SimdJson;
+
+namespace Evariops.Kubernetes.Models;
+
+/// <summary>
+/// A JSON value the models do not type: a <c>RawExtension</c> (the object of an admission review), the free-form
+/// values of a CRD's schema (<c>default</c>, <c>enum</c>, <c>example</c>), a <c>FieldsV1</c>. It keeps the value as
+/// UTF-8 JSON and writes it back as it is.
+/// </summary>
+public sealed class RawJson : ISimdJsonSerializable<RawJson>, IEquatable<RawJson>
+{
+    private readonly byte[] _utf8;
+
+    /// <summary>A value, from its UTF-8 JSON. The bytes are copied; they are not validated.</summary>
+    /// <param name="utf8Json">The JSON value.</param>
+    public RawJson(ReadOnlySpan<byte> utf8Json) => _utf8 = utf8Json.ToArray();
+
+    private RawJson(byte[] utf8Json) => _utf8 = utf8Json;
+
+    /// <summary>A value, from its JSON text.</summary>
+    /// <param name="json">The JSON value.</param>
+    /// <returns>The value.</returns>
+    public static RawJson Parse(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        return new RawJson(Encoding.UTF8.GetBytes(json));
+    }
+
+    /// <summary>The value, as UTF-8 JSON.</summary>
+    public ReadOnlyMemory<byte> Utf8 => _utf8;
+
+    /// <summary>Reads the value as a typed object.</summary>
+    /// <typeparam name="T">The type.</typeparam>
+    /// <returns>The object; <see langword="null"/> for a JSON <c>null</c>.</returns>
+    /// <exception cref="SimdJsonException">The value does not fit the type.</exception>
+    public T? As<T>() where T : ISimdJsonSerializable<T> => new SimdJsonParser().Deserialize<T>(_utf8);
+
+    /// <inheritdoc/>
+    public static bool TryReadJson(ref SimdJsonReader reader, out RawJson? value)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        reader.GetElement().WriteTo(buffer);
+        reader.Skip();
+        value = new RawJson(buffer.WrittenSpan.ToArray());
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public static void WriteJson(ref SimdJsonWriter writer, RawJson? value)
+    {
+        if (value is null)
+        {
+            writer.WriteNull();
+        }
+        else
+        {
+            writer.WriteRaw(value._utf8);
+        }
+    }
+
+    /// <summary>Whether two values hold the same bytes.</summary>
+    /// <param name="other">The other value.</param>
+    /// <returns>Whether the bytes are equal.</returns>
+    public bool Equals(RawJson? other) => other is not null && _utf8.AsSpan().SequenceEqual(other._utf8);
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => Equals(obj as RawJson);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.AddBytes(_utf8);
+        return hash.ToHashCode();
+    }
+
+    /// <summary>The value as JSON text.</summary>
+    /// <returns>The JSON.</returns>
+    public override string ToString() => Encoding.UTF8.GetString(_utf8);
+}
