@@ -42,6 +42,16 @@ public sealed class ConnectionTests(ApiServers servers)
 
     [Theory]
     [MemberData(nameof(Versions))]
+    public async Task The_connection_is_http2(string version)
+    {
+        using var api = KubernetesApi.Connect(servers[version].Options);
+        using HttpResponseMessage response = await api.SendAsync(HttpMethod.Get, "/version", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(response.IsSuccessStatusCode);
+        Assert.Equal(System.Net.HttpVersion.Version20, response.Version);
+    }
+
+    [Theory]
+    [MemberData(nameof(Versions))]
     public async Task Another_certificate_authority_is_not_trusted(string version)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
