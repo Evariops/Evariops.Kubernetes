@@ -1,0 +1,64 @@
+name: Nightly
+
+# The third tier of PLAN section 6.3, and the writer of the NuGet cache the pull requests only read (CI-2): a scheduled
+# run on main restores with the lock files, saves ~/.nuget/packages under their hash, and runs what is too long for a
+# pull request. The long tiers (T7 long, T8 endurance, T12, T13, the next Kubernetes minor, the benchmarks' build) join
+# it as their phases deliver them.
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+
+jobs:
+  cache:
+    name: NuGet cache for the pull requests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore with the lock files
+        run: dotnet restore Evariops.Kubernetes.slnx --locked-mode
+
+      # Written here only, from main, by a run that executes no pull request's code. (zizmor does not tell this job's
+      # trigger from a pull request's, hence the ignore.)
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/packages.lock.json') }}
+
+  # The contract against every pinned version, on its own, so that a server that starts failing shows up even when no
+  # pull request runs.
+  contract:
+    name: contract, every pinned version
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+
+      - name: Contract
+        run: |
+          dotnet build tests/Evariops.Kubernetes.Contract.Tests -c Release
+          dotnet test --project tests/Evariops.Kubernetes.Contract.Tests -c Release --no-build

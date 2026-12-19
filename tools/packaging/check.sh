@@ -6,7 +6,7 @@
 #   - the dependencies, exactly: Client -> SimdJson; base -> Client; Hosting -> base; Testing -> Client and base;
 #     the packages of this repository at their exact version, since they read each other's internals.
 #
-#   tools/packaging/check.sh [output directory]     (default: a temporary directory)
+#   [PACKAGE_VERSION=0.1.0-preview.1] tools/packaging/check.sh [output directory]   (default: 0.1.0-check, a temporary directory)
 #
 # A pack warning is an error (TreatWarningsAsErrors), so a readme that stops being found fails here.
 set -euo pipefail
@@ -14,7 +14,7 @@ export LC_ALL=C
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 output=${1:-$(mktemp -d)}
-version=0.1.0-check
+version=${PACKAGE_VERSION:-0.1.0-check}
 mkdir -p "$output"
 rm -f "$output"/Evariops.Kubernetes*.nupkg "$output"/Evariops.Kubernetes*.snupkg
 dotnet pack "$root/Evariops.Kubernetes.slnx" -c Release -o "$output" -p:Version="$version" -nologo -v quiet
