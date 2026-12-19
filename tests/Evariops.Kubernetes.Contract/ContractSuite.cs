@@ -1,0 +1,345 @@
+using System.Net;
+using Evariops.Kubernetes.Models;
+
+namespace Evariops.Kubernetes.Contract;
+
+/// <summary>
+/// The contract: what the client and the fake API server promise, checked against the fake and against every
+/// supported Kubernetes version. A difference between the two is a bug of the fake, except for the cases marked
+/// <see cref="ContractTarget.RealOnly"/> (PLAN §6.1).
+/// </summary>
+public static class ContractSuite
+{
+    /// <summary>Every case.</summary>
+    public static IReadOnlyList<ContractCase> All { get; } =
+    [
+        new("create then get returns the stored object", ContractTarget.Both, CreateThenGet),
+        new("get of a missing object is null", ContractTarget.Both, GetMissing),
+        new("a second create is AlreadyExists, create-if-absent is null", ContractTarget.Both, CreateTwice),
+        new("generateName gives a name", ContractTarget.Both, GenerateName),
+        new("a dry-run create stores nothing", ContractTarget.Both, DryRunCreate),
+        new("a replace at a stale version is a Conflict", ContractTarget.Both, StaleReplace),
+        new("a JSON patch whose test fails does not apply", ContractTarget.Both, JsonPatchTestFails),
+        new("a JSON patch removing a missing path does not apply", ContractTarget.Both, JsonPatchMissingPath),
+        new("a JSON patch escapes / in a key", ContractTarget.Both, JsonPatchEscapes),
+        new("an invalid annotation key is Invalid", ContractTarget.Both, InvalidAnnotationKey),
+        new("a merge patch carrying a stale version is a Conflict", ContractTarget.Both, StaleMergePatch),
+        new("a merge patch removes a member with null", ContractTarget.Both, MergePatchNull),
+        new("the status subresource writes only the status", ContractTarget.Both, StatusSubresource),
+        new("generation counts spec changes only", ContractTarget.Both, Generation),
+        new("the scale subresource reads and writes replicas", ContractTarget.Both, Scale),
+        new("delete waits for finalizers", ContractTarget.Both, DeleteWithFinalizers),
+        new("delete honours its uid and version preconditions", ContractTarget.Both, DeletePreconditions),
+        new("delete of a missing object is false", ContractTarget.Both, DeleteMissing),
+        new("lists page and stay consistent", ContractTarget.Both, ListPages),
+        new("label selectors, full grammar", ContractTarget.Both, LabelSelectors),
+        new("field selector on the name", ContractTarget.Both, FieldSelector),
+        new("apply creates, merges, and records its field manager", ContractTarget.Both, Apply),
+        new("apply without force conflicts with another manager", ContractTarget.RealOnly, ApplyConflict),
+        new("a cluster-scoped resource lives outside namespaces", ContractTarget.Both, ClusterScoped),
+        new("an unknown namespace's object is not found", ContractTarget.RealOnly, UnknownNamespace),
+    ];
+
+    private static V1ConfigMap ConfigMap(ContractContext context, string name, Dictionary<string, string>? labels = null)
+        => new() { Metadata = new V1ObjectMeta { Name = name, Namespace = context.Namespace, Labels = labels }, Data = new() { ["k"] = "v" } };
+
+    private static Widget NewWidget(ContractContext context, string name, int size = 1)
+        => new() { Metadata = new V1ObjectMeta { Name = name, Namespace = context.Namespace }, Spec = new WidgetSpec { Size = size, Replicas = 1 } };
+
+    private static async Task CreateThenGet(ContractContext c)
+    {
+        V1ConfigMap created = await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        Check.True(!string.IsNullOrEmpty(created.Metadata?.Uid), "a uid");
+        Check.True(!string.IsNullOrEmpty(created.Metadata?.ResourceVersion), "a resource version");
+        Check.True(created.Metadata?.CreationTimestamp is not null, "a creation timestamp");
+        V1ConfigMap? read = await c.Api.GetAsync<V1ConfigMap>(c.Namespace, "a", c.CancellationToken);
+        Check.Equal("v", read?.Data?["k"], "data.k");
+        Check.Equal(created.Metadata!.Uid, read!.Metadata!.Uid, "uid");
+        Check.Equal("v1", read.ApiVersion, "apiVersion");
+        Check.Equal("ConfigMap", read.Kind, "kind");
+    }
+
+    private static async Task GetMissing(ContractContext c)
+        => Check.True(await c.Api.GetAsync<V1ConfigMap>(c.Namespace, "missing", c.CancellationToken) is null, "null");
+
+    private static async Task CreateTwice(ContractContext c)
+    {
+        await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        KubernetesApiException refused = await Check.RefusedAsync(
+            () => c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken).AsTask(),
+            e => e.IsAlreadyExists, "409 AlreadyExists");
+        Check.True(!refused.IsConflict, "AlreadyExists not to count as a stale write");
+        Check.True(await c.Api.CreateIfAbsentAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken) is null, "create-if-absent to be null");
+    }
+
+    private static async Task GenerateName(ContractContext c)
+    {
+        var map = new V1ConfigMap { Metadata = new V1ObjectMeta { GenerateName = "gen-", Namespace = c.Namespace } };
+        V1ConfigMap created = await c.Api.CreateAsync(map, cancellationToken: c.CancellationToken);
+        Check.True(created.Metadata?.Name is { Length: > 4 } name && name.StartsWith("gen-", StringComparison.Ordinal), "a generated name");
+    }
+
+    private static async Task DryRunCreate(ContractContext c)
+    {
+        V1ConfigMap answered = await c.Api.CreateAsync(ConfigMap(c, "dry"), new WriteOptions { DryRun = true }, c.CancellationToken);
+        Check.Equal("dry", answered.Metadata?.Name, "the answered name");
+        Check.True(await c.Api.GetAsync<V1ConfigMap>(c.Namespace, "dry", c.CancellationToken) is null, "nothing stored");
+    }
+
+    private static async Task StaleReplace(ContractContext c)
+    {
+        V1ConfigMap created = await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        created.Data!["k"] = "w";
+        V1ConfigMap replaced = await c.Api.ReplaceAsync(created, cancellationToken: c.CancellationToken);
+        Check.True(replaced.Metadata!.ResourceVersion != created.Metadata!.ResourceVersion, "a new version");
+        created.Data["k"] = "x";
+        await Check.RefusedAsync(() => c.Api.ReplaceAsync(created, cancellationToken: c.CancellationToken).AsTask(),
+            e => e.IsConflict && e.StatusCode == HttpStatusCode.Conflict, "409 Conflict");
+    }
+
+    private static async Task JsonPatchTestFails(ContractContext c)
+    {
+        await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        using var patch = new JsonPatchBuilder().Test("/metadata/resourceVersion", "1").Add("/data/k", "changed");
+        await Check.RefusedAsync(() => c.Api.PatchAsync<V1ConfigMap>(c.Namespace, "a", patch.Build(), cancellationToken: c.CancellationToken).AsTask(),
+            e => e.IsPatchNotApplicable && !e.IsInvalid, "422, a patch that does not apply");
+        Check.Equal("v", (await c.Api.GetAsync<V1ConfigMap>(c.Namespace, "a", c.CancellationToken))!.Data!["k"], "the unchanged data");
+    }
+
+    private static async Task JsonPatchMissingPath(ContractContext c)
+    {
+        await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        using var patch = new JsonPatchBuilder().Remove(JsonPointer.Annotation("missing"));
+        await Check.RefusedAsync(() => c.Api.PatchAsync<V1ConfigMap>(c.Namespace, "a", patch.Build(), cancellationToken: c.CancellationToken).AsTask(),
+            e => e.IsPatchNotApplicable, "422, a patch that does not apply");
+    }
+
+    private static async Task JsonPatchEscapes(ContractContext c)
+    {
+        V1ConfigMap created = await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        using var patch = new JsonPatchBuilder()
+            .Test("/metadata/resourceVersion", created.Metadata!.ResourceVersion)
+            .Add<RawJson>("/metadata/annotations", RawJson.Parse("{}"))
+            .Add(JsonPointer.Annotation("example.com/owner"), "x");
+        V1ConfigMap patched = await c.Api.PatchAsync<V1ConfigMap>(c.Namespace, "a", patch.Build(), cancellationToken: c.CancellationToken);
+        Check.Equal("x", patched.Metadata?.Annotations?["example.com/owner"], "the annotation");
+    }
+
+    // Annotation and label keys are qualified names: '~' is refused, which also keeps the fake honest.
+    private static async Task InvalidAnnotationKey(ContractContext c)
+    {
+        V1ConfigMap map = ConfigMap(c, "a");
+        map.Metadata!.Annotations = new() { ["example.com/a~b"] = "x" };
+        await Check.RefusedAsync(() => c.Api.CreateAsync(map, cancellationToken: c.CancellationToken).AsTask(),
+            e => e.IsInvalid, "422 Invalid");
+        V1ConfigMap labelled = ConfigMap(c, "b", new() { ["tier"] = "not a valid value" });
+        await Check.RefusedAsync(() => c.Api.CreateAsync(labelled, cancellationToken: c.CancellationToken).AsTask(),
+            e => e.IsInvalid, "422 Invalid for a label value with spaces");
+    }
+
+    private static async Task StaleMergePatch(ContractContext c)
+    {
+        await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        await Check.RefusedAsync(() => c.Api.PatchAsync<V1ConfigMap>(c.Namespace, "a",
+                KubernetesPatch.FromJson(PatchType.Merge, """{"metadata":{"resourceVersion":"1"},"data":{"k":"x"}}"""), cancellationToken: c.CancellationToken).AsTask(),
+            e => e.IsConflict, "409 Conflict");
+    }
+
+    private static async Task MergePatchNull(ContractContext c)
+    {
+        V1ConfigMap map = ConfigMap(c, "a");
+        map.Data!["gone"] = "soon";
+        await c.Api.CreateAsync(map, cancellationToken: c.CancellationToken);
+        V1ConfigMap patched = await c.Api.PatchAsync<V1ConfigMap>(c.Namespace, "a",
+            KubernetesPatch.FromJson(PatchType.Merge, """{"data":{"gone":null,"new":"x"}}"""), cancellationToken: c.CancellationToken);
+        Check.True(!patched.Data!.ContainsKey("gone"), "the member removed");
+        Check.Equal("x", patched.Data["new"], "the member added");
+        Check.Equal("v", patched.Data["k"], "the member kept");
+    }
+
+    private static async Task StatusSubresource(ContractContext c)
+    {
+        Widget widget = NewWidget(c, "w");
+        widget.Status = new WidgetStatus { Phase = "Ignored" };
+        Widget created = await c.Api.CreateAsync(widget, cancellationToken: c.CancellationToken);
+        Check.True(created.Status is null, "the status dropped on create");
+
+        Widget withStatus = await c.Api.PatchStatusAsync<Widget>(c.Namespace, "w",
+            KubernetesPatch.FromJson(PatchType.Merge, """{"status":{"phase":"Ready"},"spec":{"size":9}}"""), cancellationToken: c.CancellationToken);
+        Check.Equal("Ready", withStatus.Status?.Phase, "the status written");
+        Check.Equal(1, withStatus.Spec?.Size, "the spec untouched by /status");
+
+        Widget patched = await c.Api.PatchAsync<Widget>(c.Namespace, "w",
+            KubernetesPatch.FromJson(PatchType.Merge, """{"status":{"phase":"Lost"},"spec":{"size":2}}"""), cancellationToken: c.CancellationToken);
+        Check.Equal("Ready", patched.Status?.Phase, "the status untouched by the object");
+        Check.Equal(2, patched.Spec?.Size, "the spec written");
+
+        withStatus.Status!.Phase = "Replaced";
+        withStatus.Metadata!.ResourceVersion = patched.Metadata!.ResourceVersion;
+        Widget replaced = await c.Api.ReplaceStatusAsync(withStatus, cancellationToken: c.CancellationToken);
+        Check.Equal("Replaced", replaced.Status?.Phase, "the status replaced");
+        Check.Equal(2, replaced.Spec?.Size, "the spec kept by a status replace");
+    }
+
+    private static async Task Generation(ContractContext c)
+    {
+        Widget created = await c.Api.CreateAsync(NewWidget(c, "w"), cancellationToken: c.CancellationToken);
+        Check.Equal(1L, created.Metadata?.Generation, "generation on create");
+        Widget labelled = await c.Api.PatchAsync<Widget>(c.Namespace, "w",
+            KubernetesPatch.FromJson(PatchType.Merge, """{"metadata":{"labels":{"a":"b"}}}"""), cancellationToken: c.CancellationToken);
+        Check.Equal(1L, labelled.Metadata?.Generation, "generation after a metadata change");
+        Widget statused = await c.Api.PatchStatusAsync<Widget>(c.Namespace, "w",
+            KubernetesPatch.FromJson(PatchType.Merge, """{"status":{"phase":"Ready"}}"""), cancellationToken: c.CancellationToken);
+        Check.Equal(1L, statused.Metadata?.Generation, "generation after a status change");
+        Widget resized = await c.Api.PatchAsync<Widget>(c.Namespace, "w",
+            KubernetesPatch.FromJson(PatchType.Merge, """{"spec":{"size":5}}"""), cancellationToken: c.CancellationToken);
+        Check.Equal(2L, resized.Metadata?.Generation, "generation after a spec change");
+        Widget same = await c.Api.PatchAsync<Widget>(c.Namespace, "w",
+            KubernetesPatch.FromJson(PatchType.Merge, """{"spec":{"size":5}}"""), cancellationToken: c.CancellationToken);
+        Check.Equal(2L, same.Metadata?.Generation, "generation after a patch that changes nothing");
+    }
+
+    private static async Task Scale(ContractContext c)
+    {
+        await c.Api.CreateAsync(NewWidget(c, "w"), cancellationToken: c.CancellationToken);
+        V1Scale? scale = await c.Api.GetScaleAsync<Widget>(c.Namespace, "w", c.CancellationToken);
+        Check.Equal(1, scale?.Spec?.Replicas, "spec.replicas through /scale");
+        V1Scale scaled = await c.Api.ScaleAsync<Widget>(c.Namespace, "w", 3, c.CancellationToken);
+        Check.Equal(3, scaled.Spec?.Replicas, "the scale written");
+        Check.Equal(3, (await c.Api.GetAsync<Widget>(c.Namespace, "w", c.CancellationToken))?.Spec?.Replicas, "the object's replicas");
+    }
+
+    private static async Task DeleteWithFinalizers(ContractContext c)
+    {
+        V1ConfigMap map = ConfigMap(c, "a");
+        map.Metadata!.Finalizers = ["example.com/cleanup"];
+        await c.Api.CreateAsync(map, cancellationToken: c.CancellationToken);
+        Check.True(await c.Api.DeleteAsync<V1ConfigMap>(c.Namespace, "a", cancellationToken: c.CancellationToken), "the delete accepted");
+        V1ConfigMap? deleting = await c.Api.GetAsync<V1ConfigMap>(c.Namespace, "a", c.CancellationToken);
+        Check.True(deleting?.Metadata?.DeletionTimestamp is not null, "a deletion timestamp, the object kept");
+
+        await Check.RefusedAsync(() => c.Api.PatchAsync<V1ConfigMap>(c.Namespace, "a",
+                KubernetesPatch.FromJson(PatchType.Merge, """{"metadata":{"finalizers":["example.com/cleanup","example.com/late"]}}"""), cancellationToken: c.CancellationToken).AsTask(),
+            e => e.StatusCode == HttpStatusCode.UnprocessableEntity, "422 for a finalizer added during deletion");
+
+        await c.Api.PatchAsync<V1ConfigMap>(c.Namespace, "a",
+            KubernetesPatch.FromJson(PatchType.Merge, """{"metadata":{"finalizers":null}}"""), cancellationToken: c.CancellationToken);
+        Check.True(await c.Api.GetAsync<V1ConfigMap>(c.Namespace, "a", c.CancellationToken) is null, "the object gone with its last finalizer");
+    }
+
+    private static async Task DeletePreconditions(ContractContext c)
+    {
+        V1ConfigMap created = await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        await Check.RefusedAsync(() => c.Api.DeleteAsync<V1ConfigMap>(c.Namespace, "a", new DeleteOptions { Uid = "00000000-0000-0000-0000-000000000000" }, c.CancellationToken).AsTask(),
+            e => e.IsConflict, "409 for another incarnation");
+        await Check.RefusedAsync(() => c.Api.DeleteAsync<V1ConfigMap>(c.Namespace, "a", new DeleteOptions { ResourceVersion = "1" }, c.CancellationToken).AsTask(),
+            e => e.IsConflict, "409 for a stale version");
+        Check.True(await c.Api.DeleteAsync<V1ConfigMap>(c.Namespace, "a",
+            new DeleteOptions { Uid = created.Metadata!.Uid, ResourceVersion = created.Metadata.ResourceVersion }, c.CancellationToken), "the delete accepted");
+        Check.True(await c.Api.GetAsync<V1ConfigMap>(c.Namespace, "a", c.CancellationToken) is null, "the object gone");
+    }
+
+    private static async Task DeleteMissing(ContractContext c)
+        => Check.True(!await c.Api.DeleteAsync<V1ConfigMap>(c.Namespace, "missing", cancellationToken: c.CancellationToken), "false");
+
+    private static async Task ListPages(ContractContext c)
+    {
+        for (int i = 0; i < 7; i++)
+        {
+            await c.Api.CreateAsync(ConfigMap(c, "m" + i), cancellationToken: c.CancellationToken);
+        }
+        KubernetesList<V1ConfigMap> page = await c.Api.ListAsync<V1ConfigMap>(c.Namespace, new ListOptions { Limit = 3 }, cancellationToken: c.CancellationToken);
+        Check.Equal(3, page.Items.Count, "the first page");
+        Check.True(!string.IsNullOrEmpty(page.Metadata?.Continue), "a continue token");
+        Check.True(!string.IsNullOrEmpty(page.Metadata?.ResourceVersion), "a list version");
+        KubernetesList<V1ConfigMap> all = await c.Api.ListAllAsync<V1ConfigMap>(c.Namespace, new ListOptions { Limit = 3 }, c.CancellationToken);
+        int ours = 0;
+        foreach (V1ConfigMap item in all.Items)
+        {
+            if (item.Metadata!.Name!.StartsWith('m'))
+            {
+                ours++;
+            }
+        }
+        Check.Equal(7, ours, "every item over the pages");
+        Check.True(string.IsNullOrEmpty(all.Metadata?.Continue), "no continue token left");
+    }
+
+    private static async Task LabelSelectors(ContractContext c)
+    {
+        await c.Api.CreateAsync(ConfigMap(c, "a", new() { ["tier"] = "web", ["env"] = "prod" }), cancellationToken: c.CancellationToken);
+        await c.Api.CreateAsync(ConfigMap(c, "b", new() { ["tier"] = "db", ["env"] = "prod" }), cancellationToken: c.CancellationToken);
+        await c.Api.CreateAsync(ConfigMap(c, "c", new() { ["tier"] = "web" }), cancellationToken: c.CancellationToken);
+        async Task<string> Select(string selector)
+        {
+            KubernetesList<V1ConfigMap> list = await c.Api.ListAllAsync<V1ConfigMap>(c.Namespace, new ListOptions { LabelSelector = selector }, c.CancellationToken);
+            var names = new List<string>();
+            foreach (V1ConfigMap item in list.Items)
+            {
+                names.Add(item.Metadata!.Name!);
+            }
+            names.Sort(StringComparer.Ordinal);
+            return string.Join(",", names);
+        }
+        Check.Equal("a,c", await Select("tier=web"), "tier=web");
+        Check.Equal("a,c", await Select("tier==web"), "tier==web");
+        Check.Equal("b", await Select("tier!=web"), "tier!=web");
+        Check.Equal("a,b", await Select("tier in (web, db),env"), "tier in (web, db),env");
+        Check.Equal("b", await Select("tier notin (web)"), "tier notin (web)");
+        Check.Equal("c", await Select("!env"), "!env");
+    }
+
+    private static async Task FieldSelector(ContractContext c)
+    {
+        await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        await c.Api.CreateAsync(ConfigMap(c, "b"), cancellationToken: c.CancellationToken);
+        KubernetesList<V1ConfigMap> list = await c.Api.ListAllAsync<V1ConfigMap>(c.Namespace, new ListOptions { FieldSelector = "metadata.name=b" }, c.CancellationToken);
+        Check.Equal(1, list.Items.Count, "one item");
+        Check.Equal("b", list.Items[0].Metadata?.Name, "its name");
+    }
+
+    private static async Task Apply(ContractContext c)
+    {
+        V1ConfigMap applied = await c.Api.ApplyAsync(ConfigMap(c, "a"), "contract", cancellationToken: c.CancellationToken);
+        Check.Equal("v", applied.Data?["k"], "the applied data");
+        V1ConfigMap again = await c.Api.ApplyAsync(new V1ConfigMap { Metadata = new V1ObjectMeta { Name = "a", Namespace = c.Namespace }, Data = new() { ["k"] = "v", ["k2"] = "v2" } },
+            "contract", cancellationToken: c.CancellationToken);
+        Check.Equal("v2", again.Data?["k2"], "the merged data");
+        bool recorded = false;
+        foreach (V1ManagedFieldsEntry entry in again.Metadata?.ManagedFields ?? [])
+        {
+            recorded |= entry.Manager == "contract" && entry.Operation == "Apply";
+        }
+        Check.True(recorded, "managedFields to name the field manager");
+    }
+
+    private static async Task ApplyConflict(ContractContext c)
+    {
+        await c.Api.ApplyAsync(ConfigMap(c, "a"), "first", cancellationToken: c.CancellationToken);
+        V1ConfigMap other = ConfigMap(c, "a");
+        other.Data!["k"] = "mine";
+        await Check.RefusedAsync(() => c.Api.ApplyAsync(other, "second", cancellationToken: c.CancellationToken).AsTask(),
+            e => e.IsConflict, "409 Conflict between field managers");
+        V1ConfigMap forced = await c.Api.ApplyAsync(other, "second", force: true, cancellationToken: c.CancellationToken);
+        Check.Equal("mine", forced.Data?["k"], "the field taken over with force");
+    }
+
+    private static async Task ClusterScoped(ContractContext c)
+    {
+        string name = "contract-" + c.Namespace;
+        var role = new V1ClusterRole
+        {
+            Metadata = new V1ObjectMeta { Name = name },
+            Rules = [new V1PolicyRule { ApiGroups = [""], Resources = ["configmaps"], Verbs = ["get"] }],
+        };
+        V1ClusterRole created = await c.Api.CreateAsync(role, cancellationToken: c.CancellationToken);
+        Check.True(created.Metadata?.Namespace is null, "no namespace");
+        Check.Equal("get", (await c.Api.GetAsync<V1ClusterRole>(null, name, c.CancellationToken))?.Rules?[0].Verbs?[0], "the stored rule");
+        Check.True(await c.Api.DeleteAsync<V1ClusterRole>(null, name, cancellationToken: c.CancellationToken), "the delete accepted");
+    }
+
+    private static async Task UnknownNamespace(ContractContext c)
+        => await Check.RefusedAsync(() => c.Api.CreateAsync(new V1ConfigMap { Metadata = new V1ObjectMeta { Name = "a", Namespace = c.Namespace + "-missing" } },
+                cancellationToken: c.CancellationToken).AsTask(),
+            e => e.IsNotFound, "404 for a namespace that does not exist");
+}

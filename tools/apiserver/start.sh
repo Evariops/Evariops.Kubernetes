@@ -8,6 +8,8 @@
 #
 # Nothing here reads or writes ~/.kube: the kubeconfig is <workdir>/kubeconfig, and only it.
 set -euo pipefail
+# Numbers with a dot, whatever the machine's locale (printf refuses 1.5 under fr_FR).
+export LC_ALL=C
 
 here=$(cd "$(dirname "$0")" && pwd)
 version=${1:?usage: start.sh <kubernetes version> <workdir> [--controller-manager]}
@@ -20,6 +22,8 @@ mkdir -p "$work/logs" "$work/pki"
 work=$(cd "$work" && pwd)
 pki="$work/pki"
 started=$(date +%s.%N)
+# Whatever fails after this point, nothing started here keeps running.
+trap '"$here/stop.sh" "$work" > /dev/null 2>&1 || true' ERR
 
 free_port() {
   python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'

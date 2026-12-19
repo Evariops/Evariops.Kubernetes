@@ -86,9 +86,9 @@ public sealed class VerbTests : IDisposable
             .Add("/metadata/annotations", "placeholder")
             .Remove("/metadata/annotations")
             .Add<RawJson>("/metadata/annotations", RawJson.Parse("{}"))
-            .Add(JsonPointer.Annotation("example.com/owner~1"), "me");
+            .Add(JsonPointer.Annotation("example.com/owner"), "me");
         V1ConfigMap patched = await _api.PatchAsync<V1ConfigMap>("default", "a", patch.Build(), cancellationToken: ct);
-        Assert.Equal("me", patched.Metadata!.Annotations!["example.com/owner~1"]);
+        Assert.Equal("me", patched.Metadata!.Annotations!["example.com/owner"]);
     }
 
     [Fact]

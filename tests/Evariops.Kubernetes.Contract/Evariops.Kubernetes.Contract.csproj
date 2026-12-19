@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The contract suite: plain methods, no test framework, so that xunit (T3) and a Native AOT sample (T5) run the
+       same cases, against the fake and against a real API server (PLAN §6.2). -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes.Client\Evariops.Kubernetes.Client.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -155,6 +155,10 @@ public sealed partial class FakeApiServer
             metadata.Remove("namespace");
             ns = null;
         }
+        if (Validation.CheckMetadata(metadata) is { } invalid)
+        {
+            return Invalid(descriptor, name, invalid);
+        }
         var key = new StoreKey(ResourceId(descriptor), ns, name);
         if (_objects.ContainsKey(key))
         {
@@ -347,6 +351,10 @@ public sealed partial class FakeApiServer
         next["apiVersion"] = descriptor.ApiVersion;
         next["kind"] = descriptor.Kind;
 
+        if (Validation.CheckMetadata(metadata) is { } invalid)
+        {
+            return Invalid(descriptor, key.Name, invalid);
+        }
         bool deleting = oldMetadata["deletionTimestamp"] is not null;
         if (deleting && Finalizers(metadata).Count > Finalizers(oldMetadata).Count)
         {
