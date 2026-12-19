@@ -8,7 +8,7 @@ namespace Evariops.Kubernetes.Contract;
 /// supported Kubernetes version. A difference between the two is a bug of the fake, except for the cases marked
 /// <see cref="ContractTarget.RealOnly"/> (PLAN §6.1).
 /// </summary>
-public static class ContractSuite
+public static partial class ContractSuite
 {
     /// <summary>Every case.</summary>
     public static IReadOnlyList<ContractCase> All { get; } =
@@ -52,6 +52,17 @@ public static class ContractSuite
         new("apply without force conflicts with another manager", ContractTarget.RealOnly, ApplyConflict),
         new("a cluster-scoped resource lives outside namespaces", ContractTarget.Both, ClusterScoped),
         new("an unknown namespace's object is not found", ContractTarget.RealOnly, UnknownNamespace),
+        new("a lease keeps an empty holder, its microseconds and its creation time", ContractTarget.Both, LeaseFields),
+        new("a replace that changes nothing keeps the version, so each renewal moves renewTime", ContractTarget.RealOnly, UnchangedReplace),
+        new("an elector leads, renews, and hands the lease over on release", ContractTarget.Both, ElectorRelease),
+        new("an elector takes a lease whose holder went silent", ContractTarget.Both, ElectorTakeover),
+        new("a deposed leader learns it at its next renewal", ContractTarget.Both, ElectorDeposed),
+        new("a resource lease is taken, renewed and released under its version", ContractTarget.Both, ResourceLeaseCycle),
+        new("a CAS register absorbs a label and refuses a stale revision", ContractTarget.Both, CasRegisterStale),
+        new("sixteen CAS writers race for each revision, one wins", ContractTarget.Both, CasRegisterRace),
+        new("an operation lock decided on a stale copy is refused", ContractTarget.Both, OperationLockStale),
+        new("an execution epoch judges a silent epoch and deletes it past retention", ContractTarget.Both, EpochJudges),
+        new("a heartbeat lease is created, then renewed by a patch", ContractTarget.Both, Heartbeat),
     ];
 
     private static V1ConfigMap ConfigMap(ContractContext context, string name, Dictionary<string, string>? labels = null)

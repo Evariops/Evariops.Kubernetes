@@ -13,12 +13,16 @@
   <ItemGroup>
     <ProjectReference Include="..\Evariops.Kubernetes.Contract\Evariops.Kubernetes.Contract.csproj" />
     <ProjectReference Include="..\..\src\Evariops.Kubernetes.Testing\Evariops.Kubernetes.Testing.csproj" />
+    <!-- Built before the tests, run as processes of their own by the failover test. -->
+    <ProjectReference Include="..\Evariops.Kubernetes.Candidate\Evariops.Kubernetes.Candidate.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
     <!-- Where tools/apiserver lives, for the fixture that starts the real API servers. -->
     <AssemblyMetadata Include="RepositoryRoot" Value="$(MSBuildThisFileDirectory)../.." />
+    <!-- Where the candidate of the failover test was built. -->
+    <AssemblyMetadata Include="CandidatePath" Value="$(MSBuildThisFileDirectory)../Evariops.Kubernetes.Candidate/bin/$(Configuration)/$(TargetFramework)/Evariops.Kubernetes.Candidate.dll" />
   </ItemGroup>
 
 </Project>

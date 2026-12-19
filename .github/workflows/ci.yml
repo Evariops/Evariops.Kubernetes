@@ -178,6 +178,7 @@ jobs:
         run: |
           set -euo pipefail
           dotnet test --project tests/Evariops.Kubernetes.Client.Tests -c Release --no-build -f "$FRAMEWORK"
+          dotnet test --project tests/Evariops.Kubernetes.Tests -c Release --no-build -f "$FRAMEWORK"
           dotnet test --project tests/Evariops.Kubernetes.Allocations.Tests -c Release --no-build -f "$FRAMEWORK"
           if [[ "$FRAMEWORK" == net10.0 ]]; then
             dotnet test --project tests/Evariops.Kubernetes.SourceGeneration.Tests -c Release --no-build

@@ -144,6 +144,7 @@
       "evariops.kubernetes.contract": {
         "type": "Project",
         "dependencies": {
+          "Evariops.Kubernetes": "[1.0.0, )",
           "Evariops.Kubernetes.Client": "[1.0.0, )"
         }
       },
@@ -304,6 +305,7 @@
       "evariops.kubernetes.contract": {
         "type": "Project",
         "dependencies": {
+          "Evariops.Kubernetes": "[1.0.0, )",
           "Evariops.Kubernetes.Client": "[1.0.0, )"
         }
       },

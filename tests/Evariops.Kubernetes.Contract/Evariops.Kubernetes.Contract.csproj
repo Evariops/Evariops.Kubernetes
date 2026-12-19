@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Evariops.Kubernetes.Client\Evariops.Kubernetes.Client.csproj" />
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes\Evariops.Kubernetes.csproj" />
     <!-- The resource generator, as the Client package delivers it to its users (analyzers/dotnet/cs). -->
     <ProjectReference Include="..\..\src\Evariops.Kubernetes.Client.SourceGeneration\Evariops.Kubernetes.Client.SourceGeneration.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

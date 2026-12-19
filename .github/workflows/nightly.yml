@@ -63,6 +63,28 @@ jobs:
           dotnet build tests/Evariops.Kubernetes.Contract.Tests -c Release
           dotnet test --project tests/Evariops.Kubernetes.Contract.Tests -c Release --no-build
 
+  # PLAN L3: the leader election model on 10 000 seeds (a pull request runs 300).
+  model:
+    name: election model, 10 000 seeds
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+
+      - name: Model
+        env:
+          EVARIOPS_MODEL_SEEDS: "10000"
+        run: |
+          dotnet build tests/Evariops.Kubernetes.Tests -c Release
+          dotnet test --project tests/Evariops.Kubernetes.Tests -c Release --no-build --filter-class "*LeaderElectionModelTests"
+
   # T8 (PLAN L2): an informer over 10 000 objects under churn for an hour; its memory flat and its cache right.
   endurance:
     name: endurance, an hour at 10 000 objects
