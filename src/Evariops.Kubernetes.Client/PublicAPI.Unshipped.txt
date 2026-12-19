@@ -1,4 +1,5 @@
 #nullable enable
+const Evariops.Kubernetes.Diagnostics.KubernetesTelemetry.Name = "Evariops.Kubernetes" -> string!
 Evariops.Kubernetes.Authentication.AccessToken
 Evariops.Kubernetes.Authentication.AccessToken.AccessToken() -> void
 Evariops.Kubernetes.Authentication.AccessToken.AccessToken(string! Value, System.DateTimeOffset? ExpiresAt) -> void
@@ -35,6 +36,20 @@ Evariops.Kubernetes.ClientRateLimit.Deconstruct(out double RequestsPerSecond, ou
 Evariops.Kubernetes.ClientRateLimit.Equals(Evariops.Kubernetes.ClientRateLimit? other) -> bool
 Evariops.Kubernetes.ClientRateLimit.RequestsPerSecond.get -> double
 Evariops.Kubernetes.ClientRateLimit.RequestsPerSecond.init -> void
+Evariops.Kubernetes.DeleteOptions
+Evariops.Kubernetes.DeleteOptions.<Clone>$() -> Evariops.Kubernetes.DeleteOptions!
+Evariops.Kubernetes.DeleteOptions.DeleteOptions() -> void
+Evariops.Kubernetes.DeleteOptions.DryRun.get -> bool
+Evariops.Kubernetes.DeleteOptions.DryRun.init -> void
+Evariops.Kubernetes.DeleteOptions.Equals(Evariops.Kubernetes.DeleteOptions? other) -> bool
+Evariops.Kubernetes.DeleteOptions.GracePeriodSeconds.get -> long?
+Evariops.Kubernetes.DeleteOptions.GracePeriodSeconds.init -> void
+Evariops.Kubernetes.DeleteOptions.Propagation.get -> Evariops.Kubernetes.PropagationPolicy
+Evariops.Kubernetes.DeleteOptions.Propagation.init -> void
+Evariops.Kubernetes.DeleteOptions.ResourceVersion.get -> string?
+Evariops.Kubernetes.DeleteOptions.ResourceVersion.init -> void
+Evariops.Kubernetes.DeleteOptions.Uid.get -> string?
+Evariops.Kubernetes.DeleteOptions.Uid.init -> void
 Evariops.Kubernetes.Diagnostics.IKubernetesLog
 Evariops.Kubernetes.Diagnostics.IKubernetesLog.IsEnabled(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level) -> bool
 Evariops.Kubernetes.Diagnostics.IKubernetesLog.Write(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, string! category, string! message, System.Exception? exception) -> void
@@ -93,6 +108,7 @@ Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Warning.AppendLiteral(strin
 Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Warning.Message -> Evariops.Kubernetes.Diagnostics.KubernetesLogMessage
 Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Warning.Warning() -> void
 Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Warning.Warning(int literalLength, int formattedCount, Evariops.Kubernetes.Diagnostics.KubernetesLog log, out bool isEnabled) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesTelemetry
 Evariops.Kubernetes.Diagnostics.NullKubernetesLog
 Evariops.Kubernetes.Diagnostics.NullKubernetesLog.IsEnabled(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level) -> bool
 Evariops.Kubernetes.Diagnostics.NullKubernetesLog.Write(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, string! category, string! message, System.Exception? exception) -> void
@@ -105,6 +121,59 @@ Evariops.Kubernetes.IKubernetesObject.Metadata.get -> Evariops.Kubernetes.Models
 Evariops.Kubernetes.IKubernetesObject.Metadata.set -> void
 Evariops.Kubernetes.IKubernetesResource<TSelf>
 Evariops.Kubernetes.IKubernetesResource<TSelf>.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
+Evariops.Kubernetes.Internal.KubernetesSerializationException
+Evariops.Kubernetes.Internal.KubernetesSerializationException.KubernetesSerializationException() -> void
+Evariops.Kubernetes.Internal.KubernetesSerializationException.KubernetesSerializationException(string! message) -> void
+Evariops.Kubernetes.Internal.KubernetesSerializationException.KubernetesSerializationException(string! message, System.Exception! innerException) -> void
+Evariops.Kubernetes.JsonPatchBuilder
+Evariops.Kubernetes.JsonPatchBuilder.Add(string! path, string? value) -> Evariops.Kubernetes.JsonPatchBuilder!
+Evariops.Kubernetes.JsonPatchBuilder.Add<T>(string! path, T value) -> Evariops.Kubernetes.JsonPatchBuilder!
+Evariops.Kubernetes.JsonPatchBuilder.Build() -> Evariops.Kubernetes.KubernetesPatch
+Evariops.Kubernetes.JsonPatchBuilder.Dispose() -> void
+Evariops.Kubernetes.JsonPatchBuilder.IsEmpty.get -> bool
+Evariops.Kubernetes.JsonPatchBuilder.JsonPatchBuilder() -> void
+Evariops.Kubernetes.JsonPatchBuilder.Remove(string! path) -> Evariops.Kubernetes.JsonPatchBuilder!
+Evariops.Kubernetes.JsonPatchBuilder.Replace(string! path, string? value) -> Evariops.Kubernetes.JsonPatchBuilder!
+Evariops.Kubernetes.JsonPatchBuilder.Replace<T>(string! path, T value) -> Evariops.Kubernetes.JsonPatchBuilder!
+Evariops.Kubernetes.JsonPatchBuilder.Test(string! path, string? value) -> Evariops.Kubernetes.JsonPatchBuilder!
+Evariops.Kubernetes.JsonPatchBuilder.Test<T>(string! path, T value) -> Evariops.Kubernetes.JsonPatchBuilder!
+Evariops.Kubernetes.JsonPointer
+Evariops.Kubernetes.KubernetesApi
+Evariops.Kubernetes.KubernetesApi.ApplyAsync<T>(T! resource, string! fieldManager, bool force = false, bool dryRun = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T!>
+Evariops.Kubernetes.KubernetesApi.ApplyStatusAsync<T>(T! resource, string! fieldManager, bool force = false, bool dryRun = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T!>
+Evariops.Kubernetes.KubernetesApi.CreateAsync<T>(T! resource, Evariops.Kubernetes.WriteOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T!>
+Evariops.Kubernetes.KubernetesApi.CreateIfAbsentAsync<T>(T! resource, Evariops.Kubernetes.WriteOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
+Evariops.Kubernetes.KubernetesApi.DeleteAsync<T>(string? ns, string! name, Evariops.Kubernetes.DeleteOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Evariops.Kubernetes.KubernetesApi.Dispose() -> void
+Evariops.Kubernetes.KubernetesApi.GetAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
+Evariops.Kubernetes.KubernetesApi.GetScaleAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1Scale?>
+Evariops.Kubernetes.KubernetesApi.KubernetesApi(Evariops.Kubernetes.KubernetesApiOptions! options) -> void
+Evariops.Kubernetes.KubernetesApi.ListAllAsync<T>(string? ns = null, Evariops.Kubernetes.ListOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.KubernetesList<T!>!>
+Evariops.Kubernetes.KubernetesApi.ListAsync<T>(string? ns = null, Evariops.Kubernetes.ListOptions? options = null, string? continueToken = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.KubernetesList<T!>!>
+Evariops.Kubernetes.KubernetesApi.Options.get -> Evariops.Kubernetes.KubernetesApiOptions!
+Evariops.Kubernetes.KubernetesApi.PatchAsync<T>(string? ns, string! name, Evariops.Kubernetes.KubernetesPatch patch, Evariops.Kubernetes.WriteOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T!>
+Evariops.Kubernetes.KubernetesApi.PatchStatusAsync<T>(string? ns, string! name, Evariops.Kubernetes.KubernetesPatch patch, Evariops.Kubernetes.WriteOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T!>
+Evariops.Kubernetes.KubernetesApi.ReplaceAsync<T>(T! resource, Evariops.Kubernetes.WriteOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T!>
+Evariops.Kubernetes.KubernetesApi.ReplaceStatusAsync<T>(T! resource, Evariops.Kubernetes.WriteOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T!>
+Evariops.Kubernetes.KubernetesApi.ScaleAsync<T>(string? ns, string! name, int replicas, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1Scale!>
+Evariops.Kubernetes.KubernetesApi.SendAsync(System.Net.Http.HttpMethod! method, string! path, System.Net.Http.HttpContent? content = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Evariops.Kubernetes.KubernetesApiException
+Evariops.Kubernetes.KubernetesApiException.IsAlreadyExists.get -> bool
+Evariops.Kubernetes.KubernetesApiException.IsConflict.get -> bool
+Evariops.Kubernetes.KubernetesApiException.IsForbidden.get -> bool
+Evariops.Kubernetes.KubernetesApiException.IsGone.get -> bool
+Evariops.Kubernetes.KubernetesApiException.IsInvalid.get -> bool
+Evariops.Kubernetes.KubernetesApiException.IsJsonPatchTestFailed.get -> bool
+Evariops.Kubernetes.KubernetesApiException.IsNotFound.get -> bool
+Evariops.Kubernetes.KubernetesApiException.IsTooManyRequests.get -> bool
+Evariops.Kubernetes.KubernetesApiException.IsUnauthorized.get -> bool
+Evariops.Kubernetes.KubernetesApiException.KubernetesApiException() -> void
+Evariops.Kubernetes.KubernetesApiException.KubernetesApiException(string! message) -> void
+Evariops.Kubernetes.KubernetesApiException.KubernetesApiException(string! message, System.Exception! innerException) -> void
+Evariops.Kubernetes.KubernetesApiException.KubernetesApiException(string! message, System.Net.HttpStatusCode statusCode, Evariops.Kubernetes.Models.V1Status? status) -> void
+Evariops.Kubernetes.KubernetesApiException.Reason.get -> string?
+Evariops.Kubernetes.KubernetesApiException.Status.get -> Evariops.Kubernetes.Models.V1Status?
+Evariops.Kubernetes.KubernetesApiException.StatusCode.get -> System.Net.HttpStatusCode
 Evariops.Kubernetes.KubernetesApiOptions
 Evariops.Kubernetes.KubernetesApiOptions.CertificateAuthorities.get -> System.Security.Cryptography.X509Certificates.X509Certificate2Collection!
 Evariops.Kubernetes.KubernetesApiOptions.CertificateAuthorities.init -> void
@@ -145,6 +214,37 @@ Evariops.Kubernetes.KubernetesApiOptions.Token.get -> Evariops.Kubernetes.Authen
 Evariops.Kubernetes.KubernetesApiOptions.Token.init -> void
 Evariops.Kubernetes.KubernetesApiOptions.UserAgent.get -> string!
 Evariops.Kubernetes.KubernetesApiOptions.UserAgent.init -> void
+Evariops.Kubernetes.KubernetesList<T>
+Evariops.Kubernetes.KubernetesList<T>.ApiVersion.get -> string?
+Evariops.Kubernetes.KubernetesList<T>.ApiVersion.set -> void
+Evariops.Kubernetes.KubernetesList<T>.Items.get -> System.Collections.Generic.List<T!>!
+Evariops.Kubernetes.KubernetesList<T>.Items.set -> void
+Evariops.Kubernetes.KubernetesList<T>.Kind.get -> string?
+Evariops.Kubernetes.KubernetesList<T>.Kind.set -> void
+Evariops.Kubernetes.KubernetesList<T>.KubernetesList() -> void
+Evariops.Kubernetes.KubernetesList<T>.Metadata.get -> Evariops.Kubernetes.Models.V1ListMeta?
+Evariops.Kubernetes.KubernetesList<T>.Metadata.set -> void
+Evariops.Kubernetes.KubernetesPatch
+Evariops.Kubernetes.KubernetesPatch.Body.get -> System.ReadOnlyMemory<byte>
+Evariops.Kubernetes.KubernetesPatch.Body.init -> void
+Evariops.Kubernetes.KubernetesPatch.Deconstruct(out Evariops.Kubernetes.PatchType Type, out System.ReadOnlyMemory<byte> Body) -> void
+Evariops.Kubernetes.KubernetesPatch.Equals(Evariops.Kubernetes.KubernetesPatch other) -> bool
+Evariops.Kubernetes.KubernetesPatch.KubernetesPatch() -> void
+Evariops.Kubernetes.KubernetesPatch.KubernetesPatch(Evariops.Kubernetes.PatchType Type, System.ReadOnlyMemory<byte> Body) -> void
+Evariops.Kubernetes.KubernetesPatch.Type.get -> Evariops.Kubernetes.PatchType
+Evariops.Kubernetes.KubernetesPatch.Type.init -> void
+Evariops.Kubernetes.ListOptions
+Evariops.Kubernetes.ListOptions.<Clone>$() -> Evariops.Kubernetes.ListOptions!
+Evariops.Kubernetes.ListOptions.Equals(Evariops.Kubernetes.ListOptions? other) -> bool
+Evariops.Kubernetes.ListOptions.FieldSelector.get -> string?
+Evariops.Kubernetes.ListOptions.FieldSelector.init -> void
+Evariops.Kubernetes.ListOptions.FromCache.get -> bool
+Evariops.Kubernetes.ListOptions.FromCache.init -> void
+Evariops.Kubernetes.ListOptions.LabelSelector.get -> string?
+Evariops.Kubernetes.ListOptions.LabelSelector.init -> void
+Evariops.Kubernetes.ListOptions.Limit.get -> int
+Evariops.Kubernetes.ListOptions.Limit.init -> void
+Evariops.Kubernetes.ListOptions.ListOptions() -> void
 Evariops.Kubernetes.Models.Admissionregistrationv1ServiceReference
 Evariops.Kubernetes.Models.Admissionregistrationv1ServiceReference.Admissionregistrationv1ServiceReference() -> void
 Evariops.Kubernetes.Models.Admissionregistrationv1ServiceReference.Name.get -> string?
@@ -4044,6 +4144,16 @@ Evariops.Kubernetes.Models.V1WorkloadTopologyConstraint
 Evariops.Kubernetes.Models.V1WorkloadTopologyConstraint.Key.get -> string?
 Evariops.Kubernetes.Models.V1WorkloadTopologyConstraint.Key.set -> void
 Evariops.Kubernetes.Models.V1WorkloadTopologyConstraint.V1WorkloadTopologyConstraint() -> void
+Evariops.Kubernetes.PatchType
+Evariops.Kubernetes.PatchType.Apply = 3 -> Evariops.Kubernetes.PatchType
+Evariops.Kubernetes.PatchType.Json = 0 -> Evariops.Kubernetes.PatchType
+Evariops.Kubernetes.PatchType.Merge = 1 -> Evariops.Kubernetes.PatchType
+Evariops.Kubernetes.PatchType.StrategicMerge = 2 -> Evariops.Kubernetes.PatchType
+Evariops.Kubernetes.PropagationPolicy
+Evariops.Kubernetes.PropagationPolicy.Background = 1 -> Evariops.Kubernetes.PropagationPolicy
+Evariops.Kubernetes.PropagationPolicy.Default = 0 -> Evariops.Kubernetes.PropagationPolicy
+Evariops.Kubernetes.PropagationPolicy.Foreground = 2 -> Evariops.Kubernetes.PropagationPolicy
+Evariops.Kubernetes.PropagationPolicy.Orphan = 3 -> Evariops.Kubernetes.PropagationPolicy
 Evariops.Kubernetes.ResourceDescriptor
 Evariops.Kubernetes.ResourceDescriptor.ApiVersion.get -> string!
 Evariops.Kubernetes.ResourceDescriptor.Group.get -> string!
@@ -4070,6 +4180,14 @@ Evariops.Kubernetes.ResourceSubresources
 Evariops.Kubernetes.ResourceSubresources.None = 0 -> Evariops.Kubernetes.ResourceSubresources
 Evariops.Kubernetes.ResourceSubresources.Scale = 2 -> Evariops.Kubernetes.ResourceSubresources
 Evariops.Kubernetes.ResourceSubresources.Status = 1 -> Evariops.Kubernetes.ResourceSubresources
+Evariops.Kubernetes.WriteOptions
+Evariops.Kubernetes.WriteOptions.<Clone>$() -> Evariops.Kubernetes.WriteOptions!
+Evariops.Kubernetes.WriteOptions.DryRun.get -> bool
+Evariops.Kubernetes.WriteOptions.DryRun.init -> void
+Evariops.Kubernetes.WriteOptions.Equals(Evariops.Kubernetes.WriteOptions? other) -> bool
+Evariops.Kubernetes.WriteOptions.FieldManager.get -> string?
+Evariops.Kubernetes.WriteOptions.FieldManager.init -> void
+Evariops.Kubernetes.WriteOptions.WriteOptions() -> void
 override Evariops.Kubernetes.Authentication.AccessToken.GetHashCode() -> int
 override Evariops.Kubernetes.Authentication.Impersonation.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Authentication.Impersonation.GetHashCode() -> int
@@ -4077,6 +4195,13 @@ override Evariops.Kubernetes.Authentication.Impersonation.ToString() -> string!
 override Evariops.Kubernetes.ClientRateLimit.Equals(object? obj) -> bool
 override Evariops.Kubernetes.ClientRateLimit.GetHashCode() -> int
 override Evariops.Kubernetes.ClientRateLimit.ToString() -> string!
+override Evariops.Kubernetes.DeleteOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.DeleteOptions.GetHashCode() -> int
+override Evariops.Kubernetes.DeleteOptions.ToString() -> string!
+override Evariops.Kubernetes.KubernetesPatch.GetHashCode() -> int
+override Evariops.Kubernetes.ListOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.ListOptions.GetHashCode() -> int
+override Evariops.Kubernetes.ListOptions.ToString() -> string!
 override Evariops.Kubernetes.Models.IntOrString.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Models.IntOrString.GetHashCode() -> int
 override Evariops.Kubernetes.Models.IntOrString.ToString() -> string!
@@ -4095,13 +4220,34 @@ override Evariops.Kubernetes.Models.ResourceQuantity.ToString() -> string!
 override Evariops.Kubernetes.ResourceDescriptor.ToString() -> string!
 override Evariops.Kubernetes.ResourceKey.GetHashCode() -> int
 override Evariops.Kubernetes.ResourceKey.ToString() -> string!
+override Evariops.Kubernetes.WriteOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.WriteOptions.GetHashCode() -> int
+override Evariops.Kubernetes.WriteOptions.ToString() -> string!
 static Evariops.Kubernetes.Authentication.AccessToken.operator !=(Evariops.Kubernetes.Authentication.AccessToken left, Evariops.Kubernetes.Authentication.AccessToken right) -> bool
 static Evariops.Kubernetes.Authentication.AccessToken.operator ==(Evariops.Kubernetes.Authentication.AccessToken left, Evariops.Kubernetes.Authentication.AccessToken right) -> bool
 static Evariops.Kubernetes.Authentication.Impersonation.operator !=(Evariops.Kubernetes.Authentication.Impersonation? left, Evariops.Kubernetes.Authentication.Impersonation? right) -> bool
 static Evariops.Kubernetes.Authentication.Impersonation.operator ==(Evariops.Kubernetes.Authentication.Impersonation? left, Evariops.Kubernetes.Authentication.Impersonation? right) -> bool
 static Evariops.Kubernetes.ClientRateLimit.operator !=(Evariops.Kubernetes.ClientRateLimit? left, Evariops.Kubernetes.ClientRateLimit? right) -> bool
 static Evariops.Kubernetes.ClientRateLimit.operator ==(Evariops.Kubernetes.ClientRateLimit? left, Evariops.Kubernetes.ClientRateLimit? right) -> bool
+static Evariops.Kubernetes.DeleteOptions.Default.get -> Evariops.Kubernetes.DeleteOptions!
+static Evariops.Kubernetes.DeleteOptions.operator !=(Evariops.Kubernetes.DeleteOptions? left, Evariops.Kubernetes.DeleteOptions? right) -> bool
+static Evariops.Kubernetes.DeleteOptions.operator ==(Evariops.Kubernetes.DeleteOptions? left, Evariops.Kubernetes.DeleteOptions? right) -> bool
+static Evariops.Kubernetes.Diagnostics.KubernetesTelemetry.ActivitySource.get -> System.Diagnostics.ActivitySource!
+static Evariops.Kubernetes.Diagnostics.KubernetesTelemetry.Meter.get -> System.Diagnostics.Metrics.Meter!
 static Evariops.Kubernetes.Diagnostics.NullKubernetesLog.Instance.get -> Evariops.Kubernetes.Diagnostics.NullKubernetesLog!
+static Evariops.Kubernetes.JsonPointer.Annotation(string! key) -> string!
+static Evariops.Kubernetes.JsonPointer.Escape(string! segment) -> string!
+static Evariops.Kubernetes.JsonPointer.Label(string! key) -> string!
+static Evariops.Kubernetes.JsonPointer.Of(params System.ReadOnlySpan<string!> segments) -> string!
+static Evariops.Kubernetes.KubernetesApi.Connect(Evariops.Kubernetes.KubernetesApiOptions! options) -> Evariops.Kubernetes.KubernetesApi!
+static Evariops.Kubernetes.KubernetesList<T>.TryReadJson(ref Evariops.Formats.SimdJson.SimdJsonReader reader, out Evariops.Kubernetes.KubernetesList<T!>? value) -> bool
+static Evariops.Kubernetes.KubernetesList<T>.WriteJson(ref Evariops.Formats.SimdJson.SimdJsonWriter writer, Evariops.Kubernetes.KubernetesList<T!>? value) -> void
+static Evariops.Kubernetes.KubernetesPatch.FromJson(Evariops.Kubernetes.PatchType type, string! json) -> Evariops.Kubernetes.KubernetesPatch
+static Evariops.Kubernetes.KubernetesPatch.operator !=(Evariops.Kubernetes.KubernetesPatch left, Evariops.Kubernetes.KubernetesPatch right) -> bool
+static Evariops.Kubernetes.KubernetesPatch.operator ==(Evariops.Kubernetes.KubernetesPatch left, Evariops.Kubernetes.KubernetesPatch right) -> bool
+static Evariops.Kubernetes.ListOptions.Default.get -> Evariops.Kubernetes.ListOptions!
+static Evariops.Kubernetes.ListOptions.operator !=(Evariops.Kubernetes.ListOptions? left, Evariops.Kubernetes.ListOptions? right) -> bool
+static Evariops.Kubernetes.ListOptions.operator ==(Evariops.Kubernetes.ListOptions? left, Evariops.Kubernetes.ListOptions? right) -> bool
 static Evariops.Kubernetes.Models.Corev1Event.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.Eventsv1Event.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.IntOrString.implicit operator Evariops.Kubernetes.Models.IntOrString(int value) -> Evariops.Kubernetes.Models.IntOrString
@@ -4180,6 +4326,11 @@ static Evariops.Kubernetes.Models.V1VolumeAttributesClass.Descriptor.get -> Evar
 static Evariops.Kubernetes.ResourceKey.Of(Evariops.Kubernetes.IKubernetesObject! resource) -> Evariops.Kubernetes.ResourceKey
 static Evariops.Kubernetes.ResourceKey.operator !=(Evariops.Kubernetes.ResourceKey left, Evariops.Kubernetes.ResourceKey right) -> bool
 static Evariops.Kubernetes.ResourceKey.operator ==(Evariops.Kubernetes.ResourceKey left, Evariops.Kubernetes.ResourceKey right) -> bool
+static Evariops.Kubernetes.WriteOptions.Default.get -> Evariops.Kubernetes.WriteOptions!
+static Evariops.Kubernetes.WriteOptions.operator !=(Evariops.Kubernetes.WriteOptions? left, Evariops.Kubernetes.WriteOptions? right) -> bool
+static Evariops.Kubernetes.WriteOptions.operator ==(Evariops.Kubernetes.WriteOptions? left, Evariops.Kubernetes.WriteOptions? right) -> bool
 ~override Evariops.Kubernetes.Authentication.AccessToken.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Authentication.AccessToken.ToString() -> string
+~override Evariops.Kubernetes.KubernetesPatch.Equals(object obj) -> bool
+~override Evariops.Kubernetes.KubernetesPatch.ToString() -> string
 ~override Evariops.Kubernetes.ResourceKey.Equals(object obj) -> bool

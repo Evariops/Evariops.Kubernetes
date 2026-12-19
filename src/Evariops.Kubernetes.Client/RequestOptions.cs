@@ -1,0 +1,74 @@
+namespace Evariops.Kubernetes;
+
+/// <summary>How a list or a watch selects and pages.</summary>
+public sealed record ListOptions
+{
+    /// <summary>No selector, the default page size.</summary>
+    public static ListOptions Default { get; } = new();
+
+    /// <summary>A label selector: <c>app=garnet,tier!=cache</c>.</summary>
+    public string? LabelSelector { get; init; }
+
+    /// <summary>A field selector: <c>spec.nodeName=node-1</c>.</summary>
+    public string? FieldSelector { get; init; }
+
+    /// <summary>The size of a page. Lists are always paged, so that a response stays bounded (PLAN ALLOC-3).</summary>
+    public int Limit { get; init; } = 500;
+
+    /// <summary>
+    /// <see langword="false"/> (the default) reads from etcd, consistently. <see langword="true"/> reads from the API
+    /// server's watch cache (<c>resourceVersion=0</c>): cheaper, possibly stale.
+    /// </summary>
+    public bool FromCache { get; init; }
+}
+
+/// <summary>How a create, a replace or a patch is written.</summary>
+public sealed record WriteOptions
+{
+    /// <summary>The defaults: written for real, the API server's own field manager.</summary>
+    public static WriteOptions Default { get; } = new();
+
+    /// <summary>The field manager the write is recorded under. Server-side apply requires one.</summary>
+    public string? FieldManager { get; init; }
+
+    /// <summary>Validates and admits the write without persisting it.</summary>
+    public bool DryRun { get; init; }
+}
+
+/// <summary>What deleting an object does to its dependents.</summary>
+public enum PropagationPolicy
+{
+    /// <summary>The API server's default for the resource.</summary>
+    Default,
+
+    /// <summary>The object goes now; the garbage collector deletes the dependents afterwards.</summary>
+    Background,
+
+    /// <summary>The object stays, with a finalizer, until its dependents are gone.</summary>
+    Foreground,
+
+    /// <summary>The dependents stay, without their owner reference.</summary>
+    Orphan,
+}
+
+/// <summary>How a delete is guarded and what it does to dependents.</summary>
+public sealed record DeleteOptions
+{
+    /// <summary>No precondition, the default propagation.</summary>
+    public static DeleteOptions Default { get; } = new();
+
+    /// <summary>Deletes only the incarnation with this uid, not one recreated under the same name since.</summary>
+    public string? Uid { get; init; }
+
+    /// <summary>Deletes only if the object is still at this version.</summary>
+    public string? ResourceVersion { get; init; }
+
+    /// <summary>What happens to the dependents.</summary>
+    public PropagationPolicy Propagation { get; init; }
+
+    /// <summary>The grace period of a pod, in seconds; <see langword="null"/> for its own.</summary>
+    public long? GracePeriodSeconds { get; init; }
+
+    /// <summary>Validates the delete without performing it.</summary>
+    public bool DryRun { get; init; }
+}

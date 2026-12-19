@@ -1,0 +1,431 @@
+using System.Net;
+using Evariops.Kubernetes.Internal;
+using Evariops.Kubernetes.Models;
+
+namespace Evariops.Kubernetes;
+
+public sealed partial class KubernetesApi
+{
+    private static readonly HttpMethod Patch = HttpMethod.Patch;
+
+    /// <summary>Reads an object.</summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="ns">The namespace; <see langword="null"/> for a cluster-scoped resource.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The object; <see langword="null"/> when it does not exist (404).</returns>
+    /// <exception cref="KubernetesApiException">The API server refused the request.</exception>
+    public async ValueTask<T?> GetAsync<T>(string? ns, string name, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+    {
+        ResourceDescriptor descriptor = T.Descriptor;
+        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, name, null), null,
+            RequestKind.Read, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+        if (!response.Message.IsSuccessStatusCode)
+        {
+            throw await ErrorAsync(response, "GET", Describe(descriptor, ns, name)).ConfigureAwait(false);
+        }
+        return await ReadAsync<T>(response).ConfigureAwait(false);
+    }
+
+    /// <summary>Reads one page of a list.</summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="ns">The namespace; <see langword="null"/> for every namespace, or for a cluster-scoped resource.</param>
+    /// <param name="options">The selectors and the page size.</param>
+    /// <param name="continueToken">The token of the previous page's metadata; <see langword="null"/> for the first page.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The page; its <c>metadata.continue</c> is set when there are more.</returns>
+    /// <exception cref="KubernetesApiException">The API server refused the request; 410 when the continue token expired.</exception>
+    public async ValueTask<KubernetesList<T>> ListAsync<T>(string? ns = null, ListOptions? options = null, string? continueToken = null,
+        CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+    {
+        ResourceDescriptor descriptor = T.Descriptor;
+        options ??= ListOptions.Default;
+        var query = new QueryBuilder();
+        query.Add("labelSelector", options.LabelSelector);
+        query.Add("fieldSelector", options.FieldSelector);
+        if (options.Limit > 0)
+        {
+            query.Add("limit", options.Limit);
+        }
+        query.Add("continue", continueToken);
+        if (options.FromCache && continueToken is null)
+        {
+            query.Add("resourceVersion", "0");
+            query.Add("resourceVersionMatch", "NotOlderThan");
+        }
+        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, null, null, query.ToString()), null,
+            RequestKind.Read, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+        if (!response.Message.IsSuccessStatusCode)
+        {
+            throw await ErrorAsync(response, "LIST", Describe(descriptor, ns, null)).ConfigureAwait(false);
+        }
+        return await ReadAsync<KubernetesList<T>>(response).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Reads a whole list, page by page, as one consistent snapshot at the version of its first page. A continue token
+    /// that expires half-way (410) restarts the list from the beginning, so that the result is never a mix of two
+    /// snapshots.
+    /// </summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="ns">The namespace; <see langword="null"/> for every namespace, or for a cluster-scoped resource.</param>
+    /// <param name="options">The selectors and the page size.</param>
+    /// <param name="cancellationToken">Cancels the requests.</param>
+    /// <returns>Every item, and the version of the snapshot in <c>metadata.resourceVersion</c>.</returns>
+    public async ValueTask<KubernetesList<T>> ListAllAsync<T>(string? ns = null, ListOptions? options = null,
+        CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+    {
+        for (int restart = 0; ; restart++)
+        {
+            KubernetesList<T> all = await ListAsync<T>(ns, options, null, cancellationToken).ConfigureAwait(false);
+            string? next = all.Metadata?.Continue;
+            try
+            {
+                while (!string.IsNullOrEmpty(next))
+                {
+                    KubernetesList<T> page = await ListAsync<T>(ns, options, next, cancellationToken).ConfigureAwait(false);
+                    all.Items.AddRange(page.Items);
+                    next = page.Metadata?.Continue;
+                }
+            }
+            catch (KubernetesApiException exception) when (exception.IsGone && restart < 3)
+            {
+                _log.Information($"The list of {T.Descriptor} expired half-way (410); listing again from the start.");
+                continue;
+            }
+            if (all.Metadata is not null)
+            {
+                all.Metadata.Continue = null;
+                all.Metadata.RemainingItemCount = null;
+            }
+            return all;
+        }
+    }
+
+    /// <summary>Creates an object, in the namespace its metadata names.</summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="resource">The object.</param>
+    /// <param name="options">The field manager and dry run.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The object as the API server stored it.</returns>
+    /// <exception cref="KubernetesApiException">The API server refused it; <see cref="KubernetesApiException.IsAlreadyExists"/> when the name is taken.</exception>
+    public async ValueTask<T> CreateAsync<T>(T resource, WriteOptions? options = null, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        ResourceDescriptor descriptor = T.Descriptor;
+        string? ns = NamespaceOf(descriptor, resource);
+        using var content = JsonBodyContent.Of(resource);
+        using Response response = await SendAsync(HttpMethod.Post, RequestUri.Of(_server, descriptor, ns, null, null, WriteQuery(options, false)),
+            content, RequestKind.Write, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+        if (!response.Message.IsSuccessStatusCode)
+        {
+            throw await ErrorAsync(response, "CREATE", Describe(descriptor, ns, resource.Metadata?.Name)).ConfigureAwait(false);
+        }
+        return await ReadAsync<T>(response).ConfigureAwait(false);
+    }
+
+    /// <summary>Creates an object unless one of that name exists.</summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="resource">The object.</param>
+    /// <param name="options">The field manager and dry run.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The object created; <see langword="null"/> when the name was taken (409 AlreadyExists).</returns>
+    public async ValueTask<T?> CreateIfAbsentAsync<T>(T resource, WriteOptions? options = null, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+    {
+        try
+        {
+            return await CreateAsync(resource, options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (KubernetesApiException exception) when (exception.IsAlreadyExists)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Replaces a whole object (PUT). Prefer a patch or server-side apply: a model that lacks a field the API server
+    /// knows erases it (PLAN §3.4). The write is guarded by the object's <c>metadata.resourceVersion</c>.
+    /// </summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="resource">The object, with its name and version.</param>
+    /// <param name="options">The field manager and dry run.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The object as stored.</returns>
+    public ValueTask<T> ReplaceAsync<T>(T resource, WriteOptions? options = null, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+        => PutAsync(resource, null, options, cancellationToken);
+
+    /// <summary>Replaces the status of an object through <c>/status</c>, guarded by its <c>metadata.resourceVersion</c>.</summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="resource">The object, with its name, version and status.</param>
+    /// <param name="options">The field manager and dry run.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The object as stored.</returns>
+    public ValueTask<T> ReplaceStatusAsync<T>(T resource, WriteOptions? options = null, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+        => PutAsync(resource, "status", options, cancellationToken);
+
+    private async ValueTask<T> PutAsync<T>(T resource, string? subresource, WriteOptions? options, CancellationToken cancellationToken)
+        where T : class, IKubernetesResource<T>
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        ResourceDescriptor descriptor = T.Descriptor;
+        string? ns = NamespaceOf(descriptor, resource);
+        string name = NameOf(resource);
+        using var content = JsonBodyContent.Of(resource);
+        using Response response = await SendAsync(HttpMethod.Put, RequestUri.Of(_server, descriptor, ns, name, subresource, WriteQuery(options, false)),
+            content, RequestKind.Write, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+        if (!response.Message.IsSuccessStatusCode)
+        {
+            throw await ErrorAsync(response, "REPLACE", Describe(descriptor, ns, name)).ConfigureAwait(false);
+        }
+        return await ReadAsync<T>(response).ConfigureAwait(false);
+    }
+
+    /// <summary>Patches an object.</summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="ns">The namespace; <see langword="null"/> for a cluster-scoped resource.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="patch">The patch; a JSON patch with a <c>test</c>, or a merge patch carrying <c>metadata.resourceVersion</c>, is conditional.</param>
+    /// <param name="options">The field manager and dry run.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The object as stored.</returns>
+    public ValueTask<T> PatchAsync<T>(string? ns, string name, KubernetesPatch patch, WriteOptions? options = null, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+        => PatchCoreAsync<T>(ns, name, null, patch, options, false, cancellationToken);
+
+    /// <summary>Patches the status of an object through <c>/status</c>.</summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="ns">The namespace; <see langword="null"/> for a cluster-scoped resource.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="patch">The patch.</param>
+    /// <param name="options">The field manager and dry run.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The object as stored.</returns>
+    public ValueTask<T> PatchStatusAsync<T>(string? ns, string name, KubernetesPatch patch, WriteOptions? options = null, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+        => PatchCoreAsync<T>(ns, name, "status", patch, options, false, cancellationToken);
+
+    /// <summary>
+    /// Applies an object with server-side apply: the API server merges the fields this field manager owns, and records
+    /// them as its own. The object names itself and carries its <c>apiVersion</c> and <c>kind</c>.
+    /// </summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="resource">The fields to own, and their values.</param>
+    /// <param name="fieldManager">The field manager, the application's name (PLAN F2).</param>
+    /// <param name="force">Takes over fields another manager owns instead of failing with a conflict.</param>
+    /// <param name="dryRun">Validates and admits without persisting.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The object as stored.</returns>
+    public ValueTask<T> ApplyAsync<T>(T resource, string fieldManager, bool force = false, bool dryRun = false, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+        => ApplyCoreAsync(resource, null, fieldManager, force, dryRun, cancellationToken);
+
+    /// <summary>Applies the status of an object with server-side apply, through <c>/status</c>.</summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="resource">The object, its name and the status fields to own.</param>
+    /// <param name="fieldManager">The field manager.</param>
+    /// <param name="force">Takes over fields another manager owns.</param>
+    /// <param name="dryRun">Validates without persisting.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The object as stored.</returns>
+    public ValueTask<T> ApplyStatusAsync<T>(T resource, string fieldManager, bool force = false, bool dryRun = false, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+        => ApplyCoreAsync(resource, "status", fieldManager, force, dryRun, cancellationToken);
+
+    private async ValueTask<T> ApplyCoreAsync<T>(T resource, string? subresource, string fieldManager, bool force, bool dryRun,
+        CancellationToken cancellationToken)
+        where T : class, IKubernetesResource<T>
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        ArgumentException.ThrowIfNullOrEmpty(fieldManager);
+        ResourceDescriptor descriptor = T.Descriptor;
+        resource.ApiVersion ??= descriptor.ApiVersion;
+        resource.Kind ??= descriptor.Kind;
+        string? ns = NamespaceOf(descriptor, resource);
+        string name = NameOf(resource);
+        using var content = JsonBodyContent.ApplyOf(resource);
+        using Response response = await SendAsync(Patch,
+            RequestUri.Of(_server, descriptor, ns, name, subresource, WriteQuery(new WriteOptions { FieldManager = fieldManager, DryRun = dryRun }, force)),
+            content, RequestKind.Write, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+        if (!response.Message.IsSuccessStatusCode)
+        {
+            throw await ErrorAsync(response, "APPLY", Describe(descriptor, ns, name)).ConfigureAwait(false);
+        }
+        return await ReadAsync<T>(response).ConfigureAwait(false);
+    }
+
+    private async ValueTask<T> PatchCoreAsync<T>(string? ns, string name, string? subresource, KubernetesPatch patch, WriteOptions? options,
+        bool force, CancellationToken cancellationToken)
+        where T : class, IKubernetesResource<T>
+    {
+        ResourceDescriptor descriptor = T.Descriptor;
+        if (patch.Type == PatchType.Apply && options?.FieldManager is null)
+        {
+            throw new ArgumentException("Server-side apply needs a field manager.", nameof(options));
+        }
+        using var content = JsonBodyContent.Of(patch);
+        using Response response = await SendAsync(Patch, RequestUri.Of(_server, descriptor, ns, name, subresource, WriteQuery(options, force)),
+            content, RequestKind.Write, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+        if (!response.Message.IsSuccessStatusCode)
+        {
+            throw await ErrorAsync(response, "PATCH", Describe(descriptor, ns, name)).ConfigureAwait(false);
+        }
+        return await ReadAsync<T>(response).ConfigureAwait(false);
+    }
+
+    /// <summary>Deletes an object.</summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="ns">The namespace; <see langword="null"/> for a cluster-scoped resource.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="options">The preconditions (uid, version), the propagation, the grace period.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>
+    /// <see langword="true"/> when the delete was accepted (an object with finalizers stays until they are removed);
+    /// <see langword="false"/> when the object did not exist.
+    /// </returns>
+    /// <exception cref="KubernetesApiException">The API server refused it; 409 when a precondition failed.</exception>
+    public async ValueTask<bool> DeleteAsync<T>(string? ns, string name, DeleteOptions? options = null, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+    {
+        ResourceDescriptor descriptor = T.Descriptor;
+        options ??= DeleteOptions.Default;
+        JsonBodyContent? content = null;
+        if (options.Uid is not null || options.ResourceVersion is not null || options.Propagation != PropagationPolicy.Default
+            || options.GracePeriodSeconds is not null || options.DryRun)
+        {
+            var body = new V1DeleteOptions
+            {
+                ApiVersion = "v1",
+                Kind = "DeleteOptions",
+                GracePeriodSeconds = options.GracePeriodSeconds,
+                PropagationPolicy = options.Propagation switch
+                {
+                    PropagationPolicy.Background => "Background",
+                    PropagationPolicy.Foreground => "Foreground",
+                    PropagationPolicy.Orphan => "Orphan",
+                    _ => null,
+                },
+                DryRun = options.DryRun ? ["All"] : null,
+                Preconditions = options.Uid is null && options.ResourceVersion is null
+                    ? null
+                    : new V1Preconditions { Uid = options.Uid, ResourceVersion = options.ResourceVersion },
+            };
+            content = JsonBodyContent.Of(body);
+        }
+        try
+        {
+            using Response response = await SendAsync(HttpMethod.Delete, RequestUri.Of(_server, descriptor, ns, name, null), content,
+                RequestKind.Write, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return false;
+            }
+            if (!response.Message.IsSuccessStatusCode)
+            {
+                throw await ErrorAsync(response, "DELETE", Describe(descriptor, ns, name)).ConfigureAwait(false);
+            }
+            return true;
+        }
+        finally
+        {
+            content?.Dispose();
+        }
+    }
+
+    /// <summary>Reads the <c>/scale</c> subresource of an object.</summary>
+    /// <typeparam name="T">The resource, which has a scale subresource.</typeparam>
+    /// <param name="ns">The namespace.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The scale; <see langword="null"/> when the object does not exist.</returns>
+    public async ValueTask<V1Scale?> GetScaleAsync<T>(string? ns, string name, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+    {
+        ResourceDescriptor descriptor = T.Descriptor;
+        if ((descriptor.Subresources & ResourceSubresources.Scale) == 0)
+        {
+            throw new NotSupportedException($"{descriptor} has no scale subresource.");
+        }
+        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, name, "scale"), null,
+            RequestKind.Read, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+        if (!response.Message.IsSuccessStatusCode)
+        {
+            throw await ErrorAsync(response, "GET", Describe(descriptor, ns, name) + "/scale").ConfigureAwait(false);
+        }
+        return await ReadAsync<V1Scale>(response).ConfigureAwait(false);
+    }
+
+    /// <summary>Sets the replica count of an object through <c>/scale</c>.</summary>
+    /// <typeparam name="T">The resource, which has a scale subresource.</typeparam>
+    /// <param name="ns">The namespace.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="replicas">The replica count.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The scale as stored.</returns>
+    public async ValueTask<V1Scale> ScaleAsync<T>(string? ns, string name, int replicas, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+    {
+        ResourceDescriptor descriptor = T.Descriptor;
+        if ((descriptor.Subresources & ResourceSubresources.Scale) == 0)
+        {
+            throw new NotSupportedException($"{descriptor} has no scale subresource.");
+        }
+        using var content = JsonBodyContent.Of(new KubernetesPatch(PatchType.Merge,
+            System.Text.Encoding.UTF8.GetBytes("{\"spec\":{\"replicas\":" + replicas.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}}")));
+        using Response response = await SendAsync(Patch, RequestUri.Of(_server, descriptor, ns, name, "scale"), content,
+            RequestKind.Write, descriptor.Plural, cancellationToken).ConfigureAwait(false);
+        if (!response.Message.IsSuccessStatusCode)
+        {
+            throw await ErrorAsync(response, "PATCH", Describe(descriptor, ns, name) + "/scale").ConfigureAwait(false);
+        }
+        return await ReadAsync<V1Scale>(response).ConfigureAwait(false);
+    }
+
+    private static string? WriteQuery(WriteOptions? options, bool force)
+    {
+        if (options is null && !force)
+        {
+            return null;
+        }
+        var query = new QueryBuilder();
+        query.Add("fieldManager", options?.FieldManager);
+        if (options?.DryRun == true)
+        {
+            query.Add("dryRun", "All");
+        }
+        query.Add("force", force);
+        return query.ToString();
+    }
+
+    private static string? NamespaceOf<T>(ResourceDescriptor descriptor, T resource) where T : IKubernetesObject
+    {
+        string? ns = resource.Metadata?.Namespace;
+        if (descriptor.IsNamespaced && string.IsNullOrEmpty(ns))
+        {
+            throw new ArgumentException($"{descriptor} is namespaced: set metadata.namespace.", nameof(resource));
+        }
+        return descriptor.IsNamespaced ? ns : null;
+    }
+
+    private static string NameOf<T>(T resource) where T : IKubernetesObject
+        => resource.Metadata?.Name is { Length: > 0 } name ? name : throw new ArgumentException("Set metadata.name.", nameof(resource));
+
+    private static string Describe(ResourceDescriptor descriptor, string? ns, string? name)
+        => name is null
+            ? (ns is null ? descriptor.ToString() : descriptor + " in " + ns)
+            : descriptor + " " + (ns is null ? name : ns + "/" + name);
+}

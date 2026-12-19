@@ -1,0 +1,431 @@
+using System.Buffers;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using Evariops.Formats.SimdJson;
+using Evariops.Kubernetes.Authentication;
+using Evariops.Kubernetes.Diagnostics;
+using Evariops.Kubernetes.Internal;
+using Evariops.Kubernetes.Models;
+
+namespace Evariops.Kubernetes;
+
+/// <summary>
+/// The Kubernetes API client: typed verbs over HTTP/2, UTF-8 end to end, no reflection (PLAN L1). One instance per
+/// API server, shared by everything in the process: it holds the connections, the token and the rate limiter.
+/// </summary>
+/// <remarks>
+/// Every request has a deadline (<see cref="KubernetesApiOptions.RequestTimeout"/>), watches and log streams excepted.
+/// A 401 invalidates the token and tries once more. A 429 is retried after its <c>Retry-After</c>, whatever the verb,
+/// since the API server refused it before processing it. A network error or a 5xx is retried with backoff for reads
+/// only: a write whose response was lost has an unknown outcome, which only its caller can resolve.
+/// </remarks>
+public sealed partial class KubernetesApi : IDisposable
+{
+    private const string Category = "Evariops.Kubernetes.Client";
+
+    private readonly HttpMessageInvoker _http;
+    private readonly string _server;
+    private readonly TokenBucket? _rateLimit;
+    private readonly KubernetesLog _log;
+    private readonly Lock _authorizationLock = new();
+    private string? _authorizationToken;
+    private AuthenticationHeaderValue? _authorization;
+    private bool _disposed;
+
+    /// <summary>A client for the API server the options describe.</summary>
+    /// <param name="options">The connection.</param>
+    public KubernetesApi(KubernetesApiOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        Options = options;
+        _server = options.Server.ToString().TrimEnd('/');
+        _http = options.Handler is { } handler
+            ? new HttpMessageInvoker(handler, disposeHandler: false)
+            : new HttpMessageInvoker(CreateHandler(options), disposeHandler: true);
+        _rateLimit = options.RateLimit is { } limit ? new TokenBucket(limit.RequestsPerSecond, limit.Burst, options.TimeProvider) : null;
+        _log = new KubernetesLog(options.Log, Category);
+    }
+
+    /// <summary>The options the client was built with.</summary>
+    public KubernetesApiOptions Options { get; }
+
+    /// <summary>A client for the API server the options describe.</summary>
+    /// <param name="options">The connection.</param>
+    /// <returns>The client.</returns>
+    public static KubernetesApi Connect(KubernetesApiOptions options) => new(options);
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (!_disposed)
+        {
+            _disposed = true;
+            _http.Dispose();
+        }
+    }
+
+    private static SocketsHttpHandler CreateHandler(KubernetesApiOptions options)
+    {
+        var handler = new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = options.ConnectionLifetime,
+            KeepAlivePingDelay = options.KeepAlivePingDelay,
+            KeepAlivePingTimeout = options.KeepAlivePingTimeout,
+            KeepAlivePingPolicy = HttpKeepAlivePingPolicy.Always,
+            EnableMultipleHttp2Connections = true,
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            AutomaticDecompression = DecompressionMethods.None,
+            AllowAutoRedirect = false,
+            UseCookies = false,
+        };
+        if (options.Proxy is not null)
+        {
+            handler.Proxy = new WebProxy(options.Proxy);
+            handler.UseProxy = true;
+        }
+        var ssl = new SslClientAuthenticationOptions();
+        if (options.TlsServerName is not null)
+        {
+            ssl.TargetHost = options.TlsServerName;
+        }
+        if (options.ClientCertificate is not null)
+        {
+            ssl.ClientCertificates = [options.ClientCertificate];
+        }
+        if (options.InsecureSkipTlsVerify)
+        {
+            ssl.RemoteCertificateValidationCallback = static (_, _, _, _) => true;
+        }
+        else if (options.CertificateAuthorities.Count > 0)
+        {
+            X509Certificate2Collection authorities = options.CertificateAuthorities;
+            ssl.RemoteCertificateValidationCallback = (_, certificate, chain, errors) => IsTrusted(authorities, certificate, chain, errors);
+        }
+        handler.SslOptions = ssl;
+        return handler;
+    }
+
+    // Only the cluster's certificate authorities are trusted, not the machine's store; the name is checked as usual.
+    private static bool IsTrusted(X509Certificate2Collection authorities, X509Certificate? certificate, X509Chain? presented, SslPolicyErrors errors)
+    {
+        if (certificate is null || (errors & (SslPolicyErrors.RemoteCertificateNotAvailable | SslPolicyErrors.RemoteCertificateNameMismatch)) != 0)
+        {
+            return false;
+        }
+        using var chain = new X509Chain();
+        chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        chain.ChainPolicy.CustomTrustStore.AddRange(authorities);
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        if (presented is not null)
+        {
+            foreach (X509ChainElement element in presented.ChainElements)
+            {
+                chain.ChainPolicy.ExtraStore.Add(element.Certificate);
+            }
+        }
+        X509Certificate2 leaf = certificate as X509Certificate2 ?? X509CertificateLoader.LoadCertificate(certificate.GetRawCertData());
+        return chain.Build(leaf);
+    }
+
+    internal enum RequestKind
+    {
+        Read,
+        Write,
+        Stream,
+    }
+
+    /// <summary>A response, and the deadline that also bounds the reading of its body.</summary>
+    internal readonly struct Response(HttpResponseMessage message, CancellationTokenSource? deadline, CancellationToken token) : IDisposable
+    {
+        public HttpResponseMessage Message { get; } = message;
+
+        public CancellationToken Token { get; } = token;
+
+        public HttpStatusCode StatusCode => Message.StatusCode;
+
+        public void Dispose()
+        {
+            Message.Dispose();
+            deadline?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Sends a request the client did not model: a subresource such as <c>nodes/{name}/proxy</c>, an aggregated API.
+    /// The client adds its credentials, rate limit and deadline; the caller reads and disposes the response.
+    /// </summary>
+    /// <param name="method">The method.</param>
+    /// <param name="path">The path and query, from the root of the API server: <c>/api/v1/nodes/node-1/proxy/stats/summary</c>.</param>
+    /// <param name="content">The body, if any.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The response, whatever its status.</returns>
+    public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, HttpContent? content = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (path[0] != '/')
+        {
+            throw new ArgumentException("The path starts at the root of the API server, with '/'.", nameof(path));
+        }
+        RequestKind kind = method == HttpMethod.Get || method == HttpMethod.Head ? RequestKind.Read : RequestKind.Write;
+        Response response = await SendAsync(method, _server + path, content, kind, "raw", cancellationToken).ConfigureAwait(false);
+        return response.Message;
+    }
+
+    internal async ValueTask<Response> SendAsync(HttpMethod method, string uri, HttpContent? content, RequestKind kind, string resource,
+        CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        int attempt = 0;
+        bool tokenRefreshed = false;
+        while (true)
+        {
+            if (_rateLimit is not null && kind != RequestKind.Stream)
+            {
+                await _rateLimit.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            CancellationTokenSource? deadline = null;
+            CancellationToken token = cancellationToken;
+            if (kind != RequestKind.Stream && Options.RequestTimeout != Timeout.InfiniteTimeSpan)
+            {
+                deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                deadline.CancelAfter(Options.RequestTimeout);
+                token = deadline.Token;
+            }
+
+            var request = new HttpRequestMessage(method, uri)
+            {
+                Version = HttpVersion.Version20,
+                VersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+                Content = content,
+            };
+            long started = Stopwatch.GetTimestamp();
+            HttpResponseMessage message;
+            try
+            {
+                await AuthorizeAsync(request, token).ConfigureAwait(false);
+                AddHeaders(request);
+                message = await _http.SendAsync(request, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && deadline is not null)
+            {
+                deadline.Dispose();
+                Record(method, resource, "timeout", started);
+                if (kind == RequestKind.Read && attempt < Options.ReadRetries)
+                {
+                    await RetryDelayAsync(attempt++, null, method, resource, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+                throw new TimeoutException($"{method} {resource} got no answer within {Options.RequestTimeout.TotalSeconds:0.###} s.");
+            }
+            catch (HttpRequestException exception) when (kind == RequestKind.Read && attempt < Options.ReadRetries && !cancellationToken.IsCancellationRequested)
+            {
+                deadline?.Dispose();
+                Record(method, resource, "error", started);
+                _log.Debug($"{method} {resource} failed ({exception.Message}); trying again.");
+                await RetryDelayAsync(attempt++, null, method, resource, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+            catch
+            {
+                deadline?.Dispose();
+                throw;
+            }
+            finally
+            {
+                // The content outlives the request message, which would dispose it: a retry sends it again.
+                request.Content = null;
+                request.Dispose();
+            }
+
+            int status = (int)message.StatusCode;
+            Record(method, resource, status, started);
+            if (status == 401 && Options.Token is { } source && !tokenRefreshed)
+            {
+                message.Dispose();
+                deadline?.Dispose();
+                source.Invalidate();
+                tokenRefreshed = true;
+                continue;
+            }
+            if (status == 429 && attempt < Options.ReadRetries + 2)
+            {
+                TimeSpan? retryAfter = message.Headers.RetryAfter?.Delta;
+                message.Dispose();
+                deadline?.Dispose();
+                await RetryDelayAsync(attempt++, retryAfter, method, resource, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+            if (status >= 500 && kind == RequestKind.Read && attempt < Options.ReadRetries)
+            {
+                message.Dispose();
+                deadline?.Dispose();
+                await RetryDelayAsync(attempt++, null, method, resource, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+            return new Response(message, deadline, token);
+        }
+    }
+
+    private async ValueTask RetryDelayAsync(int attempt, TimeSpan? retryAfter, HttpMethod method, string resource, CancellationToken cancellationToken)
+    {
+        KubernetesTelemetry.RequestRetries.Add(1, new TagList { { "http.request.method", method.Method }, { "k8s.resource", resource } });
+        TimeSpan delay = retryAfter is { } after && after > TimeSpan.Zero
+            ? (after > TimeSpan.FromSeconds(30) ? TimeSpan.FromSeconds(30) : after)
+            : Backoff.Delay(attempt, TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(5));
+        await Task.Delay(delay, Options.TimeProvider, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void Record(HttpMethod method, string resource, object status, long started)
+    {
+        if (KubernetesTelemetry.RequestDuration.Enabled)
+        {
+            KubernetesTelemetry.RequestDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds, new TagList
+            {
+                { "http.request.method", method.Method },
+                { "k8s.resource", resource },
+                { "http.response.status_code", status },
+            });
+        }
+    }
+
+    private async ValueTask AuthorizeAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (Options.Token is not { } source)
+        {
+            return;
+        }
+        AccessToken token = await source.GetTokenAsync(cancellationToken).ConfigureAwait(false);
+        AuthenticationHeaderValue? header;
+        lock (_authorizationLock)
+        {
+            // One header object per token, reused for every request until the token rotates (PLAN ALLOC-10).
+            if (!ReferenceEquals(_authorizationToken, token.Value))
+            {
+                _authorizationToken = token.Value;
+                _authorization = new AuthenticationHeaderValue("Bearer", token.Value);
+            }
+            header = _authorization;
+        }
+        request.Headers.Authorization = header;
+    }
+
+    private void AddHeaders(HttpRequestMessage request)
+    {
+        HttpRequestHeaders headers = request.Headers;
+        headers.TryAddWithoutValidation("Accept", "application/json");
+        headers.TryAddWithoutValidation("User-Agent", Options.UserAgent);
+        if (Options.Impersonate is { } impersonation)
+        {
+            headers.TryAddWithoutValidation("Impersonate-User", impersonation.User);
+            if (impersonation.Groups is { } groups)
+            {
+                // HttpClient joins the values of one header with commas, which the API server reads as one group:
+                // more than one group cannot be sent (PLAN SP-18).
+                if (groups.Count > 1)
+                {
+                    throw new NotSupportedException("Impersonating more than one group is not supported: HttpClient folds repeated headers into one.");
+                }
+                foreach (string group in groups)
+                {
+                    headers.TryAddWithoutValidation("Impersonate-Group", group);
+                }
+            }
+            if (impersonation.Extra is { } extra)
+            {
+                foreach (KeyValuePair<string, IReadOnlyList<string>> field in extra)
+                {
+                    if (field.Value.Count > 1)
+                    {
+                        throw new NotSupportedException("Impersonating an extra field with more than one value is not supported.");
+                    }
+                    foreach (string value in field.Value)
+                    {
+                        headers.TryAddWithoutValidation("Impersonate-Extra-" + Uri.EscapeDataString(field.Key), value);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Reads the whole body into a buffer rented from the pool.</summary>
+    internal static async ValueTask<PooledBody> ReadBodyAsync(Response response, CancellationToken cancellationToken)
+    {
+        long? length = response.Message.Content.Headers.ContentLength;
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(length is > 0 and < int.MaxValue ? (int)length.Value : 16 * 1024);
+        int count = 0;
+        try
+        {
+            using Stream stream = await response.Message.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            while (true)
+            {
+                if (count == buffer.Length)
+                {
+                    byte[] larger = ArrayPool<byte>.Shared.Rent(buffer.Length * 2);
+                    buffer.AsSpan(0, count).CopyTo(larger);
+                    ArrayPool<byte>.Shared.Return(buffer);
+                    buffer = larger;
+                }
+                int read = await stream.ReadAsync(buffer.AsMemory(count), cancellationToken).ConfigureAwait(false);
+                if (read == 0)
+                {
+                    break;
+                }
+                count += read;
+            }
+            return new PooledBody(buffer, count);
+        }
+        catch
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+            throw;
+        }
+    }
+
+    internal static async ValueTask<T> ReadAsync<T>(Response response) where T : ISimdJsonSerializable<T>
+    {
+        using PooledBody body = await ReadBodyAsync(response, response.Token).ConfigureAwait(false);
+        return JsonCodec.Deserialize<T>(body.Span);
+    }
+
+    /// <summary>Throws the exception that describes a refused request, with the <c>Status</c> of its body.</summary>
+    internal static async ValueTask<KubernetesApiException> ErrorAsync(Response response, string verb, string what)
+    {
+        V1Status? status = null;
+        string detail;
+        try
+        {
+            using PooledBody body = await ReadBodyAsync(response, response.Token).ConfigureAwait(false);
+            if (JsonCodec.Parser.TryDeserialize(body.Span, out V1Status? decoded) == SimdJsonError.None && decoded?.Kind == "Status")
+            {
+                status = decoded;
+                detail = decoded.Message ?? decoded.Reason ?? "";
+            }
+            else
+            {
+                detail = Encoding.UTF8.GetString(body.Span[..Math.Min(body.Span.Length, 512)]);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or HttpRequestException or OperationCanceledException)
+        {
+            detail = "(the body could not be read)";
+        }
+        int code = (int)response.StatusCode;
+        return new KubernetesApiException($"{verb} {what}: {code} {status?.Reason ?? response.Message.ReasonPhrase}: {detail}", response.StatusCode, status);
+    }
+
+    /// <summary>A body read into a buffer rented from the pool.</summary>
+    internal readonly struct PooledBody(byte[] buffer, int length) : IDisposable
+    {
+        public ReadOnlySpan<byte> Span => buffer.AsSpan(0, length);
+
+        public ReadOnlyMemory<byte> Memory => buffer.AsMemory(0, length);
+
+        public void Dispose() => ArrayPool<byte>.Shared.Return(buffer);
+    }
+}
