@@ -87,6 +87,9 @@ public sealed partial class FakeApiServer : HttpMessageHandler
         _faults.Enqueue(fault);
     }
 
+    /// <summary>Drops the faults no request consumed yet.</summary>
+    public void ClearFaults() => _faults.Clear();
+
     /// <summary>A client of this fake API server.</summary>
     /// <param name="configure">Changes the options; the server and the handler are set by the fake.</param>
     /// <returns>The client.</returns>

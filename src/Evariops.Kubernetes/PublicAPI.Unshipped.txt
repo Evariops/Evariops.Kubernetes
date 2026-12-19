@@ -1,1 +1,311 @@
 #nullable enable
+const Evariops.Kubernetes.Coordination.LeadershipTerm.TransitionBits = 20 -> int
+Evariops.Kubernetes.Coordination.CasRegister<TResource, TValue>
+Evariops.Kubernetes.Coordination.CasRegister<TResource, TValue>.CasRegister(Evariops.Kubernetes.KubernetesApi! api, string? ns, string! name, Evariops.Kubernetes.Coordination.ICasRegisterCodec<TResource!, TValue>! codec, int maxConflicts = 8) -> void
+Evariops.Kubernetes.Coordination.CasRegister<TResource, TValue>.CreateAsync(TResource! resource, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Evariops.Kubernetes.Coordination.CasRegister<TResource, TValue>.MaxConflicts.get -> int
+Evariops.Kubernetes.Coordination.CasRegister<TResource, TValue>.Name.get -> string!
+Evariops.Kubernetes.Coordination.CasRegister<TResource, TValue>.Namespace.get -> string?
+Evariops.Kubernetes.Coordination.CasRegister<TResource, TValue>.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TValue>
+Evariops.Kubernetes.Coordination.CasRegister<TResource, TValue>.ReplaceAsync(TValue next, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Coordination.CasResult<TValue>>
+Evariops.Kubernetes.Coordination.CasResult<TValue>
+Evariops.Kubernetes.Coordination.CasResult<TValue>.CasResult() -> void
+Evariops.Kubernetes.Coordination.CasResult<TValue>.CasResult(bool Written, TValue Current) -> void
+Evariops.Kubernetes.Coordination.CasResult<TValue>.Current.get -> TValue
+Evariops.Kubernetes.Coordination.CasResult<TValue>.Current.init -> void
+Evariops.Kubernetes.Coordination.CasResult<TValue>.Deconstruct(out bool Written, out TValue Current) -> void
+Evariops.Kubernetes.Coordination.CasResult<TValue>.Equals(Evariops.Kubernetes.Coordination.CasResult<TValue> other) -> bool
+Evariops.Kubernetes.Coordination.CasResult<TValue>.Written.get -> bool
+Evariops.Kubernetes.Coordination.CasResult<TValue>.Written.init -> void
+Evariops.Kubernetes.Coordination.EpochCounter
+Evariops.Kubernetes.Coordination.EpochCounter.AdvanceAsync(long seen = 0, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<long>
+Evariops.Kubernetes.Coordination.EpochCounter.Current.get -> long
+Evariops.Kubernetes.Coordination.EpochCounter.EpochCounter(Evariops.Kubernetes.KubernetesApi! api, string! ns, string! leaseName) -> void
+Evariops.Kubernetes.Coordination.EpochCounter.LeaseName.get -> string!
+Evariops.Kubernetes.Coordination.EpochCounter.Namespace.get -> string!
+Evariops.Kubernetes.Coordination.ExecutionEpoch
+Evariops.Kubernetes.Coordination.ExecutionEpoch.Current.get -> string!
+Evariops.Kubernetes.Coordination.ExecutionEpoch.Ended.get -> System.Threading.CancellationToken
+Evariops.Kubernetes.Coordination.ExecutionEpoch.ExecutionEpoch(Evariops.Kubernetes.KubernetesApi! api, Evariops.Kubernetes.Coordination.ILeadership! leadership, Evariops.Kubernetes.Coordination.ExecutionEpochOptions! options) -> void
+Evariops.Kubernetes.Coordination.ExecutionEpoch.HasEnded(string! epoch) -> bool
+Evariops.Kubernetes.Coordination.ExecutionEpoch.IsEstablished.get -> bool
+Evariops.Kubernetes.Coordination.ExecutionEpoch.LeaseName.get -> string!
+Evariops.Kubernetes.Coordination.ExecutionEpoch.Options.get -> Evariops.Kubernetes.Coordination.ExecutionEpochOptions!
+Evariops.Kubernetes.Coordination.ExecutionEpoch.PreviousLeadersEnded.get -> bool
+Evariops.Kubernetes.Coordination.ExecutionEpoch.RunAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Coordination.ExecutionEpochEndedException
+Evariops.Kubernetes.Coordination.ExecutionEpochEndedException.ExecutionEpochEndedException() -> void
+Evariops.Kubernetes.Coordination.ExecutionEpochEndedException.ExecutionEpochEndedException(string! message) -> void
+Evariops.Kubernetes.Coordination.ExecutionEpochEndedException.ExecutionEpochEndedException(string! message, System.Exception! innerException) -> void
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.<Clone>$() -> Evariops.Kubernetes.Coordination.ExecutionEpochOptions!
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.CallTimeout.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.CallTimeout.init -> void
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.Equals(Evariops.Kubernetes.Coordination.ExecutionEpochOptions? other) -> bool
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.ExecutionEpochOptions() -> void
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.Identity.get -> string!
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.Identity.init -> void
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.LabelKey.get -> string!
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.LabelKey.init -> void
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.Labels.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.Labels.init -> void
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.LeaseDuration.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.LeaseDuration.init -> void
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.LeasePrefix.get -> string!
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.LeasePrefix.init -> void
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.Namespace.get -> string!
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.Namespace.init -> void
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.PodNamespace.get -> string?
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.PodNamespace.init -> void
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.RenewInterval.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.RenewInterval.init -> void
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.Retention.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.Retention.init -> void
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.TermAnnotation.get -> string!
+Evariops.Kubernetes.Coordination.ExecutionEpochOptions.TermAnnotation.init -> void
+Evariops.Kubernetes.Coordination.ICasRegisterCodec<TResource, TValue>
+Evariops.Kubernetes.Coordination.ICasRegisterCodec<TResource, TValue>.Read(TResource resource) -> TValue
+Evariops.Kubernetes.Coordination.ICasRegisterCodec<TResource, TValue>.RevisionOf(TValue value) -> long
+Evariops.Kubernetes.Coordination.ICasRegisterCodec<TResource, TValue>.Write(TResource resource, TValue value) -> void
+Evariops.Kubernetes.Coordination.ILeadership
+Evariops.Kubernetes.Coordination.ILeadership.IsLeader.get -> bool
+Evariops.Kubernetes.Coordination.ILeadership.LeadershipEnded.get -> System.Threading.CancellationToken
+Evariops.Kubernetes.Coordination.ILeadership.LeaderSince.get -> System.DateTimeOffset?
+Evariops.Kubernetes.Coordination.ILeadership.Term.get -> Evariops.Kubernetes.Coordination.LeadershipTerm?
+Evariops.Kubernetes.Coordination.ILeadership.WaitForLeadershipAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Coordination.LeaderElector
+Evariops.Kubernetes.Coordination.LeaderElector.Dispose() -> void
+Evariops.Kubernetes.Coordination.LeaderElector.EndReason.get -> string?
+Evariops.Kubernetes.Coordination.LeaderElector.IsLeader.get -> bool
+Evariops.Kubernetes.Coordination.LeaderElector.LeaderElector(Evariops.Kubernetes.KubernetesApi! api, Evariops.Kubernetes.Coordination.LeaderElectorOptions! options) -> void
+Evariops.Kubernetes.Coordination.LeaderElector.LeadershipEnded.get -> System.Threading.CancellationToken
+Evariops.Kubernetes.Coordination.LeaderElector.LeaderSince.get -> System.DateTimeOffset?
+Evariops.Kubernetes.Coordination.LeaderElector.Options.get -> Evariops.Kubernetes.Coordination.LeaderElectorOptions!
+Evariops.Kubernetes.Coordination.LeaderElector.ReleaseAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Evariops.Kubernetes.Coordination.LeaderElector.RunAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Coordination.LeaderElector.Term.get -> Evariops.Kubernetes.Coordination.LeadershipTerm?
+Evariops.Kubernetes.Coordination.LeaderElector.WaitForLeadershipAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Coordination.LeaderElectorOptions
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.<Clone>$() -> Evariops.Kubernetes.Coordination.LeaderElectorOptions!
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.ClockSkewMargin.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.ClockSkewMargin.init -> void
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.Equals(Evariops.Kubernetes.Coordination.LeaderElectorOptions? other) -> bool
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.ExitDelay.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.ExitDelay.init -> void
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.Identity.get -> string!
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.Identity.init -> void
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.LeaderElectorOptions() -> void
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.LeaseDuration.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.LeaseDuration.init -> void
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.LeaseLabels.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.LeaseLabels.init -> void
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.LeaseName.get -> string!
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.LeaseName.init -> void
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.Namespace.get -> string!
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.Namespace.init -> void
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.PodLabel.get -> Evariops.Kubernetes.Coordination.LeaderPodLabel?
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.PodLabel.init -> void
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.RenewDeadline.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.RetryPeriod.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.RetryPeriod.init -> void
+Evariops.Kubernetes.Coordination.LeaderPodLabel
+Evariops.Kubernetes.Coordination.LeaderPodLabel.<Clone>$() -> Evariops.Kubernetes.Coordination.LeaderPodLabel!
+Evariops.Kubernetes.Coordination.LeaderPodLabel.Deconstruct(out string! Namespace, out string! PodName, out string! Key) -> void
+Evariops.Kubernetes.Coordination.LeaderPodLabel.Equals(Evariops.Kubernetes.Coordination.LeaderPodLabel? other) -> bool
+Evariops.Kubernetes.Coordination.LeaderPodLabel.Key.get -> string!
+Evariops.Kubernetes.Coordination.LeaderPodLabel.Key.init -> void
+Evariops.Kubernetes.Coordination.LeaderPodLabel.LeaderPodLabel(string! Namespace, string! PodName, string! Key) -> void
+Evariops.Kubernetes.Coordination.LeaderPodLabel.Namespace.get -> string!
+Evariops.Kubernetes.Coordination.LeaderPodLabel.Namespace.init -> void
+Evariops.Kubernetes.Coordination.LeaderPodLabel.PodName.get -> string!
+Evariops.Kubernetes.Coordination.LeaderPodLabel.PodName.init -> void
+Evariops.Kubernetes.Coordination.LeadershipLostException
+Evariops.Kubernetes.Coordination.LeadershipLostException.LeadershipLostException() -> void
+Evariops.Kubernetes.Coordination.LeadershipLostException.LeadershipLostException(string! message) -> void
+Evariops.Kubernetes.Coordination.LeadershipLostException.LeadershipLostException(string! message, System.Exception! innerException) -> void
+Evariops.Kubernetes.Coordination.LeadershipTerm
+Evariops.Kubernetes.Coordination.LeadershipTerm.CompareTo(Evariops.Kubernetes.Coordination.LeadershipTerm other) -> int
+Evariops.Kubernetes.Coordination.LeadershipTerm.Equals(Evariops.Kubernetes.Coordination.LeadershipTerm other) -> bool
+Evariops.Kubernetes.Coordination.LeadershipTerm.LeadershipTerm() -> void
+Evariops.Kubernetes.Coordination.LeadershipTerm.LeadershipTerm(long value) -> void
+Evariops.Kubernetes.Coordination.LeadershipTerm.LeaseCreated.get -> System.DateTimeOffset
+Evariops.Kubernetes.Coordination.LeadershipTerm.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Evariops.Kubernetes.Coordination.LeadershipTerm.Transitions.get -> int
+Evariops.Kubernetes.Coordination.LeadershipTerm.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Evariops.Kubernetes.Coordination.LeadershipTerm.Value.get -> long
+Evariops.Kubernetes.Coordination.LeadershipTermGuard
+Evariops.Kubernetes.Coordination.LeadershipTermGuard.Highest.get -> Evariops.Kubernetes.Coordination.LeadershipTerm?
+Evariops.Kubernetes.Coordination.LeadershipTermGuard.Judge(Evariops.Kubernetes.Coordination.LeadershipTerm? term) -> Evariops.Kubernetes.Coordination.TermVerdict
+Evariops.Kubernetes.Coordination.LeadershipTermGuard.LeadershipTermGuard() -> void
+Evariops.Kubernetes.Coordination.LeaseHeartbeat
+Evariops.Kubernetes.Coordination.LeaseHeartbeat.BeatAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Evariops.Kubernetes.Coordination.LeaseHeartbeat.LeaseHeartbeat(Evariops.Kubernetes.KubernetesApi! api, Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions! options) -> void
+Evariops.Kubernetes.Coordination.LeaseHeartbeat.Options.get -> Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions!
+Evariops.Kubernetes.Coordination.LeaseHeartbeat.RunAsync(System.TimeSpan interval, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor
+Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor.IsSynced.get -> bool
+Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor.LeaseHeartbeatMonitor(Evariops.Kubernetes.KubernetesApi! api, string! ns, string! labelSelector) -> void
+Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor.RenewalOf(string! lease) -> System.DateTimeOffset?
+Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor.SilenceOf(string! lease) -> System.TimeSpan?
+Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor.Vouches(string! lease, System.TimeSpan maxAge) -> bool
+Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor.WaitForSyncAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.<Clone>$() -> Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions!
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.CallTimeout.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.CallTimeout.init -> void
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.Duration.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.Duration.init -> void
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.Equals(Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions? other) -> bool
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.Holder.get -> string!
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.Holder.init -> void
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.Labels.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.Labels.init -> void
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.LeaseHeartbeatOptions() -> void
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.LeaseName.get -> string!
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.LeaseName.init -> void
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.Namespace.get -> string!
+Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.Namespace.init -> void
+Evariops.Kubernetes.Coordination.LeaseManager
+Evariops.Kubernetes.Coordination.LeaseManager.IsHeldAsync(string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool?>
+Evariops.Kubernetes.Coordination.LeaseManager.LeaseManager(Evariops.Kubernetes.KubernetesApi! api, Evariops.Kubernetes.Coordination.LeaseManagerOptions! options) -> void
+Evariops.Kubernetes.Coordination.LeaseManager.Options.get -> Evariops.Kubernetes.Coordination.LeaseManagerOptions!
+Evariops.Kubernetes.Coordination.LeaseManager.TryAcquireAsync(string! name, System.TimeSpan duration, bool otherHoldersEnded = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Coordination.ResourceLease?>
+Evariops.Kubernetes.Coordination.LeaseManagerOptions
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.<Clone>$() -> Evariops.Kubernetes.Coordination.LeaseManagerOptions!
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.CallTimeout.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.CallTimeout.init -> void
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.ClockSkewMargin.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.ClockSkewMargin.init -> void
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.Equals(Evariops.Kubernetes.Coordination.LeaseManagerOptions? other) -> bool
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.Identity.get -> string!
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.Identity.init -> void
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.IncarnationStartedAt.get -> System.DateTimeOffset?
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.IncarnationStartedAt.init -> void
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.Labels.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.Labels.init -> void
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.LeaseManagerOptions() -> void
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.Namespace.get -> string!
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.Namespace.init -> void
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.PodNamespace.get -> string?
+Evariops.Kubernetes.Coordination.LeaseManagerOptions.PodNamespace.init -> void
+Evariops.Kubernetes.Coordination.LeaseSilence
+Evariops.Kubernetes.Coordination.LeaseSilence.Count.get -> int
+Evariops.Kubernetes.Coordination.LeaseSilence.Expired(string! lease, string? version, System.TimeSpan duration) -> bool
+Evariops.Kubernetes.Coordination.LeaseSilence.Forget(string! lease) -> void
+Evariops.Kubernetes.Coordination.LeaseSilence.LeaseSilence(System.TimeProvider! time) -> void
+Evariops.Kubernetes.Coordination.LeaseSilence.Observe(string! lease, string? version) -> System.TimeSpan
+Evariops.Kubernetes.Coordination.LeaseSilence.SilenceAt(string! lease, string? version) -> System.TimeSpan?
+Evariops.Kubernetes.Coordination.LeaseTiming
+Evariops.Kubernetes.Coordination.OperationLock
+Evariops.Kubernetes.Coordination.OperationLock.AcquireAsync<T>(T! resource, string! operation, string! owner, bool preempt = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Coordination.OperationLockResult<T!>>
+Evariops.Kubernetes.Coordination.OperationLock.IsActive(Evariops.Kubernetes.IKubernetesObject! resource, out Evariops.Kubernetes.Coordination.OperationLockHolder holder) -> bool
+Evariops.Kubernetes.Coordination.OperationLock.OperationLock(Evariops.Kubernetes.KubernetesApi! api, Evariops.Kubernetes.Coordination.OperationLockOptions! options) -> void
+Evariops.Kubernetes.Coordination.OperationLock.Options.get -> Evariops.Kubernetes.Coordination.OperationLockOptions!
+Evariops.Kubernetes.Coordination.OperationLock.Read(Evariops.Kubernetes.IKubernetesObject! resource) -> Evariops.Kubernetes.Coordination.OperationLockHolder?
+Evariops.Kubernetes.Coordination.OperationLock.ReleaseAsync<T>(T! resource, string! owner, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T!>
+Evariops.Kubernetes.Coordination.OperationLockHolder
+Evariops.Kubernetes.Coordination.OperationLockHolder.AcquiredAt.get -> System.DateTimeOffset
+Evariops.Kubernetes.Coordination.OperationLockHolder.AcquiredAt.init -> void
+Evariops.Kubernetes.Coordination.OperationLockHolder.Deconstruct(out string! Operation, out string! Owner, out System.DateTimeOffset AcquiredAt) -> void
+Evariops.Kubernetes.Coordination.OperationLockHolder.Equals(Evariops.Kubernetes.Coordination.OperationLockHolder other) -> bool
+Evariops.Kubernetes.Coordination.OperationLockHolder.Operation.get -> string!
+Evariops.Kubernetes.Coordination.OperationLockHolder.Operation.init -> void
+Evariops.Kubernetes.Coordination.OperationLockHolder.OperationLockHolder() -> void
+Evariops.Kubernetes.Coordination.OperationLockHolder.OperationLockHolder(string! Operation, string! Owner, System.DateTimeOffset AcquiredAt) -> void
+Evariops.Kubernetes.Coordination.OperationLockHolder.Owner.get -> string!
+Evariops.Kubernetes.Coordination.OperationLockHolder.Owner.init -> void
+Evariops.Kubernetes.Coordination.OperationLockOptions
+Evariops.Kubernetes.Coordination.OperationLockOptions.<Clone>$() -> Evariops.Kubernetes.Coordination.OperationLockOptions!
+Evariops.Kubernetes.Coordination.OperationLockOptions.Annotation.get -> string!
+Evariops.Kubernetes.Coordination.OperationLockOptions.Annotation.init -> void
+Evariops.Kubernetes.Coordination.OperationLockOptions.Equals(Evariops.Kubernetes.Coordination.OperationLockOptions? other) -> bool
+Evariops.Kubernetes.Coordination.OperationLockOptions.MaxConflicts.get -> int
+Evariops.Kubernetes.Coordination.OperationLockOptions.MaxConflicts.init -> void
+Evariops.Kubernetes.Coordination.OperationLockOptions.OperationLockOptions() -> void
+Evariops.Kubernetes.Coordination.OperationLockOptions.Ttl.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.OperationLockOptions.Ttl.init -> void
+Evariops.Kubernetes.Coordination.OperationLockResult<T>
+Evariops.Kubernetes.Coordination.OperationLockResult<T>.Acquired.get -> bool
+Evariops.Kubernetes.Coordination.OperationLockResult<T>.Acquired.init -> void
+Evariops.Kubernetes.Coordination.OperationLockResult<T>.Deconstruct(out bool Acquired, out T Resource, out Evariops.Kubernetes.Coordination.OperationLockHolder? Holder) -> void
+Evariops.Kubernetes.Coordination.OperationLockResult<T>.Equals(Evariops.Kubernetes.Coordination.OperationLockResult<T> other) -> bool
+Evariops.Kubernetes.Coordination.OperationLockResult<T>.Holder.get -> Evariops.Kubernetes.Coordination.OperationLockHolder?
+Evariops.Kubernetes.Coordination.OperationLockResult<T>.Holder.init -> void
+Evariops.Kubernetes.Coordination.OperationLockResult<T>.OperationLockResult() -> void
+Evariops.Kubernetes.Coordination.OperationLockResult<T>.OperationLockResult(bool Acquired, T Resource, Evariops.Kubernetes.Coordination.OperationLockHolder? Holder) -> void
+Evariops.Kubernetes.Coordination.OperationLockResult<T>.Resource.get -> T
+Evariops.Kubernetes.Coordination.OperationLockResult<T>.Resource.init -> void
+Evariops.Kubernetes.Coordination.ResourceLease
+Evariops.Kubernetes.Coordination.ResourceLease.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Evariops.Kubernetes.Coordination.ResourceLease.Duration.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.ResourceLease.IsLost.get -> bool
+Evariops.Kubernetes.Coordination.ResourceLease.IsValid.get -> bool
+Evariops.Kubernetes.Coordination.ResourceLease.Name.get -> string!
+Evariops.Kubernetes.Coordination.ResourceLease.ReleaseAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Evariops.Kubernetes.Coordination.ResourceLease.RenewAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Evariops.Kubernetes.Coordination.ResourceLease.Term.get -> Evariops.Kubernetes.Coordination.LeadershipTerm
+Evariops.Kubernetes.Coordination.TermVerdict
+Evariops.Kubernetes.Coordination.TermVerdict.Admitted = 0 -> Evariops.Kubernetes.Coordination.TermVerdict
+Evariops.Kubernetes.Coordination.TermVerdict.Missing = 2 -> Evariops.Kubernetes.Coordination.TermVerdict
+Evariops.Kubernetes.Coordination.TermVerdict.Stale = 1 -> Evariops.Kubernetes.Coordination.TermVerdict
+override Evariops.Kubernetes.Coordination.CasResult<TValue>.GetHashCode() -> int
+override Evariops.Kubernetes.Coordination.ExecutionEpochOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Coordination.ExecutionEpochOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Coordination.ExecutionEpochOptions.ToString() -> string!
+override Evariops.Kubernetes.Coordination.LeaderElectorOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Coordination.LeaderElectorOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Coordination.LeaderElectorOptions.ToString() -> string!
+override Evariops.Kubernetes.Coordination.LeaderPodLabel.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Coordination.LeaderPodLabel.GetHashCode() -> int
+override Evariops.Kubernetes.Coordination.LeaderPodLabel.ToString() -> string!
+override Evariops.Kubernetes.Coordination.LeadershipTerm.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Coordination.LeadershipTerm.GetHashCode() -> int
+override Evariops.Kubernetes.Coordination.LeadershipTerm.ToString() -> string!
+override Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.ToString() -> string!
+override Evariops.Kubernetes.Coordination.LeaseManagerOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Coordination.LeaseManagerOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Coordination.LeaseManagerOptions.ToString() -> string!
+override Evariops.Kubernetes.Coordination.OperationLockHolder.GetHashCode() -> int
+override Evariops.Kubernetes.Coordination.OperationLockOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Coordination.OperationLockOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Coordination.OperationLockOptions.ToString() -> string!
+override Evariops.Kubernetes.Coordination.OperationLockResult<T>.GetHashCode() -> int
+static Evariops.Kubernetes.Coordination.CasResult<TValue>.operator !=(Evariops.Kubernetes.Coordination.CasResult<TValue> left, Evariops.Kubernetes.Coordination.CasResult<TValue> right) -> bool
+static Evariops.Kubernetes.Coordination.CasResult<TValue>.operator ==(Evariops.Kubernetes.Coordination.CasResult<TValue> left, Evariops.Kubernetes.Coordination.CasResult<TValue> right) -> bool
+static Evariops.Kubernetes.Coordination.ExecutionEpoch.PodOf(string! epoch) -> string?
+static Evariops.Kubernetes.Coordination.ExecutionEpochOptions.operator !=(Evariops.Kubernetes.Coordination.ExecutionEpochOptions? left, Evariops.Kubernetes.Coordination.ExecutionEpochOptions? right) -> bool
+static Evariops.Kubernetes.Coordination.ExecutionEpochOptions.operator ==(Evariops.Kubernetes.Coordination.ExecutionEpochOptions? left, Evariops.Kubernetes.Coordination.ExecutionEpochOptions? right) -> bool
+static Evariops.Kubernetes.Coordination.LeaderElectorOptions.operator !=(Evariops.Kubernetes.Coordination.LeaderElectorOptions? left, Evariops.Kubernetes.Coordination.LeaderElectorOptions? right) -> bool
+static Evariops.Kubernetes.Coordination.LeaderElectorOptions.operator ==(Evariops.Kubernetes.Coordination.LeaderElectorOptions? left, Evariops.Kubernetes.Coordination.LeaderElectorOptions? right) -> bool
+static Evariops.Kubernetes.Coordination.LeaderPodLabel.operator !=(Evariops.Kubernetes.Coordination.LeaderPodLabel? left, Evariops.Kubernetes.Coordination.LeaderPodLabel? right) -> bool
+static Evariops.Kubernetes.Coordination.LeaderPodLabel.operator ==(Evariops.Kubernetes.Coordination.LeaderPodLabel? left, Evariops.Kubernetes.Coordination.LeaderPodLabel? right) -> bool
+static Evariops.Kubernetes.Coordination.LeadershipTerm.Of(Evariops.Kubernetes.Models.V1Lease! lease) -> Evariops.Kubernetes.Coordination.LeadershipTerm
+static Evariops.Kubernetes.Coordination.LeadershipTerm.Of(System.DateTimeOffset leaseCreated, int transitions) -> Evariops.Kubernetes.Coordination.LeadershipTerm
+static Evariops.Kubernetes.Coordination.LeadershipTerm.operator !=(Evariops.Kubernetes.Coordination.LeadershipTerm left, Evariops.Kubernetes.Coordination.LeadershipTerm right) -> bool
+static Evariops.Kubernetes.Coordination.LeadershipTerm.operator <(Evariops.Kubernetes.Coordination.LeadershipTerm left, Evariops.Kubernetes.Coordination.LeadershipTerm right) -> bool
+static Evariops.Kubernetes.Coordination.LeadershipTerm.operator <=(Evariops.Kubernetes.Coordination.LeadershipTerm left, Evariops.Kubernetes.Coordination.LeadershipTerm right) -> bool
+static Evariops.Kubernetes.Coordination.LeadershipTerm.operator ==(Evariops.Kubernetes.Coordination.LeadershipTerm left, Evariops.Kubernetes.Coordination.LeadershipTerm right) -> bool
+static Evariops.Kubernetes.Coordination.LeadershipTerm.operator >(Evariops.Kubernetes.Coordination.LeadershipTerm left, Evariops.Kubernetes.Coordination.LeadershipTerm right) -> bool
+static Evariops.Kubernetes.Coordination.LeadershipTerm.operator >=(Evariops.Kubernetes.Coordination.LeadershipTerm left, Evariops.Kubernetes.Coordination.LeadershipTerm right) -> bool
+static Evariops.Kubernetes.Coordination.LeadershipTerm.TryParse(string? text, out Evariops.Kubernetes.Coordination.LeadershipTerm term) -> bool
+static Evariops.Kubernetes.Coordination.LeadershipTerm.TryParse(System.ReadOnlySpan<char> text, out Evariops.Kubernetes.Coordination.LeadershipTerm term) -> bool
+static Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.operator !=(Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions? left, Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions? right) -> bool
+static Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions.operator ==(Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions? left, Evariops.Kubernetes.Coordination.LeaseHeartbeatOptions? right) -> bool
+static Evariops.Kubernetes.Coordination.LeaseManagerOptions.operator !=(Evariops.Kubernetes.Coordination.LeaseManagerOptions? left, Evariops.Kubernetes.Coordination.LeaseManagerOptions? right) -> bool
+static Evariops.Kubernetes.Coordination.LeaseManagerOptions.operator ==(Evariops.Kubernetes.Coordination.LeaseManagerOptions? left, Evariops.Kubernetes.Coordination.LeaseManagerOptions? right) -> bool
+static Evariops.Kubernetes.Coordination.LeaseTiming.EnsureSafe(string! lease, System.TimeSpan leaseDuration, System.TimeSpan renewDeadline, System.TimeSpan retryPeriod, System.TimeSpan exitDelay) -> void
+static Evariops.Kubernetes.Coordination.OperationLockHolder.operator !=(Evariops.Kubernetes.Coordination.OperationLockHolder left, Evariops.Kubernetes.Coordination.OperationLockHolder right) -> bool
+static Evariops.Kubernetes.Coordination.OperationLockHolder.operator ==(Evariops.Kubernetes.Coordination.OperationLockHolder left, Evariops.Kubernetes.Coordination.OperationLockHolder right) -> bool
+static Evariops.Kubernetes.Coordination.OperationLockOptions.operator !=(Evariops.Kubernetes.Coordination.OperationLockOptions? left, Evariops.Kubernetes.Coordination.OperationLockOptions? right) -> bool
+static Evariops.Kubernetes.Coordination.OperationLockOptions.operator ==(Evariops.Kubernetes.Coordination.OperationLockOptions? left, Evariops.Kubernetes.Coordination.OperationLockOptions? right) -> bool
+static Evariops.Kubernetes.Coordination.OperationLockResult<T>.operator !=(Evariops.Kubernetes.Coordination.OperationLockResult<T> left, Evariops.Kubernetes.Coordination.OperationLockResult<T> right) -> bool
+static Evariops.Kubernetes.Coordination.OperationLockResult<T>.operator ==(Evariops.Kubernetes.Coordination.OperationLockResult<T> left, Evariops.Kubernetes.Coordination.OperationLockResult<T> right) -> bool
+~override Evariops.Kubernetes.Coordination.CasResult<TValue>.Equals(object obj) -> bool
+~override Evariops.Kubernetes.Coordination.CasResult<TValue>.ToString() -> string
+~override Evariops.Kubernetes.Coordination.OperationLockHolder.Equals(object obj) -> bool
+~override Evariops.Kubernetes.Coordination.OperationLockHolder.ToString() -> string
+~override Evariops.Kubernetes.Coordination.OperationLockResult<T>.Equals(object obj) -> bool
+~override Evariops.Kubernetes.Coordination.OperationLockResult<T>.ToString() -> string

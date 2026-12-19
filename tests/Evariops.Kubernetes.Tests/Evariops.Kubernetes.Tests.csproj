@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <!-- A fallback to reflection-based JSON throws instead of passing unnoticed (PLAN AOT-4). -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes\Evariops.Kubernetes.csproj" />
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes.Testing\Evariops.Kubernetes.Testing.csproj" />
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes.Client.SourceGeneration\Evariops.Kubernetes.Client.SourceGeneration.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>
