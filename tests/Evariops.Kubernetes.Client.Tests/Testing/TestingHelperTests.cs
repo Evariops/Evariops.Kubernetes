@@ -74,43 +74,67 @@ public sealed class FakeServiceAccountTests
     }
 }
 
+/// <summary>The guard's one property: a suite never picks a target nobody named (Garnet's tests, ported).</summary>
 public sealed class TargetGuardTests
 {
-    private static KubernetesApiOptions To(string server) => new() { Server = new Uri(server) };
+    private const string Variable = "APP_TEST_CONTEXT";
+    private static readonly string[] Contexts = ["admin@turing", "kind-garnet-e2e", "oidc@tooling"];
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void No_context_named_skips_and_never_falls_back_to_the_active_one(string? requested)
+    {
+        TargetGuard.Decision decision = TargetGuard.Decide(false, Variable, requested, Contexts, "admin@turing", "THIS SUITE DELETES PODS.");
+        Assert.Equal(TargetGuard.Verdict.Skip, decision.Verdict);
+        Assert.False(decision.HasTarget);
+        Assert.Null(decision.Context);
+        Assert.Contains("DELETES PODS", decision.Message, StringComparison.Ordinal);
+        Assert.Contains("admin@turing", decision.Message, StringComparison.Ordinal);
+        Assert.Contains(Variable, decision.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => decision.Options());
+    }
+
+    [Fact]
+    public void An_unknown_context_fails_loudly_and_lists_what_exists()
+    {
+        TargetGuard.Decision decision = TargetGuard.Decide(false, Variable, "kind-typo", Contexts, "admin@turing");
+        Assert.Equal(TargetGuard.Verdict.UnknownContext, decision.Verdict);
+        Assert.Contains("kind-typo", decision.Message, StringComparison.Ordinal);
+        Assert.Contains("kind-garnet-e2e", decision.Message, StringComparison.Ordinal);
+        Assert.Contains("Refusing to run", decision.Message, StringComparison.Ordinal);
+        Assert.Equal(decision.Message, Assert.Throws<InvalidOperationException>(() => decision.Options()).Message);
+    }
+
+    [Fact]
+    public void A_named_existing_context_is_the_target()
+    {
+        TargetGuard.Decision decision = TargetGuard.Decide(false, Variable, "kind-garnet-e2e", Contexts, "admin@turing");
+        Assert.Equal(TargetGuard.Verdict.ExplicitContext, decision.Verdict);
+        Assert.Equal("kind-garnet-e2e", decision.Context);
+        Assert.True(decision.HasTarget);
+    }
+
+    [Fact]
+    public void In_a_pod_no_variable_is_needed()
+        => Assert.Equal(TargetGuard.Verdict.InCluster, TargetGuard.Decide(true, Variable, null, [], null).Verdict);
+
+    [Fact]
+    public void Without_any_kubeconfig_it_still_skips()
+        => Assert.Equal(TargetGuard.Verdict.Skip, TargetGuard.Decide(false, Variable, null, [], null).Verdict);
 
     [Theory]
     [InlineData("https://127.0.0.1:6443")]
     [InlineData("https://[::1]:6443")]
     [InlineData("https://localhost:39047")]
     [InlineData("https://fake-api-server.invalid")]
-    public void Local_servers_and_the_fake_are_test_targets(string server) => TargetGuard.Check(To(server), allowedHosts: null);
+    public void Local_servers_and_the_fake_are_local(string server)
+        => TargetGuard.EnsureLocal(new KubernetesApiOptions { Server = new Uri(server) });
 
     [Theory]
-    [InlineData("https://10.0.0.1:6443", null)]
-    [InlineData("https://k8s.prod.example:6443", "k8s.test.example")]
-    [InlineData("https://k8s.prod.example:6443", "")]
-    public void Any_other_server_is_refused(string server, string? allowed)
-    {
-        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => TargetGuard.Check(To(server), allowed));
-        Assert.Contains(TargetGuard.TargetsVariable, exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_listed_host_is_a_test_target()
-        => TargetGuard.Check(To("https://K8S.test.example:6443"), "other.example, k8s.test.example");
-
-    [Fact]
-    public void Connect_reads_the_file_it_is_given_and_checks_it()
-    {
-        string path = Path.Combine(Path.GetTempPath(), "evariops-guard-" + Guid.NewGuid().ToString("N")[..8]);
-        File.WriteAllText(path, "clusters: [{name: c, cluster: {server: \"https://k8s.prod.example:6443\"}}]\nusers: [{name: u, user: {token: t}}]\ncontexts: [{name: x, context: {cluster: c, user: u}}]\ncurrent-context: x\n");
-        try
-        {
-            Assert.Throws<InvalidOperationException>(() => TargetGuard.Connect(path));
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
+    [InlineData("https://10.0.0.1:6443")]
+    [InlineData("https://k8s.prod.example:6443")]
+    public void Any_other_server_is_not(string server)
+        => Assert.Throws<InvalidOperationException>(() => TargetGuard.EnsureLocal(new KubernetesApiOptions { Server = new Uri(server) }));
 }

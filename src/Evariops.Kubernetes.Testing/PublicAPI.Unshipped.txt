@@ -1,5 +1,4 @@
 #nullable enable
-const Evariops.Kubernetes.Testing.TargetGuard.TargetsVariable = "EVARIOPS_K8S_TEST_TARGETS" -> string!
 Evariops.Kubernetes.Testing.FakeApiServer
 Evariops.Kubernetes.Testing.FakeApiServer.AfterList.get -> System.Action<Evariops.Kubernetes.Testing.FakeApiServer!, Evariops.Kubernetes.ResourceDescriptor!>?
 Evariops.Kubernetes.Testing.FakeApiServer.AfterList.set -> void
@@ -62,6 +61,24 @@ Evariops.Kubernetes.Testing.ManualTimeProvider.AutoAdvance.set -> void
 Evariops.Kubernetes.Testing.ManualTimeProvider.ManualTimeProvider(System.DateTimeOffset? start = null) -> void
 Evariops.Kubernetes.Testing.ManualTimeProvider.SetUtcNow(System.DateTimeOffset value) -> void
 Evariops.Kubernetes.Testing.TargetGuard
+Evariops.Kubernetes.Testing.TargetGuard.Decision
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Context.get -> string?
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Context.init -> void
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Decision() -> void
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Decision(Evariops.Kubernetes.Testing.TargetGuard.Verdict Verdict, string? Context, string! Message) -> void
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Deconstruct(out Evariops.Kubernetes.Testing.TargetGuard.Verdict Verdict, out string? Context, out string! Message) -> void
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Equals(Evariops.Kubernetes.Testing.TargetGuard.Decision other) -> bool
+Evariops.Kubernetes.Testing.TargetGuard.Decision.HasTarget.get -> bool
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Message.get -> string!
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Message.init -> void
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Options() -> Evariops.Kubernetes.KubernetesApiOptions!
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Verdict.get -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Verdict.init -> void
+Evariops.Kubernetes.Testing.TargetGuard.Verdict
+Evariops.Kubernetes.Testing.TargetGuard.Verdict.ExplicitContext = 1 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
+Evariops.Kubernetes.Testing.TargetGuard.Verdict.InCluster = 0 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
+Evariops.Kubernetes.Testing.TargetGuard.Verdict.Skip = 2 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
+Evariops.Kubernetes.Testing.TargetGuard.Verdict.UnknownContext = 3 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
 override Evariops.Kubernetes.Testing.FakeWrite.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Testing.FakeWrite.GetHashCode() -> int
 override Evariops.Kubernetes.Testing.FakeWrite.ToString() -> string!
@@ -70,6 +87,7 @@ override Evariops.Kubernetes.Testing.ManualTimeProvider.GetTimestamp() -> long
 override Evariops.Kubernetes.Testing.ManualTimeProvider.GetUtcNow() -> System.DateTimeOffset
 override Evariops.Kubernetes.Testing.ManualTimeProvider.LocalTimeZone.get -> System.TimeZoneInfo!
 override Evariops.Kubernetes.Testing.ManualTimeProvider.TimestampFrequency.get -> long
+override Evariops.Kubernetes.Testing.TargetGuard.Decision.GetHashCode() -> int
 static Evariops.Kubernetes.Testing.FakeFault.Hang(string? method = null, string? resource = null) -> Evariops.Kubernetes.Testing.FakeFault!
 static Evariops.Kubernetes.Testing.FakeFault.LoseRequest(string? method = null, string? resource = null) -> Evariops.Kubernetes.Testing.FakeFault!
 static Evariops.Kubernetes.Testing.FakeFault.LoseResponse(string? method = null, string? resource = null) -> Evariops.Kubernetes.Testing.FakeFault!
@@ -85,6 +103,11 @@ static Evariops.Kubernetes.Testing.KubeApiErrors.NotFound(Evariops.Kubernetes.Re
 static Evariops.Kubernetes.Testing.KubeApiErrors.PatchNotApplicable() -> Evariops.Kubernetes.KubernetesApiException!
 static Evariops.Kubernetes.Testing.KubeApiErrors.TooManyRequests(int retryAfterSeconds = 1) -> Evariops.Kubernetes.KubernetesApiException!
 static Evariops.Kubernetes.Testing.KubeApiErrors.Unauthorized() -> Evariops.Kubernetes.KubernetesApiException!
-static Evariops.Kubernetes.Testing.TargetGuard.Check(Evariops.Kubernetes.KubernetesApiOptions! options) -> void
-static Evariops.Kubernetes.Testing.TargetGuard.Check(Evariops.Kubernetes.KubernetesApiOptions! options, string? allowedHosts) -> void
 static Evariops.Kubernetes.Testing.TargetGuard.Connect(string! kubeconfigPath, string? context = null) -> Evariops.Kubernetes.KubernetesApi!
+static Evariops.Kubernetes.Testing.TargetGuard.Decide(bool inCluster, string! contextVariable, string? requestedContext, System.Collections.Generic.IReadOnlyCollection<string!>! availableContexts, string? ambientContext, string? danger = null) -> Evariops.Kubernetes.Testing.TargetGuard.Decision
+static Evariops.Kubernetes.Testing.TargetGuard.Decision.operator !=(Evariops.Kubernetes.Testing.TargetGuard.Decision left, Evariops.Kubernetes.Testing.TargetGuard.Decision right) -> bool
+static Evariops.Kubernetes.Testing.TargetGuard.Decision.operator ==(Evariops.Kubernetes.Testing.TargetGuard.Decision left, Evariops.Kubernetes.Testing.TargetGuard.Decision right) -> bool
+static Evariops.Kubernetes.Testing.TargetGuard.EnsureLocal(Evariops.Kubernetes.KubernetesApiOptions! options) -> void
+static Evariops.Kubernetes.Testing.TargetGuard.Resolve(string! contextVariable, string? danger = null) -> Evariops.Kubernetes.Testing.TargetGuard.Decision
+~override Evariops.Kubernetes.Testing.TargetGuard.Decision.Equals(object obj) -> bool
+~override Evariops.Kubernetes.Testing.TargetGuard.Decision.ToString() -> string
