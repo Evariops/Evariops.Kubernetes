@@ -9,7 +9,7 @@
   <ItemGroup>
     <!-- The JSON engine (D9). Until Evariops.Formats publishes it, tools/simdjson/pack-local.sh packs it from a sibling
          checkout into local-feed and writes its version here. -->
-    <PackageVersion Include="Evariops.Formats.SimdJson" Version="0.1.0-local.84b85f0" />
+    <PackageVersion Include="Evariops.Formats.SimdJson" Version="0.1.0" />
   </ItemGroup>
 
   <ItemGroup>
