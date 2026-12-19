@@ -149,6 +149,7 @@ public sealed class LeaderElector : ILeadership, IDisposable
             }
 
             _log.Information($"Lease {Options.Namespace}/{Options.LeaseName}: {Options.Identity} leads, term {_term}.");
+            BaseTelemetry.Transition(Options.Namespace, Options.LeaseName, "acquired");
             _leading.TrySetResult();
             using (ITimer watch = _time.CreateTimer(static state => ((LeaderElector)state!).CheckDeadline(), this, DeadlineCheckPeriod, DeadlineCheckPeriod))
             using (var wake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _ended.Token))
@@ -225,6 +226,7 @@ public sealed class LeaderElector : ILeadership, IDisposable
                     await _api.ReplaceAsync(lease, null, call.Token).ConfigureAwait(false);
                     _lease = null;
                     _log.Information($"Lease {Options.Namespace}/{Options.LeaseName}: {Options.Identity} released it.");
+                    BaseTelemetry.Transition(Options.Namespace, Options.LeaseName, "released");
                     return true;
                 }
                 catch (KubernetesApiException exception) when (exception.IsConflict && attempt == 0)
@@ -432,6 +434,7 @@ public sealed class LeaderElector : ILeadership, IDisposable
     {
         if (End(reason, lost: true))
         {
+            BaseTelemetry.Transition(Options.Namespace, Options.LeaseName, "lost");
             _log.Error($"Lease {Options.Namespace}/{Options.LeaseName}: {Options.Identity} lost the leadership of term {_term}: {reason}. The process must stop.");
         }
     }
