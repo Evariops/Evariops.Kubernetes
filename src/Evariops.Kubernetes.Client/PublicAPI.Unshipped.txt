@@ -1,4 +1,101 @@
 #nullable enable
+Evariops.Kubernetes.Authentication.AccessToken
+Evariops.Kubernetes.Authentication.AccessToken.AccessToken() -> void
+Evariops.Kubernetes.Authentication.AccessToken.AccessToken(string! Value, System.DateTimeOffset? ExpiresAt) -> void
+Evariops.Kubernetes.Authentication.AccessToken.Deconstruct(out string! Value, out System.DateTimeOffset? ExpiresAt) -> void
+Evariops.Kubernetes.Authentication.AccessToken.Equals(Evariops.Kubernetes.Authentication.AccessToken other) -> bool
+Evariops.Kubernetes.Authentication.AccessToken.ExpiresAt.get -> System.DateTimeOffset?
+Evariops.Kubernetes.Authentication.AccessToken.ExpiresAt.init -> void
+Evariops.Kubernetes.Authentication.AccessToken.Value.get -> string!
+Evariops.Kubernetes.Authentication.AccessToken.Value.init -> void
+Evariops.Kubernetes.Authentication.IAccessTokenSource
+Evariops.Kubernetes.Authentication.IAccessTokenSource.GetTokenAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Authentication.AccessToken>
+Evariops.Kubernetes.Authentication.IAccessTokenSource.Invalidate() -> void
+Evariops.Kubernetes.Authentication.Impersonation
+Evariops.Kubernetes.Authentication.Impersonation.<Clone>$() -> Evariops.Kubernetes.Authentication.Impersonation!
+Evariops.Kubernetes.Authentication.Impersonation.Deconstruct(out string! User, out System.Collections.Generic.IReadOnlyList<string!>? Groups, out System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>? Extra) -> void
+Evariops.Kubernetes.Authentication.Impersonation.Equals(Evariops.Kubernetes.Authentication.Impersonation? other) -> bool
+Evariops.Kubernetes.Authentication.Impersonation.Extra.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>?
+Evariops.Kubernetes.Authentication.Impersonation.Extra.init -> void
+Evariops.Kubernetes.Authentication.Impersonation.Groups.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Evariops.Kubernetes.Authentication.Impersonation.Groups.init -> void
+Evariops.Kubernetes.Authentication.Impersonation.Impersonation(string! User, System.Collections.Generic.IReadOnlyList<string!>? Groups = null, System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>? Extra = null) -> void
+Evariops.Kubernetes.Authentication.Impersonation.User.get -> string!
+Evariops.Kubernetes.Authentication.Impersonation.User.init -> void
+Evariops.Kubernetes.Authentication.StaticTokenSource
+Evariops.Kubernetes.Authentication.StaticTokenSource.GetTokenAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Authentication.AccessToken>
+Evariops.Kubernetes.Authentication.StaticTokenSource.Invalidate() -> void
+Evariops.Kubernetes.Authentication.StaticTokenSource.StaticTokenSource(string! token) -> void
+Evariops.Kubernetes.ClientRateLimit
+Evariops.Kubernetes.ClientRateLimit.<Clone>$() -> Evariops.Kubernetes.ClientRateLimit!
+Evariops.Kubernetes.ClientRateLimit.Burst.get -> int
+Evariops.Kubernetes.ClientRateLimit.Burst.init -> void
+Evariops.Kubernetes.ClientRateLimit.ClientRateLimit(double RequestsPerSecond, int Burst) -> void
+Evariops.Kubernetes.ClientRateLimit.Deconstruct(out double RequestsPerSecond, out int Burst) -> void
+Evariops.Kubernetes.ClientRateLimit.Equals(Evariops.Kubernetes.ClientRateLimit? other) -> bool
+Evariops.Kubernetes.ClientRateLimit.RequestsPerSecond.get -> double
+Evariops.Kubernetes.ClientRateLimit.RequestsPerSecond.init -> void
+Evariops.Kubernetes.Diagnostics.IKubernetesLog
+Evariops.Kubernetes.Diagnostics.IKubernetesLog.IsEnabled(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level) -> bool
+Evariops.Kubernetes.Diagnostics.IKubernetesLog.Write(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, string! category, string! message, System.Exception? exception) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLog
+Evariops.Kubernetes.Diagnostics.KubernetesLog.Category.get -> string!
+Evariops.Kubernetes.Diagnostics.KubernetesLog.Debug(ref Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Debug message) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLog.Error(ref Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Error message, System.Exception? exception = null) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLog.Information(ref Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Information message) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLog.IsEnabled(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level) -> bool
+Evariops.Kubernetes.Diagnostics.KubernetesLog.KubernetesLog() -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLog.KubernetesLog(Evariops.Kubernetes.Diagnostics.IKubernetesLog! log, string! category) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLog.Log.get -> Evariops.Kubernetes.Diagnostics.IKubernetesLog!
+Evariops.Kubernetes.Diagnostics.KubernetesLog.Warning(ref Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Warning message, System.Exception? exception = null) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLog.Write(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, ref Evariops.Kubernetes.Diagnostics.KubernetesLogMessage message, System.Exception? exception = null) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogLevel
+Evariops.Kubernetes.Diagnostics.KubernetesLogLevel.Critical = 5 -> Evariops.Kubernetes.Diagnostics.KubernetesLogLevel
+Evariops.Kubernetes.Diagnostics.KubernetesLogLevel.Debug = 1 -> Evariops.Kubernetes.Diagnostics.KubernetesLogLevel
+Evariops.Kubernetes.Diagnostics.KubernetesLogLevel.Error = 4 -> Evariops.Kubernetes.Diagnostics.KubernetesLogLevel
+Evariops.Kubernetes.Diagnostics.KubernetesLogLevel.Information = 2 -> Evariops.Kubernetes.Diagnostics.KubernetesLogLevel
+Evariops.Kubernetes.Diagnostics.KubernetesLogLevel.Trace = 0 -> Evariops.Kubernetes.Diagnostics.KubernetesLogLevel
+Evariops.Kubernetes.Diagnostics.KubernetesLogLevel.Warning = 3 -> Evariops.Kubernetes.Diagnostics.KubernetesLogLevel
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.AppendFormatted(scoped System.ReadOnlySpan<char> value) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.AppendFormatted<T>(T value) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.AppendFormatted<T>(T value, string? format) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.AppendLiteral(string! value) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Debug
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Debug.AppendFormatted<T>(T value) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Debug.AppendFormatted<T>(T value, string? format) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Debug.AppendLiteral(string! value) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Debug.Debug() -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Debug.Debug(int literalLength, int formattedCount, Evariops.Kubernetes.Diagnostics.KubernetesLog log, out bool isEnabled) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Debug.Message -> Evariops.Kubernetes.Diagnostics.KubernetesLogMessage
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Error
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Error.AppendFormatted<T>(T value) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Error.AppendFormatted<T>(T value, string? format) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Error.AppendLiteral(string! value) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Error.Error() -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Error.Error(int literalLength, int formattedCount, Evariops.Kubernetes.Diagnostics.KubernetesLog log, out bool isEnabled) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Error.Message -> Evariops.Kubernetes.Diagnostics.KubernetesLogMessage
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Information
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Information.AppendFormatted<T>(T value) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Information.AppendFormatted<T>(T value, string? format) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Information.AppendLiteral(string! value) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Information.Information() -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Information.Information(int literalLength, int formattedCount, Evariops.Kubernetes.Diagnostics.KubernetesLog log, out bool isEnabled) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Information.Message -> Evariops.Kubernetes.Diagnostics.KubernetesLogMessage
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.IsEnabled.get -> bool
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.KubernetesLogMessage() -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.KubernetesLogMessage(int literalLength, int formattedCount, Evariops.Kubernetes.Diagnostics.KubernetesLog log, Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, out bool isEnabled) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.ToStringAndClear() -> string!
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Warning
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Warning.AppendFormatted<T>(T value) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Warning.AppendFormatted<T>(T value, string? format) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Warning.AppendLiteral(string! value) -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Warning.Message -> Evariops.Kubernetes.Diagnostics.KubernetesLogMessage
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Warning.Warning() -> void
+Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Warning.Warning(int literalLength, int formattedCount, Evariops.Kubernetes.Diagnostics.KubernetesLog log, out bool isEnabled) -> void
+Evariops.Kubernetes.Diagnostics.NullKubernetesLog
+Evariops.Kubernetes.Diagnostics.NullKubernetesLog.IsEnabled(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level) -> bool
+Evariops.Kubernetes.Diagnostics.NullKubernetesLog.Write(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, string! category, string! message, System.Exception? exception) -> void
 Evariops.Kubernetes.IKubernetesObject
 Evariops.Kubernetes.IKubernetesObject.ApiVersion.get -> string?
 Evariops.Kubernetes.IKubernetesObject.ApiVersion.set -> void
@@ -8,6 +105,46 @@ Evariops.Kubernetes.IKubernetesObject.Metadata.get -> Evariops.Kubernetes.Models
 Evariops.Kubernetes.IKubernetesObject.Metadata.set -> void
 Evariops.Kubernetes.IKubernetesResource<TSelf>
 Evariops.Kubernetes.IKubernetesResource<TSelf>.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
+Evariops.Kubernetes.KubernetesApiOptions
+Evariops.Kubernetes.KubernetesApiOptions.CertificateAuthorities.get -> System.Security.Cryptography.X509Certificates.X509Certificate2Collection!
+Evariops.Kubernetes.KubernetesApiOptions.CertificateAuthorities.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.ClientCertificate.get -> System.Security.Cryptography.X509Certificates.X509Certificate2?
+Evariops.Kubernetes.KubernetesApiOptions.ClientCertificate.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.ConnectionLifetime.get -> System.TimeSpan
+Evariops.Kubernetes.KubernetesApiOptions.ConnectionLifetime.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.Handler.get -> System.Net.Http.HttpMessageHandler?
+Evariops.Kubernetes.KubernetesApiOptions.Handler.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.Impersonate.get -> Evariops.Kubernetes.Authentication.Impersonation?
+Evariops.Kubernetes.KubernetesApiOptions.Impersonate.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.InsecureSkipTlsVerify.get -> bool
+Evariops.Kubernetes.KubernetesApiOptions.InsecureSkipTlsVerify.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.KeepAlivePingDelay.get -> System.TimeSpan
+Evariops.Kubernetes.KubernetesApiOptions.KeepAlivePingDelay.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.KeepAlivePingTimeout.get -> System.TimeSpan
+Evariops.Kubernetes.KubernetesApiOptions.KeepAlivePingTimeout.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.KubernetesApiOptions() -> void
+Evariops.Kubernetes.KubernetesApiOptions.Log.get -> Evariops.Kubernetes.Diagnostics.IKubernetesLog!
+Evariops.Kubernetes.KubernetesApiOptions.Log.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.Namespace.get -> string?
+Evariops.Kubernetes.KubernetesApiOptions.Namespace.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.Proxy.get -> System.Uri?
+Evariops.Kubernetes.KubernetesApiOptions.Proxy.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.RateLimit.get -> Evariops.Kubernetes.ClientRateLimit?
+Evariops.Kubernetes.KubernetesApiOptions.RateLimit.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.ReadRetries.get -> int
+Evariops.Kubernetes.KubernetesApiOptions.ReadRetries.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.RequestTimeout.get -> System.TimeSpan
+Evariops.Kubernetes.KubernetesApiOptions.RequestTimeout.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.Server.get -> System.Uri!
+Evariops.Kubernetes.KubernetesApiOptions.Server.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.TimeProvider.get -> System.TimeProvider!
+Evariops.Kubernetes.KubernetesApiOptions.TimeProvider.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.TlsServerName.get -> string?
+Evariops.Kubernetes.KubernetesApiOptions.TlsServerName.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.Token.get -> Evariops.Kubernetes.Authentication.IAccessTokenSource?
+Evariops.Kubernetes.KubernetesApiOptions.Token.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.UserAgent.get -> string!
+Evariops.Kubernetes.KubernetesApiOptions.UserAgent.init -> void
 Evariops.Kubernetes.Models.Admissionregistrationv1ServiceReference
 Evariops.Kubernetes.Models.Admissionregistrationv1ServiceReference.Admissionregistrationv1ServiceReference() -> void
 Evariops.Kubernetes.Models.Admissionregistrationv1ServiceReference.Name.get -> string?
@@ -3933,6 +4070,13 @@ Evariops.Kubernetes.ResourceSubresources
 Evariops.Kubernetes.ResourceSubresources.None = 0 -> Evariops.Kubernetes.ResourceSubresources
 Evariops.Kubernetes.ResourceSubresources.Scale = 2 -> Evariops.Kubernetes.ResourceSubresources
 Evariops.Kubernetes.ResourceSubresources.Status = 1 -> Evariops.Kubernetes.ResourceSubresources
+override Evariops.Kubernetes.Authentication.AccessToken.GetHashCode() -> int
+override Evariops.Kubernetes.Authentication.Impersonation.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Authentication.Impersonation.GetHashCode() -> int
+override Evariops.Kubernetes.Authentication.Impersonation.ToString() -> string!
+override Evariops.Kubernetes.ClientRateLimit.Equals(object? obj) -> bool
+override Evariops.Kubernetes.ClientRateLimit.GetHashCode() -> int
+override Evariops.Kubernetes.ClientRateLimit.ToString() -> string!
 override Evariops.Kubernetes.Models.IntOrString.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Models.IntOrString.GetHashCode() -> int
 override Evariops.Kubernetes.Models.IntOrString.ToString() -> string!
@@ -3951,6 +4095,13 @@ override Evariops.Kubernetes.Models.ResourceQuantity.ToString() -> string!
 override Evariops.Kubernetes.ResourceDescriptor.ToString() -> string!
 override Evariops.Kubernetes.ResourceKey.GetHashCode() -> int
 override Evariops.Kubernetes.ResourceKey.ToString() -> string!
+static Evariops.Kubernetes.Authentication.AccessToken.operator !=(Evariops.Kubernetes.Authentication.AccessToken left, Evariops.Kubernetes.Authentication.AccessToken right) -> bool
+static Evariops.Kubernetes.Authentication.AccessToken.operator ==(Evariops.Kubernetes.Authentication.AccessToken left, Evariops.Kubernetes.Authentication.AccessToken right) -> bool
+static Evariops.Kubernetes.Authentication.Impersonation.operator !=(Evariops.Kubernetes.Authentication.Impersonation? left, Evariops.Kubernetes.Authentication.Impersonation? right) -> bool
+static Evariops.Kubernetes.Authentication.Impersonation.operator ==(Evariops.Kubernetes.Authentication.Impersonation? left, Evariops.Kubernetes.Authentication.Impersonation? right) -> bool
+static Evariops.Kubernetes.ClientRateLimit.operator !=(Evariops.Kubernetes.ClientRateLimit? left, Evariops.Kubernetes.ClientRateLimit? right) -> bool
+static Evariops.Kubernetes.ClientRateLimit.operator ==(Evariops.Kubernetes.ClientRateLimit? left, Evariops.Kubernetes.ClientRateLimit? right) -> bool
+static Evariops.Kubernetes.Diagnostics.NullKubernetesLog.Instance.get -> Evariops.Kubernetes.Diagnostics.NullKubernetesLog!
 static Evariops.Kubernetes.Models.Corev1Event.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.Eventsv1Event.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.IntOrString.implicit operator Evariops.Kubernetes.Models.IntOrString(int value) -> Evariops.Kubernetes.Models.IntOrString
@@ -4029,4 +4180,6 @@ static Evariops.Kubernetes.Models.V1VolumeAttributesClass.Descriptor.get -> Evar
 static Evariops.Kubernetes.ResourceKey.Of(Evariops.Kubernetes.IKubernetesObject! resource) -> Evariops.Kubernetes.ResourceKey
 static Evariops.Kubernetes.ResourceKey.operator !=(Evariops.Kubernetes.ResourceKey left, Evariops.Kubernetes.ResourceKey right) -> bool
 static Evariops.Kubernetes.ResourceKey.operator ==(Evariops.Kubernetes.ResourceKey left, Evariops.Kubernetes.ResourceKey right) -> bool
+~override Evariops.Kubernetes.Authentication.AccessToken.Equals(object obj) -> bool
+~override Evariops.Kubernetes.Authentication.AccessToken.ToString() -> string
 ~override Evariops.Kubernetes.ResourceKey.Equals(object obj) -> bool
