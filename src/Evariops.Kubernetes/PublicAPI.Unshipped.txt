@@ -333,6 +333,37 @@ Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Admitted = 0 -> Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Missing = 2 -> Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Stale = 1 -> Evariops.Kubernetes.Coordination.TermVerdict
+Evariops.Kubernetes.Operators.WorkQueue<TKey>
+Evariops.Kubernetes.Operators.WorkQueue<TKey>.Add(TKey key, bool urgent = false) -> void
+Evariops.Kubernetes.Operators.WorkQueue<TKey>.AddAfter(TKey key, System.TimeSpan delay, bool urgent = false) -> void
+Evariops.Kubernetes.Operators.WorkQueue<TKey>.AddWithBackoff(TKey key) -> System.TimeSpan
+Evariops.Kubernetes.Operators.WorkQueue<TKey>.Depth.get -> int
+Evariops.Kubernetes.Operators.WorkQueue<TKey>.Dispose() -> void
+Evariops.Kubernetes.Operators.WorkQueue<TKey>.Done(TKey key, bool success) -> void
+Evariops.Kubernetes.Operators.WorkQueue<TKey>.Forget(TKey key) -> void
+Evariops.Kubernetes.Operators.WorkQueue<TKey>.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TKey>
+Evariops.Kubernetes.Operators.WorkQueue<TKey>.InFlight.get -> int
+Evariops.Kubernetes.Operators.WorkQueue<TKey>.OldestInFlight.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.WorkQueue<TKey>.OldestWaiting.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.WorkQueue<TKey>.Options.get -> Evariops.Kubernetes.Operators.WorkQueueOptions!
+Evariops.Kubernetes.Operators.WorkQueue<TKey>.Scheduled.get -> int
+Evariops.Kubernetes.Operators.WorkQueue<TKey>.WorkQueue(Evariops.Kubernetes.Operators.WorkQueueOptions? options = null) -> void
+Evariops.Kubernetes.Operators.WorkQueueOptions
+Evariops.Kubernetes.Operators.WorkQueueOptions.<Clone>$() -> Evariops.Kubernetes.Operators.WorkQueueOptions!
+Evariops.Kubernetes.Operators.WorkQueueOptions.BaseBackoff.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.WorkQueueOptions.BaseBackoff.init -> void
+Evariops.Kubernetes.Operators.WorkQueueOptions.DampingBurst.get -> int
+Evariops.Kubernetes.Operators.WorkQueueOptions.DampingBurst.init -> void
+Evariops.Kubernetes.Operators.WorkQueueOptions.DampingPeriod.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.WorkQueueOptions.DampingPeriod.init -> void
+Evariops.Kubernetes.Operators.WorkQueueOptions.Equals(Evariops.Kubernetes.Operators.WorkQueueOptions? other) -> bool
+Evariops.Kubernetes.Operators.WorkQueueOptions.MaxBackoff.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.WorkQueueOptions.MaxBackoff.init -> void
+Evariops.Kubernetes.Operators.WorkQueueOptions.Random.get -> System.Random?
+Evariops.Kubernetes.Operators.WorkQueueOptions.Random.init -> void
+Evariops.Kubernetes.Operators.WorkQueueOptions.TimeProvider.get -> System.TimeProvider!
+Evariops.Kubernetes.Operators.WorkQueueOptions.TimeProvider.init -> void
+Evariops.Kubernetes.Operators.WorkQueueOptions.WorkQueueOptions() -> void
 Evariops.Kubernetes.Pods.ContainerLimits
 Evariops.Kubernetes.Pods.ContainerLimits.<Clone>$() -> Evariops.Kubernetes.Pods.ContainerLimits!
 Evariops.Kubernetes.Pods.ContainerLimits.ContainerLimits(long? MemoryLimit, long? MemoryWorkingSet, Evariops.Kubernetes.Pods.CpuQuota? Cpu, long? EphemeralStorageLimit) -> void
@@ -462,6 +493,9 @@ override Evariops.Kubernetes.Coordination.OperationLockOptions.Equals(object? ob
 override Evariops.Kubernetes.Coordination.OperationLockOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Coordination.OperationLockOptions.ToString() -> string!
 override Evariops.Kubernetes.Coordination.OperationLockResult<T>.GetHashCode() -> int
+override Evariops.Kubernetes.Operators.WorkQueueOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Operators.WorkQueueOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Operators.WorkQueueOptions.ToString() -> string!
 override Evariops.Kubernetes.Pods.ContainerLimits.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Pods.ContainerLimits.GetHashCode() -> int
 override Evariops.Kubernetes.Pods.ContainerLimits.ToString() -> string!
@@ -519,6 +553,9 @@ static Evariops.Kubernetes.Coordination.OperationLockOptions.operator !=(Evariop
 static Evariops.Kubernetes.Coordination.OperationLockOptions.operator ==(Evariops.Kubernetes.Coordination.OperationLockOptions? left, Evariops.Kubernetes.Coordination.OperationLockOptions? right) -> bool
 static Evariops.Kubernetes.Coordination.OperationLockResult<T>.operator !=(Evariops.Kubernetes.Coordination.OperationLockResult<T> left, Evariops.Kubernetes.Coordination.OperationLockResult<T> right) -> bool
 static Evariops.Kubernetes.Coordination.OperationLockResult<T>.operator ==(Evariops.Kubernetes.Coordination.OperationLockResult<T> left, Evariops.Kubernetes.Coordination.OperationLockResult<T> right) -> bool
+static Evariops.Kubernetes.Operators.WorkQueueOptions.Default.get -> Evariops.Kubernetes.Operators.WorkQueueOptions!
+static Evariops.Kubernetes.Operators.WorkQueueOptions.operator !=(Evariops.Kubernetes.Operators.WorkQueueOptions? left, Evariops.Kubernetes.Operators.WorkQueueOptions? right) -> bool
+static Evariops.Kubernetes.Operators.WorkQueueOptions.operator ==(Evariops.Kubernetes.Operators.WorkQueueOptions? left, Evariops.Kubernetes.Operators.WorkQueueOptions? right) -> bool
 static Evariops.Kubernetes.Pods.ContainerLimits.operator !=(Evariops.Kubernetes.Pods.ContainerLimits? left, Evariops.Kubernetes.Pods.ContainerLimits? right) -> bool
 static Evariops.Kubernetes.Pods.ContainerLimits.operator ==(Evariops.Kubernetes.Pods.ContainerLimits? left, Evariops.Kubernetes.Pods.ContainerLimits? right) -> bool
 static Evariops.Kubernetes.Pods.ContainerLimits.Read(string? ephemeralStorageVariable = "EPHEMERAL_STORAGE_LIMIT") -> Evariops.Kubernetes.Pods.ContainerLimits!
@@ -540,6 +577,7 @@ static Evariops.Kubernetes.Pods.PodIdentityVariables.operator ==(Evariops.Kubern
 static Evariops.Kubernetes.Pods.StatefulSetOrdinal.operator !=(Evariops.Kubernetes.Pods.StatefulSetOrdinal left, Evariops.Kubernetes.Pods.StatefulSetOrdinal right) -> bool
 static Evariops.Kubernetes.Pods.StatefulSetOrdinal.operator ==(Evariops.Kubernetes.Pods.StatefulSetOrdinal left, Evariops.Kubernetes.Pods.StatefulSetOrdinal right) -> bool
 static Evariops.Kubernetes.Pods.StatefulSetOrdinal.TryParse(string? podName, out Evariops.Kubernetes.Pods.StatefulSetOrdinal ordinal) -> bool
+static readonly Evariops.Kubernetes.Operators.WorkQueue<TKey>.MaxDelay -> System.TimeSpan
 ~override Evariops.Kubernetes.Coordination.CasResult<TValue>.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Coordination.CasResult<TValue>.ToString() -> string
 ~override Evariops.Kubernetes.Coordination.OperationLockHolder.Equals(object obj) -> bool
