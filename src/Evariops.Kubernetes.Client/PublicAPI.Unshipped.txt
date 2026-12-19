@@ -95,6 +95,14 @@ Evariops.Kubernetes.DeleteOptions.ResourceVersion.get -> string?
 Evariops.Kubernetes.DeleteOptions.ResourceVersion.init -> void
 Evariops.Kubernetes.DeleteOptions.Uid.get -> string?
 Evariops.Kubernetes.DeleteOptions.Uid.init -> void
+Evariops.Kubernetes.DesiredStateCache<T>
+Evariops.Kubernetes.DesiredStateCache<T>.Clear() -> void
+Evariops.Kubernetes.DesiredStateCache<T>.DesiredStateCache(string! path, int schemaVersion, System.TimeSpan maxAge, System.TimeProvider? time = null) -> void
+Evariops.Kubernetes.DesiredStateCache<T>.MaxAge.get -> System.TimeSpan
+Evariops.Kubernetes.DesiredStateCache<T>.Path.get -> string!
+Evariops.Kubernetes.DesiredStateCache<T>.SaveAsync(T state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.DesiredStateCache<T>.SchemaVersion.get -> int
+Evariops.Kubernetes.DesiredStateCache<T>.TryLoad(out T? state, out System.DateTimeOffset savedAt) -> bool
 Evariops.Kubernetes.Diagnostics.IKubernetesLog
 Evariops.Kubernetes.Diagnostics.IKubernetesLog.IsEnabled(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level) -> bool
 Evariops.Kubernetes.Diagnostics.IKubernetesLog.Write(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, string! category, string! message, System.Exception? exception) -> void
