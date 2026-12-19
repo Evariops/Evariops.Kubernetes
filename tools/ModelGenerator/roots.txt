@@ -42,6 +42,8 @@ io.k8s.api.storage.v1.VolumeAttributesClass
 io.k8s.api.networking.v1.NetworkPolicy
 io.k8s.api.networking.v1.Ingress
 io.k8s.api.authorization.v1.SubjectAccessReview
+# Who the client is, as the API server sees it (impersonation included): diagnostics and the connection tests.
+io.k8s.api.authentication.v1.SelfSubjectReview
 io.k8s.api.admissionregistration.v1.ValidatingWebhookConfiguration
 io.k8s.api.admissionregistration.v1.MutatingWebhookConfiguration
 io.k8s.api.admissionregistration.v1.ValidatingAdmissionPolicy

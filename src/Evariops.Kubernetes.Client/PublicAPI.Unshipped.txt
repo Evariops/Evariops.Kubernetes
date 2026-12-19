@@ -3381,6 +3381,20 @@ Evariops.Kubernetes.Models.V1SelectableField
 Evariops.Kubernetes.Models.V1SelectableField.JsonPath.get -> string?
 Evariops.Kubernetes.Models.V1SelectableField.JsonPath.set -> void
 Evariops.Kubernetes.Models.V1SelectableField.V1SelectableField() -> void
+Evariops.Kubernetes.Models.V1SelfSubjectReview
+Evariops.Kubernetes.Models.V1SelfSubjectReview.ApiVersion.get -> string?
+Evariops.Kubernetes.Models.V1SelfSubjectReview.ApiVersion.set -> void
+Evariops.Kubernetes.Models.V1SelfSubjectReview.Kind.get -> string?
+Evariops.Kubernetes.Models.V1SelfSubjectReview.Kind.set -> void
+Evariops.Kubernetes.Models.V1SelfSubjectReview.Metadata.get -> Evariops.Kubernetes.Models.V1ObjectMeta?
+Evariops.Kubernetes.Models.V1SelfSubjectReview.Metadata.set -> void
+Evariops.Kubernetes.Models.V1SelfSubjectReview.Status.get -> Evariops.Kubernetes.Models.V1SelfSubjectReviewStatus?
+Evariops.Kubernetes.Models.V1SelfSubjectReview.Status.set -> void
+Evariops.Kubernetes.Models.V1SelfSubjectReview.V1SelfSubjectReview() -> void
+Evariops.Kubernetes.Models.V1SelfSubjectReviewStatus
+Evariops.Kubernetes.Models.V1SelfSubjectReviewStatus.UserInfo.get -> Evariops.Kubernetes.Models.V1UserInfo?
+Evariops.Kubernetes.Models.V1SelfSubjectReviewStatus.UserInfo.set -> void
+Evariops.Kubernetes.Models.V1SelfSubjectReviewStatus.V1SelfSubjectReviewStatus() -> void
 Evariops.Kubernetes.Models.V1SELinuxOptions
 Evariops.Kubernetes.Models.V1SELinuxOptions.Level.get -> string?
 Evariops.Kubernetes.Models.V1SELinuxOptions.Level.set -> void
@@ -3809,6 +3823,16 @@ Evariops.Kubernetes.Models.V1UnconditionalDecision.EvaluationError.set -> void
 Evariops.Kubernetes.Models.V1UnconditionalDecision.Reason.get -> string?
 Evariops.Kubernetes.Models.V1UnconditionalDecision.Reason.set -> void
 Evariops.Kubernetes.Models.V1UnconditionalDecision.V1UnconditionalDecision() -> void
+Evariops.Kubernetes.Models.V1UserInfo
+Evariops.Kubernetes.Models.V1UserInfo.Extra.get -> System.Collections.Generic.Dictionary<string!, System.Collections.Generic.List<string!>!>?
+Evariops.Kubernetes.Models.V1UserInfo.Extra.set -> void
+Evariops.Kubernetes.Models.V1UserInfo.Groups.get -> System.Collections.Generic.List<string!>?
+Evariops.Kubernetes.Models.V1UserInfo.Groups.set -> void
+Evariops.Kubernetes.Models.V1UserInfo.Uid.get -> string?
+Evariops.Kubernetes.Models.V1UserInfo.Uid.set -> void
+Evariops.Kubernetes.Models.V1UserInfo.Username.get -> string?
+Evariops.Kubernetes.Models.V1UserInfo.Username.set -> void
+Evariops.Kubernetes.Models.V1UserInfo.V1UserInfo() -> void
 Evariops.Kubernetes.Models.V1ValidatingAdmissionPolicy
 Evariops.Kubernetes.Models.V1ValidatingAdmissionPolicy.ApiVersion.get -> string?
 Evariops.Kubernetes.Models.V1ValidatingAdmissionPolicy.ApiVersion.set -> void
@@ -4396,6 +4420,7 @@ static Evariops.Kubernetes.Models.V1PodDisruptionBudget.Descriptor.get -> Evario
 static Evariops.Kubernetes.Models.V1Role.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1RoleBinding.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1Secret.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
+static Evariops.Kubernetes.Models.V1SelfSubjectReview.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1Service.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1ServiceAccount.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1StatefulSet.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!

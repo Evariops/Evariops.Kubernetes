@@ -34,6 +34,7 @@ public static class BuiltInResources
         V1Role.Descriptor,
         V1RoleBinding.Descriptor,
         V1Secret.Descriptor,
+        V1SelfSubjectReview.Descriptor,
         V1Service.Descriptor,
         V1ServiceAccount.Descriptor,
         V1StatefulSet.Descriptor,

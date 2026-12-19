@@ -41,6 +41,7 @@ public sealed partial class KubernetesApi : IDisposable
     public KubernetesApi(KubernetesApiOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        options.Impersonate?.Validate();
         Options = options;
         _server = options.Server.ToString().TrimEnd('/');
         _http = options.Handler is { } handler
@@ -359,28 +360,16 @@ public sealed partial class KubernetesApi : IDisposable
         if (Options.Impersonate is { } impersonation)
         {
             headers.TryAddWithoutValidation("Impersonate-User", impersonation.User);
-            if (impersonation.Groups is { } groups)
+            // One group and one value per extra field at most, checked when the client was built (SP-18).
+            if (impersonation.Groups is [string group])
             {
-                // HttpClient joins the values of one header with commas, which the API server reads as one group:
-                // more than one group cannot be sent (PLAN SP-18).
-                if (groups.Count > 1)
-                {
-                    throw new NotSupportedException("Impersonating more than one group is not supported: HttpClient folds repeated headers into one.");
-                }
-                foreach (string group in groups)
-                {
-                    headers.TryAddWithoutValidation("Impersonate-Group", group);
-                }
+                headers.TryAddWithoutValidation("Impersonate-Group", group);
             }
             if (impersonation.Extra is { } extra)
             {
                 foreach (KeyValuePair<string, IReadOnlyList<string>> field in extra)
                 {
-                    if (field.Value.Count > 1)
-                    {
-                        throw new NotSupportedException("Impersonating an extra field with more than one value is not supported.");
-                    }
-                    foreach (string value in field.Value)
+                    if (field.Value is [string value])
                     {
                         headers.TryAddWithoutValidation("Impersonate-Extra-" + Uri.EscapeDataString(field.Key), value);
                     }

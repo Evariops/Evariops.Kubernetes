@@ -1,4 +1,5 @@
 using System.Security.Authentication;
+using Evariops.Kubernetes.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Evariops.Kubernetes.Models;
@@ -38,6 +39,22 @@ public sealed class ConnectionTests(ApiServers servers)
         using var api = KubernetesApi.Connect(options);
         V1Namespace? ns = await api.GetAsync<V1Namespace>(null, "kube-system", TestContext.Current.CancellationToken);
         Assert.Equal("kube-system", ns?.Metadata?.Name);
+    }
+
+    [Theory]
+    [MemberData(nameof(Versions))]
+    public async Task The_api_server_sees_whom_the_client_impersonates(string version)
+    {
+        KubernetesApiOptions options = servers[version].Options with
+        {
+            Impersonate = new Impersonation("jane", ["team-a"], new Dictionary<string, IReadOnlyList<string>> { ["acme.com/project"] = ["p1"] }),
+        };
+        using var api = KubernetesApi.Connect(options);
+        V1SelfSubjectReview review = await api.CreateAsync(new V1SelfSubjectReview(), cancellationToken: TestContext.Current.CancellationToken);
+        V1UserInfo? user = review.Status?.UserInfo;
+        Assert.Equal("jane", user?.Username);
+        Assert.Equal(["team-a", "system:authenticated"], user?.Groups);
+        Assert.Equal(["p1"], user?.Extra?["acme.com/project"]);
     }
 
     [Theory]
