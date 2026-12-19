@@ -75,9 +75,35 @@ public sealed class KubernetesApiException : Exception
 
     /// <summary>
     /// 422 because a <c>test</c> operation of a JSON patch failed: the guarded value changed, which a caller retries
-    /// after reading the object again, unlike a validation failure.
+    /// after reading the object again, unlike a validation failure. The API server reports it as a generic 422 whose
+    /// cause carries the JSON patch library's message (<c>testing value … failed: test failed</c>).
     /// </summary>
-    public bool IsJsonPatchTestFailed => StatusCode == HttpStatusCode.UnprocessableEntity && Reason != "Invalid"
-        && Status?.Message is { } message
-        && (message.Contains("test failed", StringComparison.Ordinal) || message.Contains("testing value", StringComparison.Ordinal));
+    public bool IsJsonPatchTestFailed
+    {
+        get
+        {
+            if (StatusCode != HttpStatusCode.UnprocessableEntity || Status is null)
+            {
+                return false;
+            }
+            if (IsPatchTestMessage(Status.Message))
+            {
+                return true;
+            }
+            if (Status.Details?.Causes is { } causes)
+            {
+                foreach (V1StatusCause cause in causes)
+                {
+                    if (IsPatchTestMessage(cause.Message))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+    }
+
+    private static bool IsPatchTestMessage(string? message)
+        => message is not null && (message.Contains("test failed", StringComparison.Ordinal) || message.Contains("testing value", StringComparison.Ordinal));
 }

@@ -291,6 +291,7 @@ Evariops.Kubernetes.Models.Authorizationv1Condition.Id.get -> string?
 Evariops.Kubernetes.Models.Authorizationv1Condition.Id.set -> void
 Evariops.Kubernetes.Models.Authorizationv1Condition.Type.get -> string?
 Evariops.Kubernetes.Models.Authorizationv1Condition.Type.set -> void
+Evariops.Kubernetes.Models.BuiltInResources
 Evariops.Kubernetes.Models.Corev1Event
 Evariops.Kubernetes.Models.Corev1Event.Action.get -> string?
 Evariops.Kubernetes.Models.Corev1Event.Action.set -> void
@@ -4248,6 +4249,7 @@ static Evariops.Kubernetes.KubernetesPatch.operator ==(Evariops.Kubernetes.Kuber
 static Evariops.Kubernetes.ListOptions.Default.get -> Evariops.Kubernetes.ListOptions!
 static Evariops.Kubernetes.ListOptions.operator !=(Evariops.Kubernetes.ListOptions? left, Evariops.Kubernetes.ListOptions? right) -> bool
 static Evariops.Kubernetes.ListOptions.operator ==(Evariops.Kubernetes.ListOptions? left, Evariops.Kubernetes.ListOptions? right) -> bool
+static Evariops.Kubernetes.Models.BuiltInResources.All.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.ResourceDescriptor!>!
 static Evariops.Kubernetes.Models.Corev1Event.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.Eventsv1Event.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.IntOrString.implicit operator Evariops.Kubernetes.Models.IntOrString(int value) -> Evariops.Kubernetes.Models.IntOrString

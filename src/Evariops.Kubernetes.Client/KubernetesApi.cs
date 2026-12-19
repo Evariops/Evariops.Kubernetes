@@ -138,8 +138,32 @@ public sealed partial class KubernetesApi : IDisposable
         Stream,
     }
 
+    /// <summary>
+    /// The deadline of a request, on the client's clock (a test's manual clock included), cancelled as well when the
+    /// caller's token is.
+    /// </summary>
+    internal sealed class Deadline : IDisposable
+    {
+        private readonly CancellationTokenSource _source;
+        private readonly CancellationTokenRegistration _caller;
+
+        public Deadline(TimeSpan timeout, TimeProvider time, CancellationToken caller)
+        {
+            _source = new CancellationTokenSource(timeout, time);
+            _caller = caller.UnsafeRegister(static state => ((CancellationTokenSource)state!).Cancel(), _source);
+        }
+
+        public CancellationToken Token => _source.Token;
+
+        public void Dispose()
+        {
+            _caller.Dispose();
+            _source.Dispose();
+        }
+    }
+
     /// <summary>A response, and the deadline that also bounds the reading of its body.</summary>
-    internal readonly struct Response(HttpResponseMessage message, CancellationTokenSource? deadline, CancellationToken token) : IDisposable
+    internal readonly struct Response(HttpResponseMessage message, Deadline? deadline, CancellationToken token) : IDisposable
     {
         public HttpResponseMessage Message { get; } = message;
 
@@ -189,12 +213,11 @@ public sealed partial class KubernetesApi : IDisposable
                 await _rateLimit.WaitAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            CancellationTokenSource? deadline = null;
+            Deadline? deadline = null;
             CancellationToken token = cancellationToken;
             if (kind != RequestKind.Stream && Options.RequestTimeout != Timeout.InfiniteTimeSpan)
             {
-                deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                deadline.CancelAfter(Options.RequestTimeout);
+                deadline = new Deadline(Options.RequestTimeout, Options.TimeProvider, cancellationToken);
                 token = deadline.Token;
             }
 

@@ -15,8 +15,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- No reflection, no LINQ, no wall clock (PLAN AOT-2, ALLOC-13, invariant 9). -->
-    <AdditionalFiles Include="..\BannedSymbols.txt" />
+    <!-- No reflection, no LINQ, no wall clock (PLAN AOT-2, ALLOC-13, invariant 9). The fake API server may use
+         System.Text.Json's DOM: it handles any resource's JSON, off every hot path. -->
+    <AdditionalFiles Include="BannedSymbols.txt" />
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>

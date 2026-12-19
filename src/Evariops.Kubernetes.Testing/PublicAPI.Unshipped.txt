@@ -1,1 +1,68 @@
 #nullable enable
+Evariops.Kubernetes.Testing.FakeApiServer
+Evariops.Kubernetes.Testing.FakeApiServer.AfterList.get -> System.Action<Evariops.Kubernetes.Testing.FakeApiServer!, Evariops.Kubernetes.ResourceDescriptor!>?
+Evariops.Kubernetes.Testing.FakeApiServer.AfterList.set -> void
+Evariops.Kubernetes.Testing.FakeApiServer.AfterRead.get -> System.Action<Evariops.Kubernetes.Testing.FakeApiServer!, Evariops.Kubernetes.ResourceKey>?
+Evariops.Kubernetes.Testing.FakeApiServer.AfterRead.set -> void
+Evariops.Kubernetes.Testing.FakeApiServer.Count<T>() -> int
+Evariops.Kubernetes.Testing.FakeApiServer.CreateClient(System.Func<Evariops.Kubernetes.KubernetesApiOptions!, Evariops.Kubernetes.KubernetesApiOptions!>? configure = null) -> Evariops.Kubernetes.KubernetesApi!
+Evariops.Kubernetes.Testing.FakeApiServer.FakeApiServer(System.TimeProvider? time = null) -> void
+Evariops.Kubernetes.Testing.FakeApiServer.Get<T>(string? ns, string! name) -> T?
+Evariops.Kubernetes.Testing.FakeApiServer.Inject(Evariops.Kubernetes.Testing.FakeFault! fault) -> void
+Evariops.Kubernetes.Testing.FakeApiServer.Register(Evariops.Kubernetes.ResourceDescriptor! descriptor) -> void
+Evariops.Kubernetes.Testing.FakeApiServer.Register<T>() -> void
+Evariops.Kubernetes.Testing.FakeApiServer.ResourceVersion.get -> long
+Evariops.Kubernetes.Testing.FakeApiServer.Seed<T>(T! resource) -> T!
+Evariops.Kubernetes.Testing.FakeApiServer.Time.get -> System.TimeProvider!
+Evariops.Kubernetes.Testing.FakeApiServer.Writes.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Testing.FakeWrite!>!
+Evariops.Kubernetes.Testing.FakeFault
+Evariops.Kubernetes.Testing.FakeFault.Kind.get -> Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeFault.Method.get -> string?
+Evariops.Kubernetes.Testing.FakeFault.Reason.get -> string?
+Evariops.Kubernetes.Testing.FakeFault.Resource.get -> string?
+Evariops.Kubernetes.Testing.FakeFault.RetryAfter.get -> System.TimeSpan?
+Evariops.Kubernetes.Testing.FakeFault.StatusCode.get -> System.Net.HttpStatusCode
+Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeFaultKind.Hang = 2 -> Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeFaultKind.LoseRequest = 0 -> Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeFaultKind.LoseResponse = 1 -> Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeFaultKind.Status = 3 -> Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeWrite
+Evariops.Kubernetes.Testing.FakeWrite.<Clone>$() -> Evariops.Kubernetes.Testing.FakeWrite!
+Evariops.Kubernetes.Testing.FakeWrite.Deconstruct(out string! Verb, out string! Group, out string! Resource, out string? Subresource, out string? Namespace, out string! Name, out string? FieldManager) -> void
+Evariops.Kubernetes.Testing.FakeWrite.Equals(Evariops.Kubernetes.Testing.FakeWrite? other) -> bool
+Evariops.Kubernetes.Testing.FakeWrite.FakeWrite(string! Verb, string! Group, string! Resource, string? Subresource, string? Namespace, string! Name, string? FieldManager) -> void
+Evariops.Kubernetes.Testing.FakeWrite.FieldManager.get -> string?
+Evariops.Kubernetes.Testing.FakeWrite.FieldManager.init -> void
+Evariops.Kubernetes.Testing.FakeWrite.Group.get -> string!
+Evariops.Kubernetes.Testing.FakeWrite.Group.init -> void
+Evariops.Kubernetes.Testing.FakeWrite.Name.get -> string!
+Evariops.Kubernetes.Testing.FakeWrite.Name.init -> void
+Evariops.Kubernetes.Testing.FakeWrite.Namespace.get -> string?
+Evariops.Kubernetes.Testing.FakeWrite.Namespace.init -> void
+Evariops.Kubernetes.Testing.FakeWrite.Resource.get -> string!
+Evariops.Kubernetes.Testing.FakeWrite.Resource.init -> void
+Evariops.Kubernetes.Testing.FakeWrite.Subresource.get -> string?
+Evariops.Kubernetes.Testing.FakeWrite.Subresource.init -> void
+Evariops.Kubernetes.Testing.FakeWrite.Verb.get -> string!
+Evariops.Kubernetes.Testing.FakeWrite.Verb.init -> void
+Evariops.Kubernetes.Testing.ManualTimeProvider
+Evariops.Kubernetes.Testing.ManualTimeProvider.Advance(System.TimeSpan delta) -> void
+Evariops.Kubernetes.Testing.ManualTimeProvider.AutoAdvance.get -> bool
+Evariops.Kubernetes.Testing.ManualTimeProvider.AutoAdvance.set -> void
+Evariops.Kubernetes.Testing.ManualTimeProvider.ManualTimeProvider(System.DateTimeOffset? start = null) -> void
+Evariops.Kubernetes.Testing.ManualTimeProvider.SetUtcNow(System.DateTimeOffset value) -> void
+override Evariops.Kubernetes.Testing.FakeWrite.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Testing.FakeWrite.GetHashCode() -> int
+override Evariops.Kubernetes.Testing.FakeWrite.ToString() -> string!
+override Evariops.Kubernetes.Testing.ManualTimeProvider.CreateTimer(System.Threading.TimerCallback! callback, object? state, System.TimeSpan dueTime, System.TimeSpan period) -> System.Threading.ITimer!
+override Evariops.Kubernetes.Testing.ManualTimeProvider.GetTimestamp() -> long
+override Evariops.Kubernetes.Testing.ManualTimeProvider.GetUtcNow() -> System.DateTimeOffset
+override Evariops.Kubernetes.Testing.ManualTimeProvider.LocalTimeZone.get -> System.TimeZoneInfo!
+override Evariops.Kubernetes.Testing.ManualTimeProvider.TimestampFrequency.get -> long
+static Evariops.Kubernetes.Testing.FakeFault.Hang(string? method = null, string? resource = null) -> Evariops.Kubernetes.Testing.FakeFault!
+static Evariops.Kubernetes.Testing.FakeFault.LoseRequest(string? method = null, string? resource = null) -> Evariops.Kubernetes.Testing.FakeFault!
+static Evariops.Kubernetes.Testing.FakeFault.LoseResponse(string? method = null, string? resource = null) -> Evariops.Kubernetes.Testing.FakeFault!
+static Evariops.Kubernetes.Testing.FakeFault.Respond(System.Net.HttpStatusCode statusCode, string? method = null, string? resource = null, System.TimeSpan? retryAfter = null) -> Evariops.Kubernetes.Testing.FakeFault!
+static Evariops.Kubernetes.Testing.FakeWrite.operator !=(Evariops.Kubernetes.Testing.FakeWrite? left, Evariops.Kubernetes.Testing.FakeWrite? right) -> bool
+static Evariops.Kubernetes.Testing.FakeWrite.operator ==(Evariops.Kubernetes.Testing.FakeWrite? left, Evariops.Kubernetes.Testing.FakeWrite? right) -> bool

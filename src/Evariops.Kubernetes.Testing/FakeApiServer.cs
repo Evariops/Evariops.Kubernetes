@@ -1,0 +1,251 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using Evariops.Kubernetes.Models;
+using Evariops.Kubernetes.Testing.Internal;
+
+namespace Evariops.Kubernetes.Testing;
+
+/// <summary>
+/// A fake API server, plugged under the real <see cref="KubernetesApi"/> as its HTTP handler: the client runs its
+/// whole code path (URIs, JSON, errors, retries) against an in-memory store that follows the API server's rules —
+/// monotonic resource versions, <c>generation</c>, the status subresource, finalizers, preconditions, conflicts,
+/// selectors, pagination. The contract suite proves it against a real API server (PLAN §6.1).
+/// </summary>
+/// <remarks>
+/// Server-side apply is simplified: an apply creates the object or merges it, and records the field manager, without
+/// conflict detection; the contract cases about conflicts and field ownership run against a real API server only.
+/// </remarks>
+public sealed partial class FakeApiServer : HttpMessageHandler
+{
+    private static readonly Uri BaseAddress = new("https://fake-api-server.invalid");
+
+    private readonly Lock _lock = new();
+    private readonly Dictionary<string, ResourceDescriptor> _resources = new(StringComparer.Ordinal);
+    private readonly SortedDictionary<StoreKey, JsonObject> _objects = new();
+    private readonly List<FakeWrite> _writes = [];
+    private readonly ConcurrentQueue<FakeFault> _faults = new();
+    private long _resourceVersion = 1000;
+
+    /// <summary>A fake API server that knows every built-in resource of the generated models.</summary>
+    /// <param name="time">The clock of creation and deletion timestamps.</param>
+    public FakeApiServer(TimeProvider? time = null)
+    {
+        Time = time ?? TimeProvider.System;
+        foreach (ResourceDescriptor descriptor in BuiltInResources.All)
+        {
+            Register(descriptor);
+        }
+    }
+
+    /// <summary>The clock of creation and deletion timestamps.</summary>
+    public TimeProvider Time { get; }
+
+    /// <summary>Called after a GET of an object is answered, to let a test change the store between a read and a write.</summary>
+    public Action<FakeApiServer, ResourceKey>? AfterRead { get; set; }
+
+    /// <summary>Called after a list is answered.</summary>
+    public Action<FakeApiServer, ResourceDescriptor>? AfterList { get; set; }
+
+    /// <summary>The writes the server applied, in order: what a test or an RBAC assertion checks (PLAN L1.5, L6).</summary>
+    public IReadOnlyList<FakeWrite> Writes
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _writes];
+            }
+        }
+    }
+
+    /// <summary>The current resource version of the store.</summary>
+    public long ResourceVersion => Interlocked.Read(ref _resourceVersion);
+
+    /// <summary>Registers a resource, typically a custom resource.</summary>
+    /// <param name="descriptor">The resource.</param>
+    public void Register(ResourceDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        lock (_lock)
+        {
+            _resources[ResourceId(descriptor.Group, descriptor.Version, descriptor.Plural)] = descriptor;
+        }
+    }
+
+    /// <summary>Registers a resource, typically a custom resource.</summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    public void Register<T>() where T : class, IKubernetesResource<T> => Register(T.Descriptor);
+
+    /// <summary>Queues a fault: the next request that matches it fails as described, once.</summary>
+    /// <param name="fault">The fault.</param>
+    public void Inject(FakeFault fault)
+    {
+        ArgumentNullException.ThrowIfNull(fault);
+        _faults.Enqueue(fault);
+    }
+
+    /// <summary>A client of this fake API server.</summary>
+    /// <param name="configure">Changes the options; the server and the handler are set by the fake.</param>
+    /// <returns>The client.</returns>
+    public KubernetesApi CreateClient(Func<KubernetesApiOptions, KubernetesApiOptions>? configure = null)
+    {
+        var options = new KubernetesApiOptions { Server = BaseAddress, Handler = this, RateLimit = null, TimeProvider = Time };
+        if (configure is not null)
+        {
+            KubernetesApiOptions changed = configure(options);
+            options = new KubernetesApiOptions
+            {
+                Server = BaseAddress,
+                Handler = this,
+                RateLimit = changed.RateLimit,
+                RequestTimeout = changed.RequestTimeout,
+                ReadRetries = changed.ReadRetries,
+                Token = changed.Token,
+                Impersonate = changed.Impersonate,
+                Log = changed.Log,
+                TimeProvider = changed.TimeProvider,
+                UserAgent = changed.UserAgent,
+            };
+        }
+        return new KubernetesApi(options);
+    }
+
+    /// <summary>Puts an object in the store directly, as if it had been created, without going through a request.</summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="resource">The object.</param>
+    /// <returns>The object as stored, with its uid, version and timestamps.</returns>
+    public T Seed<T>(T resource) where T : class, IKubernetesResource<T>
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        ResourceDescriptor descriptor = T.Descriptor;
+        resource.ApiVersion ??= descriptor.ApiVersion;
+        resource.Kind ??= descriptor.Kind;
+        JsonObject json = ToJson(resource);
+        lock (_lock)
+        {
+            string? ns = descriptor.IsNamespaced ? resource.Metadata?.Namespace : null;
+            FakeResult result = CreateLocked(descriptor, ns, json, dryRun: false, keepStatus: true);
+            if (result.Status != HttpStatusCode.Created)
+            {
+                throw new InvalidOperationException($"Seeding {descriptor} failed: {result.Body}");
+            }
+            return FromJson<T>(result.Body!);
+        }
+    }
+
+    /// <summary>Reads an object from the store directly.</summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="ns">The namespace.</param>
+    /// <param name="name">The name.</param>
+    /// <returns>The object; <see langword="null"/> when it does not exist.</returns>
+    public T? Get<T>(string? ns, string name) where T : class, IKubernetesResource<T>
+    {
+        ResourceDescriptor descriptor = T.Descriptor;
+        lock (_lock)
+        {
+            return _objects.TryGetValue(new StoreKey(ResourceId(descriptor), descriptor.IsNamespaced ? ns : null, name), out JsonObject? json)
+                ? FromJson<T>(json)
+                : null;
+        }
+    }
+
+    /// <summary>Counts the objects of a resource in the store.</summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <returns>The count.</returns>
+    public int Count<T>() where T : class, IKubernetesResource<T>
+    {
+        string id = ResourceId(T.Descriptor);
+        lock (_lock)
+        {
+            int count = 0;
+            foreach (StoreKey key in _objects.Keys)
+            {
+                if (key.Resource == id)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        byte[] body = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        var parsed = FakeRequest.Parse(request.Method, request.RequestUri!, request.Content?.Headers.ContentType?.MediaType, body);
+
+        FakeFault? fault = null;
+        if (_faults.TryPeek(out FakeFault? candidate) && candidate.Matches(request.Method.Method, parsed.Plural))
+        {
+            _faults.TryDequeue(out fault);
+        }
+        if (fault is not null)
+        {
+            switch (fault.Kind)
+            {
+                case FakeFaultKind.LoseRequest:
+                    throw new HttpRequestException("The fake API server lost the request (injected fault).");
+                case FakeFaultKind.Hang:
+                    await Task.Delay(Timeout.InfiniteTimeSpan, Time, cancellationToken).ConfigureAwait(false);
+                    break;
+                case FakeFaultKind.Status:
+                    return Respond(StatusResult(fault.StatusCode, fault.Reason ?? "InjectedFault", "injected fault", fault.RetryAfter));
+            }
+        }
+
+        FakeResult result;
+        lock (_lock)
+        {
+            result = Handle(parsed);
+        }
+        if (fault?.Kind == FakeFaultKind.LoseResponse)
+        {
+            throw new HttpRequestException("The fake API server lost the response (injected fault, after the effect).");
+        }
+        if (result.AfterRead is { } key)
+        {
+            AfterRead?.Invoke(this, key);
+        }
+        if (result.AfterList is { } listed)
+        {
+            AfterList?.Invoke(this, listed);
+        }
+        return Respond(result);
+    }
+
+    private static HttpResponseMessage Respond(FakeResult result)
+    {
+        var response = new HttpResponseMessage(result.Status)
+        {
+            Content = new ByteArrayContent(result.Body is null ? [] : Encoding.UTF8.GetBytes(result.Body.ToJsonString())),
+        };
+        response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        if (result.RetryAfter is { } retryAfter)
+        {
+            response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(retryAfter);
+        }
+        return response;
+    }
+
+    private static string ResourceId(ResourceDescriptor descriptor) => ResourceId(descriptor.Group, descriptor.Version, descriptor.Plural);
+
+    private static string ResourceId(string group, string version, string plural) => group + "/" + version + "/" + plural;
+
+    private string NextResourceVersion() => Interlocked.Increment(ref _resourceVersion).ToString(CultureInfo.InvariantCulture);
+
+    private string Now() => new KubeTime(Time.GetUtcNow()).ToString();
+
+    private static JsonObject ToJson<T>(T resource) where T : class, IKubernetesResource<T>
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        new Formats.SimdJson.SimdJsonSerializer().Serialize(resource, buffer);
+        return (JsonObject)JsonNode.Parse(buffer.WrittenSpan)!;
+    }
+
+    private static T FromJson<T>(JsonObject json) where T : class, IKubernetesResource<T>
+        => new Formats.SimdJson.SimdJsonParser().Deserialize<T>(Encoding.UTF8.GetBytes(json.ToJsonString()))!;
+}
