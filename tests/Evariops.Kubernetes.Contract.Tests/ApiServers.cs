@@ -64,6 +64,8 @@ public sealed class ApiServers : IAsyncLifetime
         }
     }
 
+    public static string RepositoryRootPath() => RepositoryRoot();
+
     private static string RepositoryRoot()
     {
         foreach (System.Reflection.AssemblyMetadataAttribute attribute in typeof(ApiServers).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false))
@@ -98,9 +100,9 @@ public sealed class RealServer : IAsyncDisposable
     /// <summary>The kubeconfig start.sh wrote: contexts <c>test</c> (token) and <c>test-cert</c> (client certificate).</summary>
     public string KubeconfigPath => Path.Combine(_work, "kubeconfig");
 
-    public static async Task<RealServer> StartAsync(string root, string version)
+    public static async Task<RealServer> StartAsync(string root, string version, string purpose = "contract")
     {
-        string work = Path.Combine(Path.GetTempPath(), $"evariops-contract-{version}-{Environment.ProcessId}");
+        string work = Path.Combine(Path.GetTempPath(), $"evariops-{purpose}-{version}-{Environment.ProcessId}");
         if (Directory.Exists(work))
         {
             Directory.Delete(work, recursive: true);
@@ -126,7 +128,26 @@ public sealed class RealServer : IAsyncDisposable
     }
 
     public async ValueTask DisposeAsync()
-        => await RunAsync(Path.Combine(_root, "tools", "apiserver", "stop.sh"), _work);
+    {
+        await ThawAsync(); // a frozen process would not stop
+        await RunAsync(Path.Combine(_root, "tools", "apiserver", "stop.sh"), _work);
+    }
+
+    /// <summary>Stops the kube-apiserver process without closing its connections (SIGSTOP): a server that hangs.</summary>
+    public Task FreezeAsync() => SignalAsync("STOP");
+
+    /// <summary>Lets a frozen kube-apiserver go on (SIGCONT).</summary>
+    public Task ThawAsync() => SignalAsync("CONT");
+
+    /// <summary>Stops the kube-apiserver and starts it again on the same etcd, then waits until it is ready.</summary>
+    public Task RestartApiServerAsync() => RunAsync(Path.Combine(_root, "tools", "apiserver", "restart-apiserver.sh"), _work);
+
+    private async Task SignalAsync(string signal)
+    {
+        string pid = (await File.ReadAllTextAsync(Path.Combine(_work, "kube-apiserver.pid"))).Trim();
+        using Process process = Process.Start(new ProcessStartInfo("kill", ["-" + signal, pid]) { RedirectStandardError = true })!;
+        await process.WaitForExitAsync();
+    }
 
     private static async Task RunAsync(string script, params string[] arguments)
     {

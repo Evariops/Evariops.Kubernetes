@@ -60,22 +60,26 @@ port=$(free_port)
   > "$work/logs/etcd.log" 2>&1 &
 echo $! > "$work/etcd.pid"
 
-"$bin/kube-apiserver" \
-  --etcd-servers "http://127.0.0.1:$etcd_client" \
-  --bind-address 127.0.0.1 --advertise-address 127.0.0.1 --secure-port "$port" \
-  --endpoint-reconciler-type none \
-  --tls-cert-file "$pki/apiserver.crt" --tls-private-key-file "$pki/apiserver.key" \
-  --client-ca-file "$pki/ca.crt" \
-  --token-auth-file "$pki/tokens.csv" \
-  --authorization-mode RBAC \
-  --service-account-issuer https://kubernetes.default.svc.cluster.local \
-  --service-account-key-file "$pki/sa.pub" --service-account-signing-key-file "$pki/sa.key" \
-  --service-cluster-ip-range 10.0.0.0/24 \
-  --allow-privileged=true \
-  --cert-dir "$work/pki/generated" \
-  --profiling=false \
-  > "$work/logs/kube-apiserver.log" 2>&1 &
+apiserver=(
+  "$bin/kube-apiserver"
+  --etcd-servers "http://127.0.0.1:$etcd_client"
+  --bind-address 127.0.0.1 --advertise-address 127.0.0.1 --secure-port "$port"
+  --endpoint-reconciler-type none
+  --tls-cert-file "$pki/apiserver.crt" --tls-private-key-file "$pki/apiserver.key"
+  --client-ca-file "$pki/ca.crt"
+  --token-auth-file "$pki/tokens.csv"
+  --authorization-mode RBAC
+  --service-account-issuer https://kubernetes.default.svc.cluster.local
+  --service-account-key-file "$pki/sa.pub" --service-account-signing-key-file "$pki/sa.key"
+  --service-cluster-ip-range 10.0.0.0/24
+  --allow-privileged=true
+  --cert-dir "$work/pki/generated"
+  --profiling=false
+)
+"${apiserver[@]}" > "$work/logs/kube-apiserver.log" 2>&1 &
 echo $! > "$work/kube-apiserver.pid"
+# The exact command, so that restart-apiserver.sh starts the same server again on the same etcd.
+printf '%q ' "${apiserver[@]}" > "$work/kube-apiserver.cmd"
 
 server="https://127.0.0.1:$port"
 cat > "$work/kubeconfig" << KUBECONFIG
