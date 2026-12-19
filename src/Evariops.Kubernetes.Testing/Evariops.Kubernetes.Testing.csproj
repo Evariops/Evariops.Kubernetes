@@ -10,6 +10,9 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>Test kit for Evariops.Kubernetes: a fake API server under the real client, fault injection, a manual clock, deterministic reconcile passes, drift, RBAC and boundary assertions. Independent of the test framework. Native AOT.</Description>
     <PackageTags>kubernetes;operator;controller;native-aot;zero-allocation</PackageTags>
+    <!-- FakeSecretVolume renames a link over another with rename(2), as the kubelet does: the generated P/Invoke marshals
+         its paths on the stack. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

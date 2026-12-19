@@ -1,5 +1,89 @@
 #nullable enable
 const Evariops.Kubernetes.Coordination.LeadershipTerm.TransitionBits = 20 -> int
+Evariops.Kubernetes.Certificates.CertificateAuthority
+Evariops.Kubernetes.Certificates.CertificateAuthority.Certificate.get -> System.Security.Cryptography.X509Certificates.X509Certificate2!
+Evariops.Kubernetes.Certificates.CertificateAuthority.Dispose() -> void
+Evariops.Kubernetes.Certificates.CertificateAuthority.Issue(Evariops.Kubernetes.Certificates.LeafRequest! request, System.DateTimeOffset now) -> Evariops.Kubernetes.Certificates.PemPair!
+Evariops.Kubernetes.Certificates.CertificateAuthority.Issued(System.Security.Cryptography.X509Certificates.X509Certificate2! certificate, System.DateTimeOffset now) -> bool
+Evariops.Kubernetes.Certificates.CertificateAuthority.Pem.get -> Evariops.Kubernetes.Certificates.PemPair!
+Evariops.Kubernetes.Certificates.CertificateAuthority.Renews(string? certificatePem, System.DateTimeOffset now) -> bool
+Evariops.Kubernetes.Certificates.CertificateSet
+Evariops.Kubernetes.Certificates.CertificateSet.Authorities.get -> System.Security.Cryptography.X509Certificates.X509Certificate2Collection!
+Evariops.Kubernetes.Certificates.CertificateSet.Certificate.get -> System.Security.Cryptography.X509Certificates.X509Certificate2?
+Evariops.Kubernetes.Certificates.CertificateSet.Chain.get -> System.Security.Cryptography.X509Certificates.X509Certificate2Collection!
+Evariops.Kubernetes.Certificates.CertificateSet.ServerContext.get -> System.Net.Security.SslStreamCertificateContext!
+Evariops.Kubernetes.Certificates.CertificateSet.Trusts(System.Security.Cryptography.X509Certificates.X509Certificate2? peer, System.Security.Cryptography.X509Certificates.X509Certificate2Collection? intermediates = null) -> bool
+Evariops.Kubernetes.Certificates.CertificateSet.Version.get -> string!
+Evariops.Kubernetes.Certificates.LeafRequest
+Evariops.Kubernetes.Certificates.LeafRequest.<Clone>$() -> Evariops.Kubernetes.Certificates.LeafRequest!
+Evariops.Kubernetes.Certificates.LeafRequest.Client.get -> bool
+Evariops.Kubernetes.Certificates.LeafRequest.Client.init -> void
+Evariops.Kubernetes.Certificates.LeafRequest.Deconstruct(out string! Subject) -> void
+Evariops.Kubernetes.Certificates.LeafRequest.DnsNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Evariops.Kubernetes.Certificates.LeafRequest.DnsNames.init -> void
+Evariops.Kubernetes.Certificates.LeafRequest.Equals(Evariops.Kubernetes.Certificates.LeafRequest? other) -> bool
+Evariops.Kubernetes.Certificates.LeafRequest.IpAddresses.get -> System.Collections.Generic.IReadOnlyList<System.Net.IPAddress!>!
+Evariops.Kubernetes.Certificates.LeafRequest.IpAddresses.init -> void
+Evariops.Kubernetes.Certificates.LeafRequest.LeafRequest(string! Subject) -> void
+Evariops.Kubernetes.Certificates.LeafRequest.Lifetime.get -> System.TimeSpan
+Evariops.Kubernetes.Certificates.LeafRequest.Lifetime.init -> void
+Evariops.Kubernetes.Certificates.LeafRequest.Server.get -> bool
+Evariops.Kubernetes.Certificates.LeafRequest.Server.init -> void
+Evariops.Kubernetes.Certificates.LeafRequest.Subject.get -> string!
+Evariops.Kubernetes.Certificates.LeafRequest.Subject.init -> void
+Evariops.Kubernetes.Certificates.MountedCertificate
+Evariops.Kubernetes.Certificates.MountedCertificate.Changed -> System.Action<Evariops.Kubernetes.Certificates.CertificateSet!>?
+Evariops.Kubernetes.Certificates.MountedCertificate.Current.get -> Evariops.Kubernetes.Certificates.CertificateSet!
+Evariops.Kubernetes.Certificates.MountedCertificate.Directory.get -> string!
+Evariops.Kubernetes.Certificates.MountedCertificate.Dispose() -> void
+Evariops.Kubernetes.Certificates.MountedCertificate.Reload() -> bool
+Evariops.Kubernetes.Certificates.MountedCertificate.Rotations.get -> int
+Evariops.Kubernetes.Certificates.MountedCertificate.ServerCertificateSelection() -> System.Net.Security.SslStreamCertificateContext!
+Evariops.Kubernetes.Certificates.MountedCertificate.ValidatePeer(object? sender, System.Security.Cryptography.X509Certificates.X509Certificate? certificate, System.Security.Cryptography.X509Certificates.X509Chain? chain, System.Net.Security.SslPolicyErrors errors) -> bool
+Evariops.Kubernetes.Certificates.MountedCertificateOptions
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.<Clone>$() -> Evariops.Kubernetes.Certificates.MountedCertificateOptions!
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.AuthoritiesFile.get -> string?
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.AuthoritiesFile.init -> void
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.AuthoritiesRequired.get -> bool
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.AuthoritiesRequired.init -> void
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.CertificateFile.get -> string?
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.CertificateFile.init -> void
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.Equals(Evariops.Kubernetes.Certificates.MountedCertificateOptions? other) -> bool
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.KeyFile.get -> string!
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.KeyFile.init -> void
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.MountedCertificateOptions() -> void
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.Name.get -> string?
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.Name.init -> void
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.Watch.get -> Evariops.Kubernetes.Pods.MountedSecretOptions!
+Evariops.Kubernetes.Certificates.MountedCertificateOptions.Watch.init -> void
+Evariops.Kubernetes.Certificates.PemPair
+Evariops.Kubernetes.Certificates.PemPair.<Clone>$() -> Evariops.Kubernetes.Certificates.PemPair!
+Evariops.Kubernetes.Certificates.PemPair.CertificatePem.get -> string!
+Evariops.Kubernetes.Certificates.PemPair.CertificatePem.init -> void
+Evariops.Kubernetes.Certificates.PemPair.Deconstruct(out string! CertificatePem, out string! KeyPem) -> void
+Evariops.Kubernetes.Certificates.PemPair.Equals(Evariops.Kubernetes.Certificates.PemPair? other) -> bool
+Evariops.Kubernetes.Certificates.PemPair.KeyPem.get -> string!
+Evariops.Kubernetes.Certificates.PemPair.KeyPem.init -> void
+Evariops.Kubernetes.Certificates.PemPair.PemPair(string! CertificatePem, string! KeyPem) -> void
+Evariops.Kubernetes.Certificates.SecretBackedAuthority
+Evariops.Kubernetes.Certificates.SecretBackedAuthority.EnsureAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Certificates.CertificateAuthority!>
+Evariops.Kubernetes.Certificates.SecretBackedAuthority.EnsureLeafAsync(string! ns, string! secretName, Evariops.Kubernetes.Certificates.LeafRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Evariops.Kubernetes.Certificates.SecretBackedAuthority.Options.get -> Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions!
+Evariops.Kubernetes.Certificates.SecretBackedAuthority.SecretBackedAuthority(Evariops.Kubernetes.KubernetesApi! api, Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions! options) -> void
+Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions
+Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.<Clone>$() -> Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions!
+Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.Equals(Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions? other) -> bool
+Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.Labels.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.Labels.init -> void
+Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.Lifetime.get -> System.TimeSpan
+Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.Lifetime.init -> void
+Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.Namespace.get -> string!
+Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.Namespace.init -> void
+Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.SecretBackedAuthorityOptions() -> void
+Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.SecretName.get -> string!
+Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.SecretName.init -> void
+Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.Subject.get -> string!
+Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.Subject.init -> void
 Evariops.Kubernetes.Coordination.CasRegister<TResource, TValue>
 Evariops.Kubernetes.Coordination.CasRegister<TResource, TValue>.CasRegister(Evariops.Kubernetes.KubernetesApi! api, string? ns, string! name, Evariops.Kubernetes.Coordination.ICasRegisterCodec<TResource!, TValue>! codec, int maxConflicts = 8) -> void
 Evariops.Kubernetes.Coordination.CasRegister<TResource, TValue>.CreateAsync(TResource! resource, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
@@ -249,6 +333,111 @@ Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Admitted = 0 -> Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Missing = 2 -> Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Stale = 1 -> Evariops.Kubernetes.Coordination.TermVerdict
+Evariops.Kubernetes.Pods.ContainerLimits
+Evariops.Kubernetes.Pods.ContainerLimits.<Clone>$() -> Evariops.Kubernetes.Pods.ContainerLimits!
+Evariops.Kubernetes.Pods.ContainerLimits.ContainerLimits(long? MemoryLimit, long? MemoryWorkingSet, Evariops.Kubernetes.Pods.CpuQuota? Cpu, long? EphemeralStorageLimit) -> void
+Evariops.Kubernetes.Pods.ContainerLimits.Cpu.get -> Evariops.Kubernetes.Pods.CpuQuota?
+Evariops.Kubernetes.Pods.ContainerLimits.Cpu.init -> void
+Evariops.Kubernetes.Pods.ContainerLimits.Deconstruct(out long? MemoryLimit, out long? MemoryWorkingSet, out Evariops.Kubernetes.Pods.CpuQuota? Cpu, out long? EphemeralStorageLimit) -> void
+Evariops.Kubernetes.Pods.ContainerLimits.EphemeralStorageLimit.get -> long?
+Evariops.Kubernetes.Pods.ContainerLimits.EphemeralStorageLimit.init -> void
+Evariops.Kubernetes.Pods.ContainerLimits.Equals(Evariops.Kubernetes.Pods.ContainerLimits? other) -> bool
+Evariops.Kubernetes.Pods.ContainerLimits.MemoryLimit.get -> long?
+Evariops.Kubernetes.Pods.ContainerLimits.MemoryLimit.init -> void
+Evariops.Kubernetes.Pods.ContainerLimits.MemoryWorkingSet.get -> long?
+Evariops.Kubernetes.Pods.ContainerLimits.MemoryWorkingSet.init -> void
+Evariops.Kubernetes.Pods.CpuQuota
+Evariops.Kubernetes.Pods.CpuQuota.Cores.get -> double
+Evariops.Kubernetes.Pods.CpuQuota.CpuQuota() -> void
+Evariops.Kubernetes.Pods.CpuQuota.CpuQuota(long Quota, long Period) -> void
+Evariops.Kubernetes.Pods.CpuQuota.Deconstruct(out long Quota, out long Period) -> void
+Evariops.Kubernetes.Pods.CpuQuota.Equals(Evariops.Kubernetes.Pods.CpuQuota other) -> bool
+Evariops.Kubernetes.Pods.CpuQuota.MilliCores.get -> long
+Evariops.Kubernetes.Pods.CpuQuota.Period.get -> long
+Evariops.Kubernetes.Pods.CpuQuota.Period.init -> void
+Evariops.Kubernetes.Pods.CpuQuota.Quota.get -> long
+Evariops.Kubernetes.Pods.CpuQuota.Quota.init -> void
+Evariops.Kubernetes.Pods.CpuQuota.Threads.get -> int
+Evariops.Kubernetes.Pods.MountedSecret
+Evariops.Kubernetes.Pods.MountedSecret<T>
+Evariops.Kubernetes.Pods.MountedSecret<T>.Changed -> System.Action<T!>?
+Evariops.Kubernetes.Pods.MountedSecret<T>.Current.get -> T!
+Evariops.Kubernetes.Pods.MountedSecret<T>.Directory.get -> string!
+Evariops.Kubernetes.Pods.MountedSecret<T>.Dispose() -> void
+Evariops.Kubernetes.Pods.MountedSecret<T>.Reload() -> bool
+Evariops.Kubernetes.Pods.MountedSecret<T>.Rotations.get -> int
+Evariops.Kubernetes.Pods.MountedSecret<T>.Version.get -> string!
+Evariops.Kubernetes.Pods.MountedSecretContent
+Evariops.Kubernetes.Pods.MountedSecretContent.Entries.get -> System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>!
+Evariops.Kubernetes.Pods.MountedSecretContent.Get(string! key) -> byte[]!
+Evariops.Kubernetes.Pods.MountedSecretContent.GetString(string! key) -> string!
+Evariops.Kubernetes.Pods.MountedSecretContent.TryGet(string! key, out byte[]? value) -> bool
+Evariops.Kubernetes.Pods.MountedSecretContent.Version.get -> string!
+Evariops.Kubernetes.Pods.MountedSecretOptions
+Evariops.Kubernetes.Pods.MountedSecretOptions.<Clone>$() -> Evariops.Kubernetes.Pods.MountedSecretOptions!
+Evariops.Kubernetes.Pods.MountedSecretOptions.Equals(Evariops.Kubernetes.Pods.MountedSecretOptions? other) -> bool
+Evariops.Kubernetes.Pods.MountedSecretOptions.Log.get -> Evariops.Kubernetes.Diagnostics.IKubernetesLog!
+Evariops.Kubernetes.Pods.MountedSecretOptions.Log.init -> void
+Evariops.Kubernetes.Pods.MountedSecretOptions.MountedSecretOptions() -> void
+Evariops.Kubernetes.Pods.MountedSecretOptions.PollInterval.get -> System.TimeSpan
+Evariops.Kubernetes.Pods.MountedSecretOptions.PollInterval.init -> void
+Evariops.Kubernetes.Pods.MountedSecretOptions.TimeProvider.get -> System.TimeProvider!
+Evariops.Kubernetes.Pods.MountedSecretOptions.TimeProvider.init -> void
+Evariops.Kubernetes.Pods.MountedSecretOptions.Watch.get -> bool
+Evariops.Kubernetes.Pods.MountedSecretOptions.Watch.init -> void
+Evariops.Kubernetes.Pods.PodIdentity
+Evariops.Kubernetes.Pods.PodIdentity.<Clone>$() -> Evariops.Kubernetes.Pods.PodIdentity!
+Evariops.Kubernetes.Pods.PodIdentity.Deconstruct(out string! Name, out string! Namespace, out string? Ip, out string? NodeName, out string? Uid) -> void
+Evariops.Kubernetes.Pods.PodIdentity.Equals(Evariops.Kubernetes.Pods.PodIdentity? other) -> bool
+Evariops.Kubernetes.Pods.PodIdentity.Ip.get -> string?
+Evariops.Kubernetes.Pods.PodIdentity.Ip.init -> void
+Evariops.Kubernetes.Pods.PodIdentity.Name.get -> string!
+Evariops.Kubernetes.Pods.PodIdentity.Name.init -> void
+Evariops.Kubernetes.Pods.PodIdentity.Namespace.get -> string!
+Evariops.Kubernetes.Pods.PodIdentity.Namespace.init -> void
+Evariops.Kubernetes.Pods.PodIdentity.NodeName.get -> string?
+Evariops.Kubernetes.Pods.PodIdentity.NodeName.init -> void
+Evariops.Kubernetes.Pods.PodIdentity.PodIdentity(string! Name, string! Namespace, string? Ip, string? NodeName, string? Uid) -> void
+Evariops.Kubernetes.Pods.PodIdentity.Uid.get -> string?
+Evariops.Kubernetes.Pods.PodIdentity.Uid.init -> void
+Evariops.Kubernetes.Pods.PodIdentityVariables
+Evariops.Kubernetes.Pods.PodIdentityVariables.<Clone>$() -> Evariops.Kubernetes.Pods.PodIdentityVariables!
+Evariops.Kubernetes.Pods.PodIdentityVariables.Equals(Evariops.Kubernetes.Pods.PodIdentityVariables? other) -> bool
+Evariops.Kubernetes.Pods.PodIdentityVariables.Ip.get -> string!
+Evariops.Kubernetes.Pods.PodIdentityVariables.Ip.init -> void
+Evariops.Kubernetes.Pods.PodIdentityVariables.Name.get -> string!
+Evariops.Kubernetes.Pods.PodIdentityVariables.Name.init -> void
+Evariops.Kubernetes.Pods.PodIdentityVariables.Namespace.get -> string!
+Evariops.Kubernetes.Pods.PodIdentityVariables.Namespace.init -> void
+Evariops.Kubernetes.Pods.PodIdentityVariables.NodeName.get -> string!
+Evariops.Kubernetes.Pods.PodIdentityVariables.NodeName.init -> void
+Evariops.Kubernetes.Pods.PodIdentityVariables.PodIdentityVariables() -> void
+Evariops.Kubernetes.Pods.PodIdentityVariables.Uid.get -> string!
+Evariops.Kubernetes.Pods.PodIdentityVariables.Uid.init -> void
+Evariops.Kubernetes.Pods.StatefulSetOrdinal
+Evariops.Kubernetes.Pods.StatefulSetOrdinal.Deconstruct(out string! SetName, out int Ordinal) -> void
+Evariops.Kubernetes.Pods.StatefulSetOrdinal.Equals(Evariops.Kubernetes.Pods.StatefulSetOrdinal other) -> bool
+Evariops.Kubernetes.Pods.StatefulSetOrdinal.HeadlessName(int ordinal, string! service, string! ns, string! clusterDomain = "cluster.local") -> string!
+Evariops.Kubernetes.Pods.StatefulSetOrdinal.Ordinal.get -> int
+Evariops.Kubernetes.Pods.StatefulSetOrdinal.Ordinal.init -> void
+Evariops.Kubernetes.Pods.StatefulSetOrdinal.PodName.get -> string!
+Evariops.Kubernetes.Pods.StatefulSetOrdinal.PodNameOf(int ordinal) -> string!
+Evariops.Kubernetes.Pods.StatefulSetOrdinal.SetName.get -> string!
+Evariops.Kubernetes.Pods.StatefulSetOrdinal.SetName.init -> void
+Evariops.Kubernetes.Pods.StatefulSetOrdinal.StatefulSetOrdinal() -> void
+Evariops.Kubernetes.Pods.StatefulSetOrdinal.StatefulSetOrdinal(string! SetName, int Ordinal) -> void
+override Evariops.Kubernetes.Certificates.LeafRequest.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Certificates.LeafRequest.GetHashCode() -> int
+override Evariops.Kubernetes.Certificates.LeafRequest.ToString() -> string!
+override Evariops.Kubernetes.Certificates.MountedCertificateOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Certificates.MountedCertificateOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Certificates.MountedCertificateOptions.ToString() -> string!
+override Evariops.Kubernetes.Certificates.PemPair.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Certificates.PemPair.GetHashCode() -> int
+override Evariops.Kubernetes.Certificates.PemPair.ToString() -> string!
+override Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.ToString() -> string!
 override Evariops.Kubernetes.Coordination.CasResult<TValue>.GetHashCode() -> int
 override Evariops.Kubernetes.Coordination.ExecutionEpochOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Coordination.ExecutionEpochOptions.GetHashCode() -> int
@@ -273,6 +462,33 @@ override Evariops.Kubernetes.Coordination.OperationLockOptions.Equals(object? ob
 override Evariops.Kubernetes.Coordination.OperationLockOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Coordination.OperationLockOptions.ToString() -> string!
 override Evariops.Kubernetes.Coordination.OperationLockResult<T>.GetHashCode() -> int
+override Evariops.Kubernetes.Pods.ContainerLimits.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Pods.ContainerLimits.GetHashCode() -> int
+override Evariops.Kubernetes.Pods.ContainerLimits.ToString() -> string!
+override Evariops.Kubernetes.Pods.CpuQuota.GetHashCode() -> int
+override Evariops.Kubernetes.Pods.MountedSecretOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Pods.MountedSecretOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Pods.MountedSecretOptions.ToString() -> string!
+override Evariops.Kubernetes.Pods.PodIdentity.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Pods.PodIdentity.GetHashCode() -> int
+override Evariops.Kubernetes.Pods.PodIdentity.ToString() -> string!
+override Evariops.Kubernetes.Pods.PodIdentityVariables.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Pods.PodIdentityVariables.GetHashCode() -> int
+override Evariops.Kubernetes.Pods.PodIdentityVariables.ToString() -> string!
+override Evariops.Kubernetes.Pods.StatefulSetOrdinal.GetHashCode() -> int
+override Evariops.Kubernetes.Pods.StatefulSetOrdinal.ToString() -> string!
+static Evariops.Kubernetes.Certificates.CertificateAuthority.Create(string! subject, System.TimeSpan lifetime, System.DateTimeOffset now) -> Evariops.Kubernetes.Certificates.CertificateAuthority!
+static Evariops.Kubernetes.Certificates.CertificateAuthority.FromPem(Evariops.Kubernetes.Certificates.PemPair! pem) -> Evariops.Kubernetes.Certificates.CertificateAuthority!
+static Evariops.Kubernetes.Certificates.LeafRequest.operator !=(Evariops.Kubernetes.Certificates.LeafRequest? left, Evariops.Kubernetes.Certificates.LeafRequest? right) -> bool
+static Evariops.Kubernetes.Certificates.LeafRequest.operator ==(Evariops.Kubernetes.Certificates.LeafRequest? left, Evariops.Kubernetes.Certificates.LeafRequest? right) -> bool
+static Evariops.Kubernetes.Certificates.MountedCertificate.Open(string! directory, Evariops.Kubernetes.Certificates.MountedCertificateOptions? options = null) -> Evariops.Kubernetes.Certificates.MountedCertificate!
+static Evariops.Kubernetes.Certificates.MountedCertificateOptions.Default.get -> Evariops.Kubernetes.Certificates.MountedCertificateOptions!
+static Evariops.Kubernetes.Certificates.MountedCertificateOptions.operator !=(Evariops.Kubernetes.Certificates.MountedCertificateOptions? left, Evariops.Kubernetes.Certificates.MountedCertificateOptions? right) -> bool
+static Evariops.Kubernetes.Certificates.MountedCertificateOptions.operator ==(Evariops.Kubernetes.Certificates.MountedCertificateOptions? left, Evariops.Kubernetes.Certificates.MountedCertificateOptions? right) -> bool
+static Evariops.Kubernetes.Certificates.PemPair.operator !=(Evariops.Kubernetes.Certificates.PemPair? left, Evariops.Kubernetes.Certificates.PemPair? right) -> bool
+static Evariops.Kubernetes.Certificates.PemPair.operator ==(Evariops.Kubernetes.Certificates.PemPair? left, Evariops.Kubernetes.Certificates.PemPair? right) -> bool
+static Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.operator !=(Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions? left, Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions? right) -> bool
+static Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions.operator ==(Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions? left, Evariops.Kubernetes.Certificates.SecretBackedAuthorityOptions? right) -> bool
 static Evariops.Kubernetes.Coordination.CasResult<TValue>.operator !=(Evariops.Kubernetes.Coordination.CasResult<TValue> left, Evariops.Kubernetes.Coordination.CasResult<TValue> right) -> bool
 static Evariops.Kubernetes.Coordination.CasResult<TValue>.operator ==(Evariops.Kubernetes.Coordination.CasResult<TValue> left, Evariops.Kubernetes.Coordination.CasResult<TValue> right) -> bool
 static Evariops.Kubernetes.Coordination.ExecutionEpoch.PodOf(string! epoch) -> string?
@@ -303,9 +519,33 @@ static Evariops.Kubernetes.Coordination.OperationLockOptions.operator !=(Evariop
 static Evariops.Kubernetes.Coordination.OperationLockOptions.operator ==(Evariops.Kubernetes.Coordination.OperationLockOptions? left, Evariops.Kubernetes.Coordination.OperationLockOptions? right) -> bool
 static Evariops.Kubernetes.Coordination.OperationLockResult<T>.operator !=(Evariops.Kubernetes.Coordination.OperationLockResult<T> left, Evariops.Kubernetes.Coordination.OperationLockResult<T> right) -> bool
 static Evariops.Kubernetes.Coordination.OperationLockResult<T>.operator ==(Evariops.Kubernetes.Coordination.OperationLockResult<T> left, Evariops.Kubernetes.Coordination.OperationLockResult<T> right) -> bool
+static Evariops.Kubernetes.Pods.ContainerLimits.operator !=(Evariops.Kubernetes.Pods.ContainerLimits? left, Evariops.Kubernetes.Pods.ContainerLimits? right) -> bool
+static Evariops.Kubernetes.Pods.ContainerLimits.operator ==(Evariops.Kubernetes.Pods.ContainerLimits? left, Evariops.Kubernetes.Pods.ContainerLimits? right) -> bool
+static Evariops.Kubernetes.Pods.ContainerLimits.Read(string? ephemeralStorageVariable = "EPHEMERAL_STORAGE_LIMIT") -> Evariops.Kubernetes.Pods.ContainerLimits!
+static Evariops.Kubernetes.Pods.CpuQuota.operator !=(Evariops.Kubernetes.Pods.CpuQuota left, Evariops.Kubernetes.Pods.CpuQuota right) -> bool
+static Evariops.Kubernetes.Pods.CpuQuota.operator ==(Evariops.Kubernetes.Pods.CpuQuota left, Evariops.Kubernetes.Pods.CpuQuota right) -> bool
+static Evariops.Kubernetes.Pods.MountedSecret.Open(string! directory, Evariops.Kubernetes.Pods.MountedSecretOptions? options = null) -> Evariops.Kubernetes.Pods.MountedSecret<Evariops.Kubernetes.Pods.MountedSecretContent!>!
+static Evariops.Kubernetes.Pods.MountedSecret.Read(string! directory) -> Evariops.Kubernetes.Pods.MountedSecretContent!
+static Evariops.Kubernetes.Pods.MountedSecret<T>.Open(string! directory, System.Func<Evariops.Kubernetes.Pods.MountedSecretContent!, T!>! read, Evariops.Kubernetes.Pods.MountedSecretOptions? options = null) -> Evariops.Kubernetes.Pods.MountedSecret<T!>!
+static Evariops.Kubernetes.Pods.MountedSecretOptions.Default.get -> Evariops.Kubernetes.Pods.MountedSecretOptions!
+static Evariops.Kubernetes.Pods.MountedSecretOptions.operator !=(Evariops.Kubernetes.Pods.MountedSecretOptions? left, Evariops.Kubernetes.Pods.MountedSecretOptions? right) -> bool
+static Evariops.Kubernetes.Pods.MountedSecretOptions.operator ==(Evariops.Kubernetes.Pods.MountedSecretOptions? left, Evariops.Kubernetes.Pods.MountedSecretOptions? right) -> bool
+static Evariops.Kubernetes.Pods.PodIdentity.FromEnvironment(Evariops.Kubernetes.Pods.PodIdentityVariables? variables = null) -> Evariops.Kubernetes.Pods.PodIdentity!
+static Evariops.Kubernetes.Pods.PodIdentity.operator !=(Evariops.Kubernetes.Pods.PodIdentity? left, Evariops.Kubernetes.Pods.PodIdentity? right) -> bool
+static Evariops.Kubernetes.Pods.PodIdentity.operator ==(Evariops.Kubernetes.Pods.PodIdentity? left, Evariops.Kubernetes.Pods.PodIdentity? right) -> bool
+static Evariops.Kubernetes.Pods.PodIdentity.TryFromEnvironment(Evariops.Kubernetes.Pods.PodIdentityVariables? variables = null) -> Evariops.Kubernetes.Pods.PodIdentity?
+static Evariops.Kubernetes.Pods.PodIdentityVariables.Default.get -> Evariops.Kubernetes.Pods.PodIdentityVariables!
+static Evariops.Kubernetes.Pods.PodIdentityVariables.operator !=(Evariops.Kubernetes.Pods.PodIdentityVariables? left, Evariops.Kubernetes.Pods.PodIdentityVariables? right) -> bool
+static Evariops.Kubernetes.Pods.PodIdentityVariables.operator ==(Evariops.Kubernetes.Pods.PodIdentityVariables? left, Evariops.Kubernetes.Pods.PodIdentityVariables? right) -> bool
+static Evariops.Kubernetes.Pods.StatefulSetOrdinal.operator !=(Evariops.Kubernetes.Pods.StatefulSetOrdinal left, Evariops.Kubernetes.Pods.StatefulSetOrdinal right) -> bool
+static Evariops.Kubernetes.Pods.StatefulSetOrdinal.operator ==(Evariops.Kubernetes.Pods.StatefulSetOrdinal left, Evariops.Kubernetes.Pods.StatefulSetOrdinal right) -> bool
+static Evariops.Kubernetes.Pods.StatefulSetOrdinal.TryParse(string? podName, out Evariops.Kubernetes.Pods.StatefulSetOrdinal ordinal) -> bool
 ~override Evariops.Kubernetes.Coordination.CasResult<TValue>.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Coordination.CasResult<TValue>.ToString() -> string
 ~override Evariops.Kubernetes.Coordination.OperationLockHolder.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Coordination.OperationLockHolder.ToString() -> string
 ~override Evariops.Kubernetes.Coordination.OperationLockResult<T>.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Coordination.OperationLockResult<T>.ToString() -> string
+~override Evariops.Kubernetes.Pods.CpuQuota.Equals(object obj) -> bool
+~override Evariops.Kubernetes.Pods.CpuQuota.ToString() -> string
+~override Evariops.Kubernetes.Pods.StatefulSetOrdinal.Equals(object obj) -> bool

@@ -63,6 +63,7 @@ public static partial class ContractSuite
         new("an operation lock decided on a stale copy is refused", ContractTarget.Both, OperationLockStale),
         new("an execution epoch judges a silent epoch and deletes it past retention", ContractTarget.Both, EpochJudges),
         new("a heartbeat lease is created, then renewed by a patch", ContractTarget.Both, Heartbeat),
+        new("an authority kept in a Secret issues, keeps and renews a leaf", ContractTarget.Both, SecretBackedAuthorityCase),
     ];
 
     private static V1ConfigMap ConfigMap(ContractContext context, string name, Dictionary<string, string>? labels = null)

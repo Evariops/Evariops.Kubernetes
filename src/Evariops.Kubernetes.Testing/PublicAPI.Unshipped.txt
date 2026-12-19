@@ -45,6 +45,12 @@ Evariops.Kubernetes.Testing.FakeLeadership.LeaderSince.get -> System.DateTimeOff
 Evariops.Kubernetes.Testing.FakeLeadership.Revoke() -> void
 Evariops.Kubernetes.Testing.FakeLeadership.Term.get -> Evariops.Kubernetes.Coordination.LeadershipTerm?
 Evariops.Kubernetes.Testing.FakeLeadership.WaitForLeadershipAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Testing.FakeSecretVolume
+Evariops.Kubernetes.Testing.FakeSecretVolume.Directory.get -> string!
+Evariops.Kubernetes.Testing.FakeSecretVolume.Dispose() -> void
+Evariops.Kubernetes.Testing.FakeSecretVolume.FakeSecretVolume(System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>! entries, System.TimeProvider? time = null) -> void
+Evariops.Kubernetes.Testing.FakeSecretVolume.Version.get -> string!
+Evariops.Kubernetes.Testing.FakeSecretVolume.Write(System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>! entries) -> void
 Evariops.Kubernetes.Testing.FakeServiceAccount
 Evariops.Kubernetes.Testing.FakeServiceAccount.CaPem.get -> string!
 Evariops.Kubernetes.Testing.FakeServiceAccount.Directory.get -> string!
