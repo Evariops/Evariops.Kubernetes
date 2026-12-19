@@ -139,11 +139,14 @@ internal sealed class FakeRequest
 
     public string? ContentType { get; init; }
 
+    /// <summary>The <c>Accept</c> header: <c>as=PartialObjectMetadata</c> asks for the metadata alone.</summary>
+    public string? Accept { get; init; }
+
     public required byte[] Body { get; init; }
 
     public string? QueryValue(string name) => Query.TryGetValue(name, out string? value) ? value : null;
 
-    public static FakeRequest Parse(HttpMethod method, Uri uri, string? contentType, byte[] body)
+    public static FakeRequest Parse(HttpMethod method, Uri uri, string? contentType, byte[] body, string? accept = null)
     {
         var query = new Dictionary<string, string>(StringComparer.Ordinal);
         string rawQuery = uri.Query.TrimStart('?');
@@ -176,7 +179,7 @@ internal sealed class FakeRequest
         }
         else
         {
-            return new FakeRequest { Method = method.Method, Query = query, ContentType = contentType, Body = body };
+            return new FakeRequest { Method = method.Method, Query = query, ContentType = contentType, Body = body, Accept = accept };
         }
         string? ns = null;
         int remaining = segments.Length - index;
@@ -188,6 +191,7 @@ internal sealed class FakeRequest
         return new FakeRequest
         {
             Method = method.Method,
+            Accept = accept,
             Group = group,
             Version = version,
             Namespace = ns,

@@ -33,8 +33,8 @@ public sealed partial class FakeApiServer
             return (request.Method, request.Name) switch
             {
                 ("GET", null) when request.QueryValue("watch") is "true" or "1" => StatusResult(HttpStatusCode.MethodNotAllowed, "MethodNotAllowed", "watch is not served by this fake yet"),
-                ("GET", null) => List(descriptor, request),
-                ("GET", { } name) => Get(descriptor, request.Namespace, name, request.Subresource),
+                ("GET", null) => AsMetadata(List(descriptor, request), request, list: true),
+                ("GET", { } name) => AsMetadata(Get(descriptor, request.Namespace, name, request.Subresource), request, list: false),
                 ("POST", null) => Create(descriptor, request),
                 ("PUT", { } name) => Update(descriptor, request, name),
                 ("PATCH", { } name) => PatchObject(descriptor, request, name),
@@ -56,6 +56,50 @@ public sealed partial class FakeApiServer
         }
         JsonObject body = subresource == "scale" ? ScaleOf(descriptor, stored) : (JsonObject)stored.DeepClone();
         return new FakeResult(HttpStatusCode.OK, body, AfterRead: new ResourceKey(ns, name));
+    }
+
+    // As the API server answers an Accept of application/json;as=PartialObjectMetadata[List];g=meta.k8s.io;v=v1: the
+    // metadata alone, each item typed; 406 when the form does not fit the request (seen on 1.38).
+    private static FakeResult AsMetadata(FakeResult result, FakeRequest request, bool list)
+    {
+        string? asked = request.Accept is { } accept && accept.Contains("as=PartialObjectMetadataList", StringComparison.Ordinal) ? "PartialObjectMetadataList"
+            : request.Accept is { } single && single.Contains("as=PartialObjectMetadata", StringComparison.Ordinal) ? "PartialObjectMetadata"
+            : null;
+        if (asked is null || result.Body is not { } body || result.Status != HttpStatusCode.OK)
+        {
+            return result;
+        }
+        if (list != (asked == "PartialObjectMetadataList"))
+        {
+            return StatusResult(HttpStatusCode.NotAcceptable, "NotAcceptable", list
+                ? "you requested PartialObjectMetadata, but the requested object is a list"
+                : "you requested PartialObjectMetadataList, but the requested object is not a list");
+        }
+        static JsonObject Partial(JsonNode? metadata) => new()
+        {
+            ["kind"] = "PartialObjectMetadata",
+            ["apiVersion"] = "meta.k8s.io/v1",
+            ["metadata"] = metadata?.DeepClone(),
+        };
+        if (!list)
+        {
+            return result with { Body = Partial(body["metadata"]) };
+        }
+        var items = new JsonArray();
+        foreach (JsonNode? item in body["items"]!.AsArray())
+        {
+            items.Add((JsonNode)Partial(item?["metadata"]));
+        }
+        return result with
+        {
+            Body = new JsonObject
+            {
+                ["kind"] = "PartialObjectMetadataList",
+                ["apiVersion"] = "meta.k8s.io/v1",
+                ["metadata"] = body["metadata"]?.DeepClone(),
+                ["items"] = items,
+            },
+        };
     }
 
     private FakeResult List(ResourceDescriptor descriptor, FakeRequest request)

@@ -198,10 +198,12 @@ Evariops.Kubernetes.KubernetesApi.DeleteAsync<T>(string? ns, string! name, Evari
 Evariops.Kubernetes.KubernetesApi.Dispose() -> void
 Evariops.Kubernetes.KubernetesApi.EnumerateAsync<T>(string? ns = null, Evariops.Kubernetes.ListOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<T!>!
 Evariops.Kubernetes.KubernetesApi.GetAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
+Evariops.Kubernetes.KubernetesApi.GetMetadataAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1PartialObjectMetadata?>
 Evariops.Kubernetes.KubernetesApi.GetScaleAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1Scale?>
 Evariops.Kubernetes.KubernetesApi.KubernetesApi(Evariops.Kubernetes.KubernetesApiOptions! options) -> void
 Evariops.Kubernetes.KubernetesApi.ListAllAsync<T>(string? ns = null, Evariops.Kubernetes.ListOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.KubernetesList<T!>!>
 Evariops.Kubernetes.KubernetesApi.ListAsync<T>(string? ns = null, Evariops.Kubernetes.ListOptions? options = null, string? continueToken = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.KubernetesList<T!>!>
+Evariops.Kubernetes.KubernetesApi.ListMetadataAsync<T>(string? ns = null, Evariops.Kubernetes.ListOptions? options = null, string? continueToken = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1PartialObjectMetadataList!>
 Evariops.Kubernetes.KubernetesApi.OptimisticPatchAsync<T>(string? ns, string! name, System.Action<T!, Evariops.Kubernetes.JsonPatchBuilder!>! build, Evariops.Kubernetes.WriteOptions? options = null, int maxAttempts = 5, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
 Evariops.Kubernetes.KubernetesApi.OptimisticUpdateAsync<T>(string? ns, string! name, System.Action<T!>! mutate, Evariops.Kubernetes.WriteOptions? options = null, int maxAttempts = 5, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
 Evariops.Kubernetes.KubernetesApi.OptimisticUpdateStatusAsync<T>(string? ns, string! name, System.Action<T!>! mutate, Evariops.Kubernetes.WriteOptions? options = null, int maxAttempts = 5, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
@@ -2476,6 +2478,24 @@ Evariops.Kubernetes.Models.V1ParamRef.ParameterNotFoundAction.set -> void
 Evariops.Kubernetes.Models.V1ParamRef.Selector.get -> Evariops.Kubernetes.Models.V1LabelSelector?
 Evariops.Kubernetes.Models.V1ParamRef.Selector.set -> void
 Evariops.Kubernetes.Models.V1ParamRef.V1ParamRef() -> void
+Evariops.Kubernetes.Models.V1PartialObjectMetadata
+Evariops.Kubernetes.Models.V1PartialObjectMetadata.ApiVersion.get -> string?
+Evariops.Kubernetes.Models.V1PartialObjectMetadata.ApiVersion.set -> void
+Evariops.Kubernetes.Models.V1PartialObjectMetadata.Kind.get -> string?
+Evariops.Kubernetes.Models.V1PartialObjectMetadata.Kind.set -> void
+Evariops.Kubernetes.Models.V1PartialObjectMetadata.Metadata.get -> Evariops.Kubernetes.Models.V1ObjectMeta?
+Evariops.Kubernetes.Models.V1PartialObjectMetadata.Metadata.set -> void
+Evariops.Kubernetes.Models.V1PartialObjectMetadata.V1PartialObjectMetadata() -> void
+Evariops.Kubernetes.Models.V1PartialObjectMetadataList
+Evariops.Kubernetes.Models.V1PartialObjectMetadataList.ApiVersion.get -> string?
+Evariops.Kubernetes.Models.V1PartialObjectMetadataList.ApiVersion.set -> void
+Evariops.Kubernetes.Models.V1PartialObjectMetadataList.Items.get -> System.Collections.Generic.List<Evariops.Kubernetes.Models.V1PartialObjectMetadata!>?
+Evariops.Kubernetes.Models.V1PartialObjectMetadataList.Items.set -> void
+Evariops.Kubernetes.Models.V1PartialObjectMetadataList.Kind.get -> string?
+Evariops.Kubernetes.Models.V1PartialObjectMetadataList.Kind.set -> void
+Evariops.Kubernetes.Models.V1PartialObjectMetadataList.Metadata.get -> Evariops.Kubernetes.Models.V1ListMeta?
+Evariops.Kubernetes.Models.V1PartialObjectMetadataList.Metadata.set -> void
+Evariops.Kubernetes.Models.V1PartialObjectMetadataList.V1PartialObjectMetadataList() -> void
 Evariops.Kubernetes.Models.V1PersistentVolume
 Evariops.Kubernetes.Models.V1PersistentVolume.ApiVersion.get -> string?
 Evariops.Kubernetes.Models.V1PersistentVolume.ApiVersion.set -> void

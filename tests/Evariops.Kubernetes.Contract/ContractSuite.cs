@@ -33,6 +33,7 @@ public static class ContractSuite
         new("delete of a missing object is false", ContractTarget.Both, DeleteMissing),
         new("lists page and stay consistent", ContractTarget.Both, ListPages),
         new("enumeration streams every page", ContractTarget.Both, EnumeratePages),
+        new("metadata alone, for an object and for a list", ContractTarget.Both, PartialMetadata),
         new("a guarded merge patch on /status is a Conflict when stale", ContractTarget.Both, StaleGuardedStatusPatch),
         new("an optimistic update writes what changed, and nothing when nothing did", ContractTarget.Both, OptimisticUpdate),
         new("an optimistic update starts again after a concurrent write", ContractTarget.Both, OptimisticUpdateConflict),
@@ -287,6 +288,32 @@ public static class ContractSuite
             }
         }
         Check.Equal("e0,e1,e2,e3,e4", string.Join(',', names), "every item, in order, over three pages");
+    }
+
+    private static async Task PartialMetadata(ContractContext c)
+    {
+        var secret = new V1Secret
+        {
+            Metadata = new V1ObjectMeta { Name = "s", Namespace = c.Namespace, Labels = new() { ["app"] = "x" } },
+            StringData = new() { ["password"] = "hidden" },
+        };
+        await c.Api.CreateAsync(secret, cancellationToken: c.CancellationToken);
+        await c.Api.CreateAsync(new V1Secret { Metadata = new V1ObjectMeta { Name = "t", Namespace = c.Namespace } }, cancellationToken: c.CancellationToken);
+
+        V1PartialObjectMetadata? one = await c.Api.GetMetadataAsync<V1Secret>(c.Namespace, "s", c.CancellationToken);
+        Check.Equal("PartialObjectMetadata", one?.Kind, "kind");
+        Check.Equal("meta.k8s.io/v1", one?.ApiVersion, "apiVersion");
+        Check.Equal("x", one?.Metadata?.Labels?["app"], "the labels");
+        Check.True(!string.IsNullOrEmpty(one?.Metadata?.Uid), "the uid");
+        Check.True(await c.Api.GetMetadataAsync<V1Secret>(c.Namespace, "missing", c.CancellationToken) is null, "null for a missing object");
+
+        V1PartialObjectMetadataList page = await c.Api.ListMetadataAsync<V1Secret>(c.Namespace, new ListOptions { Limit = 1 }, cancellationToken: c.CancellationToken);
+        Check.Equal("PartialObjectMetadataList", page.Kind, "list kind");
+        Check.Equal(1, page.Items?.Count, "one item a page");
+        Check.Equal("PartialObjectMetadata", page.Items?[0].Kind, "item kind");
+        Check.True(!string.IsNullOrEmpty(page.Metadata?.Continue), "a continue token");
+        V1PartialObjectMetadataList rest = await c.Api.ListMetadataAsync<V1Secret>(c.Namespace, new ListOptions { Limit = 1 }, page.Metadata!.Continue, c.CancellationToken);
+        Check.Equal("t", rest.Items?[0].Metadata?.Name, "the second page");
     }
 
     private static async Task StaleGuardedStatusPatch(ContractContext c)

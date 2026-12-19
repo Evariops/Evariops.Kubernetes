@@ -220,7 +220,7 @@ public sealed partial class KubernetesApi : IDisposable
     /// in metrics and in its span, <c>k8s patch widgets/status</c> (PLAN §4.6): bounded sets, never a name or a path.
     /// </summary>
     internal async ValueTask<Response> SendAsync(HttpMethod method, string uri, HttpContent? content, RequestKind kind, string verb,
-        string resource, CancellationToken cancellationToken)
+        string resource, CancellationToken cancellationToken, string? accept = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         // One span for the call, retries included; HttpClient adds a span of its own under it for each attempt. No
@@ -237,7 +237,7 @@ public sealed partial class KubernetesApi : IDisposable
         }
         try
         {
-            Response response = await SendCoreAsync(method, uri, content, kind, resource, activity, cancellationToken).ConfigureAwait(false);
+            Response response = await SendCoreAsync(method, uri, content, kind, resource, accept, activity, cancellationToken).ConfigureAwait(false);
             activity?.SetTag("http.response.status_code", (int)response.StatusCode);
             if (activity is not null && (int)response.StatusCode >= 400)
             {
@@ -256,7 +256,7 @@ public sealed partial class KubernetesApi : IDisposable
     }
 
     private async ValueTask<Response> SendCoreAsync(HttpMethod method, string uri, HttpContent? content, RequestKind kind, string resource,
-        Activity? activity, CancellationToken cancellationToken)
+        string? accept, Activity? activity, CancellationToken cancellationToken)
     {
         int attempt = 0;
         bool tokenRefreshed = false;
@@ -299,7 +299,7 @@ public sealed partial class KubernetesApi : IDisposable
             try
             {
                 await AuthorizeAsync(request, token).ConfigureAwait(false);
-                AddHeaders(request);
+                AddHeaders(request, accept);
                 message = await _http.SendAsync(request, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && deadline is not null)
@@ -408,10 +408,10 @@ public sealed partial class KubernetesApi : IDisposable
         request.Headers.Authorization = header;
     }
 
-    private void AddHeaders(HttpRequestMessage request)
+    private void AddHeaders(HttpRequestMessage request, string? accept)
     {
         HttpRequestHeaders headers = request.Headers;
-        headers.TryAddWithoutValidation("Accept", "application/json");
+        headers.TryAddWithoutValidation("Accept", accept ?? "application/json");
         headers.TryAddWithoutValidation("User-Agent", Options.UserAgent);
         if (Options.Impersonate is { } impersonation)
         {

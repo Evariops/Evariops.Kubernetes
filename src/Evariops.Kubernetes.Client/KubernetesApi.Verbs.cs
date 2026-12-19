@@ -45,21 +45,7 @@ public sealed partial class KubernetesApi
         where T : class, IKubernetesResource<T>
     {
         ResourceDescriptor descriptor = T.Descriptor;
-        options ??= ListOptions.Default;
-        var query = new QueryBuilder();
-        query.Add("labelSelector", options.LabelSelector);
-        query.Add("fieldSelector", options.FieldSelector);
-        if (options.Limit > 0)
-        {
-            query.Add("limit", options.Limit);
-        }
-        query.Add("continue", continueToken);
-        if (options.FromCache && continueToken is null)
-        {
-            query.Add("resourceVersion", "0");
-            query.Add("resourceVersionMatch", "NotOlderThan");
-        }
-        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, null, null, query.ToString()), null,
+        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, null, null, ListQuery(options, continueToken)), null,
             RequestKind.Read, "list", descriptor.Plural, cancellationToken).ConfigureAwait(false);
         if (!response.Message.IsSuccessStatusCode)
         {
@@ -107,6 +93,56 @@ public sealed partial class KubernetesApi
             }
             return all;
         }
+    }
+
+    private const string AcceptPartialObjectMetadata = "application/json;as=PartialObjectMetadata;g=meta.k8s.io;v=v1";
+    private const string AcceptPartialObjectMetadataList = "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1";
+
+    /// <summary>
+    /// Reads the metadata of an object, without the rest of it: a Secret's labels without its data, a Pod's owners
+    /// without its spec (PLAN ALLOC-12).
+    /// </summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="ns">The namespace; <see langword="null"/> for a cluster-scoped resource.</param>
+    /// <param name="name">The object's name.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The metadata; <see langword="null"/> when the object does not exist.</returns>
+    public async ValueTask<V1PartialObjectMetadata?> GetMetadataAsync<T>(string? ns, string name, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+    {
+        ResourceDescriptor descriptor = T.Descriptor;
+        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, name, null), null,
+            RequestKind.Read, "get", descriptor.Plural, cancellationToken, AcceptPartialObjectMetadata).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+        if (!response.Message.IsSuccessStatusCode)
+        {
+            throw await ErrorAsync(response, "GET", Describe(descriptor, ns, name)).ConfigureAwait(false);
+        }
+        return await ReadAsync<V1PartialObjectMetadata>(response).ConfigureAwait(false);
+    }
+
+    /// <summary>Reads one page of a list as the metadata of its objects alone.</summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="ns">The namespace; <see langword="null"/> for every namespace, or for a cluster-scoped resource.</param>
+    /// <param name="options">The selectors and the page size.</param>
+    /// <param name="continueToken">The token of the previous page's metadata; <see langword="null"/> for the first page.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The page; its <c>metadata.continue</c> is set when there are more.</returns>
+    public async ValueTask<V1PartialObjectMetadataList> ListMetadataAsync<T>(string? ns = null, ListOptions? options = null, string? continueToken = null,
+        CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+    {
+        ResourceDescriptor descriptor = T.Descriptor;
+        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, null, null, ListQuery(options, continueToken)), null,
+            RequestKind.Read, "list", descriptor.Plural, cancellationToken, AcceptPartialObjectMetadataList).ConfigureAwait(false);
+        if (!response.Message.IsSuccessStatusCode)
+        {
+            throw await ErrorAsync(response, "LIST", Describe(descriptor, ns, null)).ConfigureAwait(false);
+        }
+        return await ReadAsync<V1PartialObjectMetadataList>(response).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -451,6 +487,25 @@ public sealed partial class KubernetesApi
 
     private static string NameOf<T>(T resource) where T : IKubernetesObject
         => resource.Metadata?.Name is { Length: > 0 } name ? name : throw new ArgumentException("Set metadata.name.", nameof(resource));
+
+    private static string? ListQuery(ListOptions? options, string? continueToken)
+    {
+        options ??= ListOptions.Default;
+        var query = new QueryBuilder();
+        query.Add("labelSelector", options.LabelSelector);
+        query.Add("fieldSelector", options.FieldSelector);
+        if (options.Limit > 0)
+        {
+            query.Add("limit", options.Limit);
+        }
+        query.Add("continue", continueToken);
+        if (options.FromCache && continueToken is null)
+        {
+            query.Add("resourceVersion", "0");
+            query.Add("resourceVersionMatch", "NotOlderThan");
+        }
+        return query.ToString();
+    }
 
     private static string Describe(ResourceDescriptor descriptor, string? ns, string? name, string? subresource = null)
         => name is null

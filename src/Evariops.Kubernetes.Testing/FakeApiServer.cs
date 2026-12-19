@@ -163,7 +163,8 @@ public sealed partial class FakeApiServer : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         byte[] body = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        var parsed = FakeRequest.Parse(request.Method, request.RequestUri!, request.Content?.Headers.ContentType?.MediaType, body);
+        string? accept = request.Headers.TryGetValues("Accept", out IEnumerable<string>? values) ? string.Join(",", values) : null;
+        var parsed = FakeRequest.Parse(request.Method, request.RequestUri!, request.Content?.Headers.ContentType?.MediaType, body, accept);
 
         FakeFault? fault = null;
         if (_faults.TryPeek(out FakeFault? candidate) && candidate.Matches(request.Method.Method, parsed.Plural))
