@@ -166,6 +166,31 @@ Evariops.Kubernetes.IKubernetesObject.Metadata.get -> Evariops.Kubernetes.Models
 Evariops.Kubernetes.IKubernetesObject.Metadata.set -> void
 Evariops.Kubernetes.IKubernetesResource<TSelf>
 Evariops.Kubernetes.IKubernetesResource<TSelf>.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
+Evariops.Kubernetes.InformerListMode
+Evariops.Kubernetes.InformerListMode.Paginated = 1 -> Evariops.Kubernetes.InformerListMode
+Evariops.Kubernetes.InformerListMode.Streamed = 0 -> Evariops.Kubernetes.InformerListMode
+Evariops.Kubernetes.InformerOptions
+Evariops.Kubernetes.InformerOptions.<Clone>$() -> Evariops.Kubernetes.InformerOptions!
+Evariops.Kubernetes.InformerOptions.BookmarkInterval.get -> System.TimeSpan
+Evariops.Kubernetes.InformerOptions.BookmarkInterval.init -> void
+Evariops.Kubernetes.InformerOptions.Equals(Evariops.Kubernetes.InformerOptions? other) -> bool
+Evariops.Kubernetes.InformerOptions.FieldSelector.get -> string?
+Evariops.Kubernetes.InformerOptions.FieldSelector.init -> void
+Evariops.Kubernetes.InformerOptions.InformerOptions() -> void
+Evariops.Kubernetes.InformerOptions.KeepManagedFields.get -> bool
+Evariops.Kubernetes.InformerOptions.KeepManagedFields.init -> void
+Evariops.Kubernetes.InformerOptions.LabelSelector.get -> string?
+Evariops.Kubernetes.InformerOptions.LabelSelector.init -> void
+Evariops.Kubernetes.InformerOptions.ListMode.get -> Evariops.Kubernetes.InformerListMode
+Evariops.Kubernetes.InformerOptions.ListMode.init -> void
+Evariops.Kubernetes.InformerOptions.Namespace.get -> string?
+Evariops.Kubernetes.InformerOptions.Namespace.init -> void
+Evariops.Kubernetes.InformerOptions.Optional.get -> bool
+Evariops.Kubernetes.InformerOptions.Optional.init -> void
+Evariops.Kubernetes.InformerOptions.PageSize.get -> int
+Evariops.Kubernetes.InformerOptions.PageSize.init -> void
+Evariops.Kubernetes.InformerOptions.WarnAfterFailures.get -> int
+Evariops.Kubernetes.InformerOptions.WarnAfterFailures.init -> void
 Evariops.Kubernetes.Internal.KubernetesSerializationException
 Evariops.Kubernetes.Internal.KubernetesSerializationException.KubernetesSerializationException() -> void
 Evariops.Kubernetes.Internal.KubernetesSerializationException.KubernetesSerializationException(string! message) -> void
@@ -212,6 +237,7 @@ Evariops.Kubernetes.KubernetesApi.EnumerateAsync<T>(string? ns = null, Evariops.
 Evariops.Kubernetes.KubernetesApi.GetAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
 Evariops.Kubernetes.KubernetesApi.GetMetadataAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1PartialObjectMetadata?>
 Evariops.Kubernetes.KubernetesApi.GetScaleAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1Scale?>
+Evariops.Kubernetes.KubernetesApi.Informer<T>(Evariops.Kubernetes.InformerOptions? options = null) -> Evariops.Kubernetes.ResourceInformer<T!>!
 Evariops.Kubernetes.KubernetesApi.KubernetesApi(Evariops.Kubernetes.KubernetesApiOptions! options) -> void
 Evariops.Kubernetes.KubernetesApi.ListAllAsync<T>(string? ns = null, Evariops.Kubernetes.ListOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.KubernetesList<T!>!>
 Evariops.Kubernetes.KubernetesApi.ListAsync<T>(string? ns = null, Evariops.Kubernetes.ListOptions? options = null, string? continueToken = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.KubernetesList<T!>!>
@@ -4289,6 +4315,18 @@ Evariops.Kubernetes.PropagationPolicy.Background = 1 -> Evariops.Kubernetes.Prop
 Evariops.Kubernetes.PropagationPolicy.Default = 0 -> Evariops.Kubernetes.PropagationPolicy
 Evariops.Kubernetes.PropagationPolicy.Foreground = 2 -> Evariops.Kubernetes.PropagationPolicy
 Evariops.Kubernetes.PropagationPolicy.Orphan = 3 -> Evariops.Kubernetes.PropagationPolicy
+Evariops.Kubernetes.ResourceChange<T>
+Evariops.Kubernetes.ResourceChange<T>.Current.get -> T!
+Evariops.Kubernetes.ResourceChange<T>.IsMissedDeletion.get -> bool
+Evariops.Kubernetes.ResourceChange<T>.Key.get -> Evariops.Kubernetes.ResourceKey
+Evariops.Kubernetes.ResourceChange<T>.Kind.get -> Evariops.Kubernetes.ResourceChangeKind
+Evariops.Kubernetes.ResourceChange<T>.Previous.get -> T?
+Evariops.Kubernetes.ResourceChange<T>.ResourceChange() -> void
+Evariops.Kubernetes.ResourceChangeHandler<T>
+Evariops.Kubernetes.ResourceChangeKind
+Evariops.Kubernetes.ResourceChangeKind.Added = 0 -> Evariops.Kubernetes.ResourceChangeKind
+Evariops.Kubernetes.ResourceChangeKind.Deleted = 2 -> Evariops.Kubernetes.ResourceChangeKind
+Evariops.Kubernetes.ResourceChangeKind.Updated = 1 -> Evariops.Kubernetes.ResourceChangeKind
 Evariops.Kubernetes.ResourceDescriptor
 Evariops.Kubernetes.ResourceDescriptor.ApiVersion.get -> string!
 Evariops.Kubernetes.ResourceDescriptor.Group.get -> string!
@@ -4299,6 +4337,22 @@ Evariops.Kubernetes.ResourceDescriptor.ResourceDescriptor(string! group, string!
 Evariops.Kubernetes.ResourceDescriptor.Scope.get -> Evariops.Kubernetes.ResourceScope
 Evariops.Kubernetes.ResourceDescriptor.Subresources.get -> Evariops.Kubernetes.ResourceSubresources
 Evariops.Kubernetes.ResourceDescriptor.Version.get -> string!
+Evariops.Kubernetes.ResourceIndexer<T>
+Evariops.Kubernetes.ResourceIndexers
+Evariops.Kubernetes.ResourceInformer<T>
+Evariops.Kubernetes.ResourceInformer<T>.AddIndex(string! name, Evariops.Kubernetes.ResourceIndexer<T!>! indexer) -> void
+Evariops.Kubernetes.ResourceInformer<T>.Count.get -> int
+Evariops.Kubernetes.ResourceInformer<T>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Evariops.Kubernetes.ResourceInformer<T>.GetByIndex(string! name, string! key) -> System.Collections.Generic.List<T!>!
+Evariops.Kubernetes.ResourceInformer<T>.IsSynced.get -> bool
+Evariops.Kubernetes.ResourceInformer<T>.IsUnavailable.get -> bool
+Evariops.Kubernetes.ResourceInformer<T>.LastObservedAt.get -> System.DateTimeOffset?
+Evariops.Kubernetes.ResourceInformer<T>.Options.get -> Evariops.Kubernetes.InformerOptions!
+Evariops.Kubernetes.ResourceInformer<T>.ResourceVersion.get -> string?
+Evariops.Kubernetes.ResourceInformer<T>.Snapshot() -> System.Collections.Generic.List<T!>!
+Evariops.Kubernetes.ResourceInformer<T>.Subscribe(Evariops.Kubernetes.ResourceChangeHandler<T!>! handler) -> System.IDisposable!
+Evariops.Kubernetes.ResourceInformer<T>.TryGet(string? ns, string! name, out T? value) -> bool
+Evariops.Kubernetes.ResourceInformer<T>.WaitForSyncAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Evariops.Kubernetes.ResourceKey
 Evariops.Kubernetes.ResourceKey.Deconstruct(out string? Namespace, out string! Name) -> void
 Evariops.Kubernetes.ResourceKey.Equals(Evariops.Kubernetes.ResourceKey other) -> bool
@@ -4308,6 +4362,7 @@ Evariops.Kubernetes.ResourceKey.Namespace.get -> string?
 Evariops.Kubernetes.ResourceKey.Namespace.init -> void
 Evariops.Kubernetes.ResourceKey.ResourceKey() -> void
 Evariops.Kubernetes.ResourceKey.ResourceKey(string? Namespace, string! Name) -> void
+Evariops.Kubernetes.ResourcePredicates
 Evariops.Kubernetes.ResourceScope
 Evariops.Kubernetes.ResourceScope.Cluster = 1 -> Evariops.Kubernetes.ResourceScope
 Evariops.Kubernetes.ResourceScope.Namespaced = 0 -> Evariops.Kubernetes.ResourceScope
@@ -4370,6 +4425,9 @@ override Evariops.Kubernetes.ClientRateLimit.ToString() -> string!
 override Evariops.Kubernetes.DeleteOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.DeleteOptions.GetHashCode() -> int
 override Evariops.Kubernetes.DeleteOptions.ToString() -> string!
+override Evariops.Kubernetes.InformerOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.InformerOptions.GetHashCode() -> int
+override Evariops.Kubernetes.InformerOptions.ToString() -> string!
 override Evariops.Kubernetes.KubeconfigContext.Equals(object? obj) -> bool
 override Evariops.Kubernetes.KubeconfigContext.GetHashCode() -> int
 override Evariops.Kubernetes.KubeconfigContext.ToString() -> string!
@@ -4420,6 +4478,9 @@ static Evariops.Kubernetes.DeleteOptions.operator ==(Evariops.Kubernetes.DeleteO
 static Evariops.Kubernetes.Diagnostics.KubernetesTelemetry.ActivitySource.get -> System.Diagnostics.ActivitySource!
 static Evariops.Kubernetes.Diagnostics.KubernetesTelemetry.Meter.get -> System.Diagnostics.Metrics.Meter!
 static Evariops.Kubernetes.Diagnostics.NullKubernetesLog.Instance.get -> Evariops.Kubernetes.Diagnostics.NullKubernetesLog!
+static Evariops.Kubernetes.InformerOptions.Default.get -> Evariops.Kubernetes.InformerOptions!
+static Evariops.Kubernetes.InformerOptions.operator !=(Evariops.Kubernetes.InformerOptions? left, Evariops.Kubernetes.InformerOptions? right) -> bool
+static Evariops.Kubernetes.InformerOptions.operator ==(Evariops.Kubernetes.InformerOptions? left, Evariops.Kubernetes.InformerOptions? right) -> bool
 static Evariops.Kubernetes.JsonPointer.Annotation(string! key) -> string!
 static Evariops.Kubernetes.JsonPointer.Escape(string! segment) -> string!
 static Evariops.Kubernetes.JsonPointer.Label(string! key) -> string!
@@ -4526,15 +4587,21 @@ static Evariops.Kubernetes.Models.V1ValidatingAdmissionPolicyBinding.Descriptor.
 static Evariops.Kubernetes.Models.V1ValidatingWebhookConfiguration.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1VolumeAttachment.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1VolumeAttributesClass.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
+static Evariops.Kubernetes.ResourceIndexers.ByField<T>(System.Func<T!, string?>! field) -> Evariops.Kubernetes.ResourceIndexer<T!>!
+static Evariops.Kubernetes.ResourceIndexers.ByLabel<T>(string! label) -> Evariops.Kubernetes.ResourceIndexer<T!>!
+static Evariops.Kubernetes.ResourceIndexers.ByOwnerUid<T>() -> Evariops.Kubernetes.ResourceIndexer<T!>!
 static Evariops.Kubernetes.ResourceKey.Of(Evariops.Kubernetes.IKubernetesObject! resource) -> Evariops.Kubernetes.ResourceKey
 static Evariops.Kubernetes.ResourceKey.operator !=(Evariops.Kubernetes.ResourceKey left, Evariops.Kubernetes.ResourceKey right) -> bool
 static Evariops.Kubernetes.ResourceKey.operator ==(Evariops.Kubernetes.ResourceKey left, Evariops.Kubernetes.ResourceKey right) -> bool
+static Evariops.Kubernetes.ResourcePredicates.IsSpecChange<T>(in Evariops.Kubernetes.ResourceChange<T!> change) -> bool
 static Evariops.Kubernetes.WatchOptions.Default.get -> Evariops.Kubernetes.WatchOptions!
 static Evariops.Kubernetes.WatchOptions.operator !=(Evariops.Kubernetes.WatchOptions? left, Evariops.Kubernetes.WatchOptions? right) -> bool
 static Evariops.Kubernetes.WatchOptions.operator ==(Evariops.Kubernetes.WatchOptions? left, Evariops.Kubernetes.WatchOptions? right) -> bool
 static Evariops.Kubernetes.WriteOptions.Default.get -> Evariops.Kubernetes.WriteOptions!
 static Evariops.Kubernetes.WriteOptions.operator !=(Evariops.Kubernetes.WriteOptions? left, Evariops.Kubernetes.WriteOptions? right) -> bool
 static Evariops.Kubernetes.WriteOptions.operator ==(Evariops.Kubernetes.WriteOptions? left, Evariops.Kubernetes.WriteOptions? right) -> bool
+virtual Evariops.Kubernetes.ResourceChangeHandler<T>.Invoke(in Evariops.Kubernetes.ResourceChange<T!> change) -> void
+virtual Evariops.Kubernetes.ResourceIndexer<T>.Invoke(T! resource, System.Collections.Generic.List<string!>! keys) -> void
 ~override Evariops.Kubernetes.Authentication.AccessToken.Equals(object obj) -> bool
 override Evariops.Kubernetes.Authentication.AccessToken.ToString() -> string!
 ~override Evariops.Kubernetes.KubernetesPatch.Equals(object obj) -> bool

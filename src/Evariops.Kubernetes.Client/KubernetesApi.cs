@@ -79,6 +79,7 @@ public sealed partial class KubernetesApi : IDisposable
         if (!_disposed)
         {
             _disposed = true;
+            StopInformers();
             _http.Dispose();
         }
     }

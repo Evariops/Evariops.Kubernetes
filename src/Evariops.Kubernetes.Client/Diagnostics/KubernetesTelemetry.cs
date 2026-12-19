@@ -27,6 +27,9 @@ public static class KubernetesTelemetry
     internal static readonly Counter<long> WatchEvents = Meter.CreateCounter<long>(
         "k8s.client.watch.events", "{event}", "Events received by the watches, by resource and type.");
 
+    internal static readonly Counter<long> InformerRelists = Meter.CreateCounter<long>(
+        "k8s.client.informer.relists", "{list}", "Lists made again by the informers after a 410, by resource.");
+
     internal static readonly Counter<long> RequestRetries = Meter.CreateCounter<long>(
         "k8s.client.request.retries", "{retry}", "Requests sent again after a throttling, a server error or a lost connection.");
 }
