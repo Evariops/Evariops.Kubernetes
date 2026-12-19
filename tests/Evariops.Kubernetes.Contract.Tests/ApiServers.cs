@@ -113,6 +113,7 @@ public sealed class RealServer : IAsyncDisposable
             RequestTimeout = TimeSpan.FromSeconds(30),
             RateLimit = null,
         };
+        Testing.TargetGuard.Check(options, allowedHosts: null); // a local server, never anything else
         var server = new RealServer(root, version, work, options);
         await server.InstallWidgetsAsync();
         return server;

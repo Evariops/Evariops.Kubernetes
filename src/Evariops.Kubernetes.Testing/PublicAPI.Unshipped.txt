@@ -1,4 +1,5 @@
 #nullable enable
+const Evariops.Kubernetes.Testing.TargetGuard.TargetsVariable = "EVARIOPS_K8S_TEST_TARGETS" -> string!
 Evariops.Kubernetes.Testing.FakeApiServer
 Evariops.Kubernetes.Testing.FakeApiServer.AfterList.get -> System.Action<Evariops.Kubernetes.Testing.FakeApiServer!, Evariops.Kubernetes.ResourceDescriptor!>?
 Evariops.Kubernetes.Testing.FakeApiServer.AfterList.set -> void
@@ -27,6 +28,13 @@ Evariops.Kubernetes.Testing.FakeFaultKind.Hang = 2 -> Evariops.Kubernetes.Testin
 Evariops.Kubernetes.Testing.FakeFaultKind.LoseRequest = 0 -> Evariops.Kubernetes.Testing.FakeFaultKind
 Evariops.Kubernetes.Testing.FakeFaultKind.LoseResponse = 1 -> Evariops.Kubernetes.Testing.FakeFaultKind
 Evariops.Kubernetes.Testing.FakeFaultKind.Status = 3 -> Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeServiceAccount
+Evariops.Kubernetes.Testing.FakeServiceAccount.CaPem.get -> string!
+Evariops.Kubernetes.Testing.FakeServiceAccount.Directory.get -> string!
+Evariops.Kubernetes.Testing.FakeServiceAccount.Dispose() -> void
+Evariops.Kubernetes.Testing.FakeServiceAccount.FakeServiceAccount(string! ns = "default", string! token = "fake-service-account-token") -> void
+Evariops.Kubernetes.Testing.FakeServiceAccount.Options(string! host = "10.96.0.1", int port = 443) -> Evariops.Kubernetes.KubernetesApiOptions!
+Evariops.Kubernetes.Testing.FakeServiceAccount.RotateToken(string! token) -> void
 Evariops.Kubernetes.Testing.FakeWrite
 Evariops.Kubernetes.Testing.FakeWrite.<Clone>$() -> Evariops.Kubernetes.Testing.FakeWrite!
 Evariops.Kubernetes.Testing.FakeWrite.Deconstruct(out string! Verb, out string! Group, out string! Resource, out string? Subresource, out string? Namespace, out string! Name, out string? FieldManager) -> void
@@ -46,12 +54,14 @@ Evariops.Kubernetes.Testing.FakeWrite.Subresource.get -> string?
 Evariops.Kubernetes.Testing.FakeWrite.Subresource.init -> void
 Evariops.Kubernetes.Testing.FakeWrite.Verb.get -> string!
 Evariops.Kubernetes.Testing.FakeWrite.Verb.init -> void
+Evariops.Kubernetes.Testing.KubeApiErrors
 Evariops.Kubernetes.Testing.ManualTimeProvider
 Evariops.Kubernetes.Testing.ManualTimeProvider.Advance(System.TimeSpan delta) -> void
 Evariops.Kubernetes.Testing.ManualTimeProvider.AutoAdvance.get -> bool
 Evariops.Kubernetes.Testing.ManualTimeProvider.AutoAdvance.set -> void
 Evariops.Kubernetes.Testing.ManualTimeProvider.ManualTimeProvider(System.DateTimeOffset? start = null) -> void
 Evariops.Kubernetes.Testing.ManualTimeProvider.SetUtcNow(System.DateTimeOffset value) -> void
+Evariops.Kubernetes.Testing.TargetGuard
 override Evariops.Kubernetes.Testing.FakeWrite.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Testing.FakeWrite.GetHashCode() -> int
 override Evariops.Kubernetes.Testing.FakeWrite.ToString() -> string!
@@ -66,3 +76,15 @@ static Evariops.Kubernetes.Testing.FakeFault.LoseResponse(string? method = null,
 static Evariops.Kubernetes.Testing.FakeFault.Respond(System.Net.HttpStatusCode statusCode, string? method = null, string? resource = null, System.TimeSpan? retryAfter = null) -> Evariops.Kubernetes.Testing.FakeFault!
 static Evariops.Kubernetes.Testing.FakeWrite.operator !=(Evariops.Kubernetes.Testing.FakeWrite? left, Evariops.Kubernetes.Testing.FakeWrite? right) -> bool
 static Evariops.Kubernetes.Testing.FakeWrite.operator ==(Evariops.Kubernetes.Testing.FakeWrite? left, Evariops.Kubernetes.Testing.FakeWrite? right) -> bool
+static Evariops.Kubernetes.Testing.KubeApiErrors.AlreadyExists(Evariops.Kubernetes.ResourceDescriptor! descriptor, string! name) -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.Conflict(Evariops.Kubernetes.ResourceDescriptor! descriptor, string! name) -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.Forbidden(Evariops.Kubernetes.ResourceDescriptor! descriptor, string! verb, string! user, string? ns = null) -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.Gone() -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.Invalid(Evariops.Kubernetes.ResourceDescriptor! descriptor, string! name, params System.ReadOnlySpan<(string! Field, string! Message)> causes) -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.NotFound(Evariops.Kubernetes.ResourceDescriptor! descriptor, string! name) -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.PatchNotApplicable() -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.TooManyRequests(int retryAfterSeconds = 1) -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.Unauthorized() -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.TargetGuard.Check(Evariops.Kubernetes.KubernetesApiOptions! options) -> void
+static Evariops.Kubernetes.Testing.TargetGuard.Check(Evariops.Kubernetes.KubernetesApiOptions! options, string? allowedHosts) -> void
+static Evariops.Kubernetes.Testing.TargetGuard.Connect(string! kubeconfigPath, string? context = null) -> Evariops.Kubernetes.KubernetesApi!

@@ -20,7 +20,7 @@ namespace Evariops.Kubernetes.Testing;
 /// </remarks>
 public sealed partial class FakeApiServer : HttpMessageHandler
 {
-    private static readonly Uri BaseAddress = new("https://fake-api-server.invalid");
+    internal static readonly Uri BaseAddress = new("https://fake-api-server.invalid");
 
     private readonly Lock _lock = new();
     private readonly Dictionary<string, ResourceDescriptor> _resources = new(StringComparer.Ordinal);
