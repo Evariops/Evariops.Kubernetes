@@ -382,7 +382,7 @@ public sealed class ResourceInformer<T> : IAsyncDisposable, IStoppable, IInforme
         return count;
     }
 
-    private void Apply(in WatchEvent<T> next, HashSet<ResourceKey>? seen)
+    internal void Apply(in WatchEvent<T> next, HashSet<ResourceKey>? seen)
     {
         switch (next.Type)
         {

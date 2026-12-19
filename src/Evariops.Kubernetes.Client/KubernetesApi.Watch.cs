@@ -149,7 +149,7 @@ public sealed partial class KubernetesApi
         }
     }
 
-    private static WatchEvent<T> Decode<T>(SimdJsonParser parser, ReadOnlySpan<byte> line)
+    internal static WatchEvent<T> Decode<T>(SimdJsonParser parser, ReadOnlySpan<byte> line)
         where T : class, IKubernetesResource<T>
     {
         if (parser.TryDeserialize(line, out WatchEnvelope<T> envelope) == SimdJsonError.None)
