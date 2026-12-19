@@ -209,7 +209,9 @@ public sealed partial class FakeApiServer : HttpMessageHandler
     {
         var response = new HttpResponseMessage(result.Status)
         {
-            Content = new ByteArrayContent(result.Body is null ? [] : Encoding.UTF8.GetBytes(result.Body.ToJsonString())),
+            Content = result.Content is { } stream
+                ? new StreamContent(stream)
+                : new ByteArrayContent(result.Body is null ? [] : Encoding.UTF8.GetBytes(result.Body.ToJsonString())),
         };
         response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
         if (result.RetryAfter is { } retryAfter)

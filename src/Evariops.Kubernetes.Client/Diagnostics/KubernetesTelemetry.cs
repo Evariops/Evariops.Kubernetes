@@ -24,6 +24,9 @@ public static class KubernetesTelemetry
     internal static readonly Histogram<double> RateLimiterWait = Meter.CreateHistogram<double>(
         "k8s.client.rate_limiter.duration", "s", "Time the requests waited in the client's rate limiter.");
 
+    internal static readonly Counter<long> WatchEvents = Meter.CreateCounter<long>(
+        "k8s.client.watch.events", "{event}", "Events received by the watches, by resource and type.");
+
     internal static readonly Counter<long> RequestRetries = Meter.CreateCounter<long>(
         "k8s.client.request.retries", "{retry}", "Requests sent again after a throttling, a server error or a lost connection.");
 }

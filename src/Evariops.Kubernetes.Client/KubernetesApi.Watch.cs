@@ -1,0 +1,171 @@
+using System.Buffers;
+using System.Diagnostics;
+using System.IO.Pipelines;
+using System.Runtime.CompilerServices;
+using Evariops.Formats.SimdJson;
+using Evariops.Kubernetes.Diagnostics;
+using Evariops.Kubernetes.Internal;
+
+namespace Evariops.Kubernetes;
+
+public sealed partial class KubernetesApi
+{
+    /// <summary>
+    /// Watches a resource: one event per change, as the API server sends them, until the server ends the watch (its
+    /// timeout), the connection drops, or the caller stops enumerating. A raw watch: no list, no reconnection, no
+    /// cache — what an informer is built on (PLAN L2). A 410 arrives as an <see cref="WatchEventType.Error"/> event
+    /// (<see cref="WatchEvent{T}.IsGone"/>) when the stream had started, as a <see cref="KubernetesApiException"/>
+    /// otherwise.
+    /// </summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="ns">The namespace; <see langword="null"/> for every namespace, or for a cluster-scoped resource.</param>
+    /// <param name="options">Selectors, the version to start from, bookmarks, timeout.</param>
+    /// <param name="cancellationToken">Stops the watch.</param>
+    /// <returns>The events.</returns>
+    /// <exception cref="KubernetesApiException">The API server refused the watch.</exception>
+    public async IAsyncEnumerable<WatchEvent<T>> WatchAsync<T>(string? ns = null, WatchOptions? options = null,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+    {
+        ResourceDescriptor descriptor = T.Descriptor;
+        options ??= WatchOptions.Default;
+        var query = new QueryBuilder();
+        query.Add("watch", "1");
+        query.Add("labelSelector", options.LabelSelector);
+        query.Add("fieldSelector", options.FieldSelector);
+        query.Add("resourceVersion", options.ResourceVersion);
+        query.Add("allowWatchBookmarks", options.AllowBookmarks);
+        if (options.Timeout is { } timeout)
+        {
+            query.Add("timeoutSeconds", (long)Math.Ceiling(timeout.TotalSeconds));
+        }
+        if (options.SendInitialEvents)
+        {
+            query.Add("sendInitialEvents", true);
+            query.Add("resourceVersionMatch", "NotOlderThan");
+        }
+        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, null, null, query.ToString()), null,
+            RequestKind.Stream, "watch", descriptor.Plural, cancellationToken).ConfigureAwait(false);
+        if (!response.Message.IsSuccessStatusCode)
+        {
+            throw await ErrorAsync(response, "WATCH", Describe(descriptor, ns, null)).ConfigureAwait(false);
+        }
+
+        Stream stream = await response.Message.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        PipeReader reader = PipeReader.Create(stream, new StreamPipeReaderOptions(bufferSize: 64 * 1024, minimumReadSize: 4 * 1024));
+        // One parser per watch: its buffers fit the largest event of this resource, and stay with the watch alone.
+        var parser = new SimdJsonParser();
+        TagList tags = default;
+        if (KubernetesTelemetry.WatchEvents.Enabled)
+        {
+            tags.Add("k8s.resource", descriptor.Plural);
+        }
+        try
+        {
+            while (true)
+            {
+                ReadResult result = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                ReadOnlySequence<byte> buffer = result.Buffer;
+                while (TryReadLine(ref buffer, out ReadOnlySequence<byte> line))
+                {
+                    if (IsBlank(line))
+                    {
+                        continue;
+                    }
+                    WatchEvent<T> next = Decode<T>(parser, line);
+                    if (KubernetesTelemetry.WatchEvents.Enabled)
+                    {
+                        TagList eventTags = tags;
+                        eventTags.Add("k8s.watch.event", EventNames[(int)next.Type]);
+                        KubernetesTelemetry.WatchEvents.Add(1, eventTags);
+                    }
+                    yield return next;
+                }
+                if (result.IsCompleted)
+                {
+                    if (!IsBlank(buffer))
+                    {
+                        yield return Decode<T>(parser, buffer); // a last event without its newline
+                    }
+                    yield break;
+                }
+                reader.AdvanceTo(buffer.Start, buffer.End);
+            }
+        }
+        finally
+        {
+            await reader.CompleteAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static readonly string[] EventNames = ["ADDED", "MODIFIED", "DELETED", "BOOKMARK", "ERROR"];
+
+    private static bool TryReadLine(ref ReadOnlySequence<byte> buffer, out ReadOnlySequence<byte> line)
+    {
+        SequencePosition? end = buffer.PositionOf((byte)'\n');
+        if (end is null)
+        {
+            line = default;
+            return false;
+        }
+        line = buffer.Slice(0, end.Value);
+        buffer = buffer.Slice(buffer.GetPosition(1, end.Value));
+        return true;
+    }
+
+    private static bool IsBlank(ReadOnlySequence<byte> line)
+    {
+        foreach (ReadOnlyMemory<byte> segment in line)
+        {
+            foreach (byte b in segment.Span)
+            {
+                if (b is not ((byte)' ' or (byte)'\r' or (byte)'\t'))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // A line in one segment is read in place; one across segments is copied into a pooled buffer first (ALLOC-2).
+    private static WatchEvent<T> Decode<T>(SimdJsonParser parser, ReadOnlySequence<byte> line)
+        where T : class, IKubernetesResource<T>
+    {
+        if (line.IsSingleSegment)
+        {
+            return Decode<T>(parser, line.FirstSpan);
+        }
+        int length = checked((int)line.Length);
+        byte[] rented = ArrayPool<byte>.Shared.Rent(length);
+        try
+        {
+            line.CopyTo(rented);
+            return Decode<T>(parser, rented.AsSpan(0, length));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    private static WatchEvent<T> Decode<T>(SimdJsonParser parser, ReadOnlySpan<byte> line)
+        where T : class, IKubernetesResource<T>
+    {
+        if (parser.TryDeserialize(line, out WatchEnvelope<T> envelope) == SimdJsonError.None)
+        {
+            return envelope.Event;
+        }
+        string detail;
+        try
+        {
+            parser.Deserialize<WatchEnvelope<T>>(line);
+            detail = "unreadable";
+        }
+        catch (SimdJsonException exception)
+        {
+            detail = exception.Message;
+        }
+        throw new KubernetesSerializationException($"A watch event of {T.Descriptor} does not read: {detail}");
+    }
+}

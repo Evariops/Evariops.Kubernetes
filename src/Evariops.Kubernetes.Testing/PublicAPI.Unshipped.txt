@@ -1,9 +1,15 @@
 #nullable enable
 Evariops.Kubernetes.Testing.FakeApiServer
+Evariops.Kubernetes.Testing.FakeApiServer.ActiveWatches.get -> int
 Evariops.Kubernetes.Testing.FakeApiServer.AfterList.get -> System.Action<Evariops.Kubernetes.Testing.FakeApiServer!, Evariops.Kubernetes.ResourceDescriptor!>?
 Evariops.Kubernetes.Testing.FakeApiServer.AfterList.set -> void
 Evariops.Kubernetes.Testing.FakeApiServer.AfterRead.get -> System.Action<Evariops.Kubernetes.Testing.FakeApiServer!, Evariops.Kubernetes.ResourceKey>?
 Evariops.Kubernetes.Testing.FakeApiServer.AfterRead.set -> void
+Evariops.Kubernetes.Testing.FakeApiServer.BookmarkInterval.get -> System.TimeSpan?
+Evariops.Kubernetes.Testing.FakeApiServer.BookmarkInterval.set -> void
+Evariops.Kubernetes.Testing.FakeApiServer.BreakWatches() -> void
+Evariops.Kubernetes.Testing.FakeApiServer.CloseWatches() -> void
+Evariops.Kubernetes.Testing.FakeApiServer.Compact() -> void
 Evariops.Kubernetes.Testing.FakeApiServer.Count<T>() -> int
 Evariops.Kubernetes.Testing.FakeApiServer.CreateClient(System.Func<Evariops.Kubernetes.KubernetesApiOptions!, Evariops.Kubernetes.KubernetesApiOptions!>? configure = null) -> Evariops.Kubernetes.KubernetesApi!
 Evariops.Kubernetes.Testing.FakeApiServer.FakeApiServer(System.TimeProvider? time = null) -> void
@@ -13,6 +19,8 @@ Evariops.Kubernetes.Testing.FakeApiServer.Register(Evariops.Kubernetes.ResourceD
 Evariops.Kubernetes.Testing.FakeApiServer.Register<T>() -> void
 Evariops.Kubernetes.Testing.FakeApiServer.ResourceVersion.get -> long
 Evariops.Kubernetes.Testing.FakeApiServer.Seed<T>(T! resource) -> T!
+Evariops.Kubernetes.Testing.FakeApiServer.SendBookmarks() -> void
+Evariops.Kubernetes.Testing.FakeApiServer.SendWatchError(System.Net.HttpStatusCode code = System.Net.HttpStatusCode.Gone) -> void
 Evariops.Kubernetes.Testing.FakeApiServer.Time.get -> System.TimeProvider!
 Evariops.Kubernetes.Testing.FakeApiServer.Writes.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Testing.FakeWrite!>!
 Evariops.Kubernetes.Testing.FakeFault

@@ -32,7 +32,7 @@ public sealed partial class FakeApiServer
         {
             return (request.Method, request.Name) switch
             {
-                ("GET", null) when request.QueryValue("watch") is "true" or "1" => StatusResult(HttpStatusCode.MethodNotAllowed, "MethodNotAllowed", "watch is not served by this fake yet"),
+                ("GET", null) when request.QueryValue("watch") is "true" or "1" => Watch(descriptor, request),
                 ("GET", null) => AsMetadata(List(descriptor, request), request, list: true),
                 ("GET", { } name) => AsMetadata(Get(descriptor, request.Namespace, name, request.Subresource), request, list: false),
                 ("POST", null) => Create(descriptor, request),
@@ -229,6 +229,7 @@ public sealed partial class FakeApiServer
         }
         metadata["resourceVersion"] = NextResourceVersion();
         _objects[key] = json;
+        Emit("ADDED", descriptor, key, null, json);
         return new FakeResult(HttpStatusCode.Created, (JsonObject)json.DeepClone());
     }
 
@@ -451,9 +452,11 @@ public sealed partial class FakeApiServer
         if (deleting && Finalizers(metadata).Count == 0)
         {
             _objects.Remove(key);
+            Emit("DELETED", descriptor, key, stored, next);
             return new FakeResult(HttpStatusCode.OK, next);
         }
         _objects[key] = next;
+        Emit("MODIFIED", descriptor, key, stored, next);
         return new FakeResult(HttpStatusCode.OK, (JsonObject)next.DeepClone());
     }
 
@@ -499,10 +502,14 @@ public sealed partial class FakeApiServer
                 metadata["deletionTimestamp"] = Now();
                 metadata["deletionGracePeriodSeconds"] = 0;
                 metadata["resourceVersion"] = NextResourceVersion();
+                Emit("MODIFIED", descriptor, key, stored, stored);
             }
             return new FakeResult(HttpStatusCode.OK, (JsonObject)stored.DeepClone());
         }
         _objects.Remove(key);
+        // The deletion is a change of its own, at a version of its own, as etcd records it.
+        metadata["resourceVersion"] = NextResourceVersion();
+        Emit("DELETED", descriptor, key, stored, stored);
         return new FakeResult(HttpStatusCode.OK, new JsonObject
         {
             ["kind"] = "Status",

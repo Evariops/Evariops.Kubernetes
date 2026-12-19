@@ -116,7 +116,7 @@ internal readonly record struct StoreKey(string Resource, string? Namespace, str
 }
 
 internal readonly record struct FakeResult(HttpStatusCode Status, JsonObject? Body, TimeSpan? RetryAfter = null,
-    ResourceKey? AfterRead = null, ResourceDescriptor? AfterList = null);
+    ResourceKey? AfterRead = null, ResourceDescriptor? AfterList = null, Stream? Content = null);
 
 /// <summary>A request, cut into the parts of the API's paths.</summary>
 internal sealed class FakeRequest

@@ -226,6 +226,7 @@ Evariops.Kubernetes.KubernetesApi.ReplaceAsync<T>(T! resource, Evariops.Kubernet
 Evariops.Kubernetes.KubernetesApi.ReplaceStatusAsync<T>(T! resource, Evariops.Kubernetes.WriteOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T!>
 Evariops.Kubernetes.KubernetesApi.ScaleAsync<T>(string? ns, string! name, int replicas, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1Scale!>
 Evariops.Kubernetes.KubernetesApi.SendAsync(System.Net.Http.HttpMethod! method, string! path, System.Net.Http.HttpContent? content = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Evariops.Kubernetes.KubernetesApi.WatchAsync<T>(string? ns = null, Evariops.Kubernetes.WatchOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Evariops.Kubernetes.WatchEvent<T!>>!
 Evariops.Kubernetes.KubernetesApiException
 Evariops.Kubernetes.KubernetesApiException.IsAlreadyExists.get -> bool
 Evariops.Kubernetes.KubernetesApiException.IsConflict.get -> bool
@@ -4314,6 +4315,36 @@ Evariops.Kubernetes.ResourceSubresources
 Evariops.Kubernetes.ResourceSubresources.None = 0 -> Evariops.Kubernetes.ResourceSubresources
 Evariops.Kubernetes.ResourceSubresources.Scale = 2 -> Evariops.Kubernetes.ResourceSubresources
 Evariops.Kubernetes.ResourceSubresources.Status = 1 -> Evariops.Kubernetes.ResourceSubresources
+Evariops.Kubernetes.WatchEvent<T>
+Evariops.Kubernetes.WatchEvent<T>.IsGone.get -> bool
+Evariops.Kubernetes.WatchEvent<T>.IsInitialEventsEnd.get -> bool
+Evariops.Kubernetes.WatchEvent<T>.Object.get -> T?
+Evariops.Kubernetes.WatchEvent<T>.ResourceVersion.get -> string?
+Evariops.Kubernetes.WatchEvent<T>.Status.get -> Evariops.Kubernetes.Models.V1Status?
+Evariops.Kubernetes.WatchEvent<T>.Type.get -> Evariops.Kubernetes.WatchEventType
+Evariops.Kubernetes.WatchEvent<T>.WatchEvent() -> void
+Evariops.Kubernetes.WatchEventType
+Evariops.Kubernetes.WatchEventType.Added = 0 -> Evariops.Kubernetes.WatchEventType
+Evariops.Kubernetes.WatchEventType.Bookmark = 3 -> Evariops.Kubernetes.WatchEventType
+Evariops.Kubernetes.WatchEventType.Deleted = 2 -> Evariops.Kubernetes.WatchEventType
+Evariops.Kubernetes.WatchEventType.Error = 4 -> Evariops.Kubernetes.WatchEventType
+Evariops.Kubernetes.WatchEventType.Modified = 1 -> Evariops.Kubernetes.WatchEventType
+Evariops.Kubernetes.WatchOptions
+Evariops.Kubernetes.WatchOptions.<Clone>$() -> Evariops.Kubernetes.WatchOptions!
+Evariops.Kubernetes.WatchOptions.AllowBookmarks.get -> bool
+Evariops.Kubernetes.WatchOptions.AllowBookmarks.init -> void
+Evariops.Kubernetes.WatchOptions.Equals(Evariops.Kubernetes.WatchOptions? other) -> bool
+Evariops.Kubernetes.WatchOptions.FieldSelector.get -> string?
+Evariops.Kubernetes.WatchOptions.FieldSelector.init -> void
+Evariops.Kubernetes.WatchOptions.LabelSelector.get -> string?
+Evariops.Kubernetes.WatchOptions.LabelSelector.init -> void
+Evariops.Kubernetes.WatchOptions.ResourceVersion.get -> string?
+Evariops.Kubernetes.WatchOptions.ResourceVersion.init -> void
+Evariops.Kubernetes.WatchOptions.SendInitialEvents.get -> bool
+Evariops.Kubernetes.WatchOptions.SendInitialEvents.init -> void
+Evariops.Kubernetes.WatchOptions.Timeout.get -> System.TimeSpan?
+Evariops.Kubernetes.WatchOptions.Timeout.init -> void
+Evariops.Kubernetes.WatchOptions.WatchOptions() -> void
 Evariops.Kubernetes.WriteOptions
 Evariops.Kubernetes.WriteOptions.<Clone>$() -> Evariops.Kubernetes.WriteOptions!
 Evariops.Kubernetes.WriteOptions.DryRun.get -> bool
@@ -4367,6 +4398,9 @@ override Evariops.Kubernetes.Models.ResourceQuantity.ToString() -> string!
 override Evariops.Kubernetes.ResourceDescriptor.ToString() -> string!
 override Evariops.Kubernetes.ResourceKey.GetHashCode() -> int
 override Evariops.Kubernetes.ResourceKey.ToString() -> string!
+override Evariops.Kubernetes.WatchOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.WatchOptions.GetHashCode() -> int
+override Evariops.Kubernetes.WatchOptions.ToString() -> string!
 override Evariops.Kubernetes.WriteOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.WriteOptions.GetHashCode() -> int
 override Evariops.Kubernetes.WriteOptions.ToString() -> string!
@@ -4495,6 +4529,9 @@ static Evariops.Kubernetes.Models.V1VolumeAttributesClass.Descriptor.get -> Evar
 static Evariops.Kubernetes.ResourceKey.Of(Evariops.Kubernetes.IKubernetesObject! resource) -> Evariops.Kubernetes.ResourceKey
 static Evariops.Kubernetes.ResourceKey.operator !=(Evariops.Kubernetes.ResourceKey left, Evariops.Kubernetes.ResourceKey right) -> bool
 static Evariops.Kubernetes.ResourceKey.operator ==(Evariops.Kubernetes.ResourceKey left, Evariops.Kubernetes.ResourceKey right) -> bool
+static Evariops.Kubernetes.WatchOptions.Default.get -> Evariops.Kubernetes.WatchOptions!
+static Evariops.Kubernetes.WatchOptions.operator !=(Evariops.Kubernetes.WatchOptions? left, Evariops.Kubernetes.WatchOptions? right) -> bool
+static Evariops.Kubernetes.WatchOptions.operator ==(Evariops.Kubernetes.WatchOptions? left, Evariops.Kubernetes.WatchOptions? right) -> bool
 static Evariops.Kubernetes.WriteOptions.Default.get -> Evariops.Kubernetes.WriteOptions!
 static Evariops.Kubernetes.WriteOptions.operator !=(Evariops.Kubernetes.WriteOptions? left, Evariops.Kubernetes.WriteOptions? right) -> bool
 static Evariops.Kubernetes.WriteOptions.operator ==(Evariops.Kubernetes.WriteOptions? left, Evariops.Kubernetes.WriteOptions? right) -> bool

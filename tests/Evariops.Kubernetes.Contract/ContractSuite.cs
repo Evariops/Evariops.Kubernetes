@@ -40,6 +40,9 @@ public static class ContractSuite
         new("an optimistic status update sends the status only", ContractTarget.Both, OptimisticStatusUpdate),
         new("an optimistic JSON patch starts again when its test fails", ContractTarget.Both, OptimisticJsonPatch),
         new("an optimistic update does not retry a validation error", ContractTarget.Both, OptimisticValidation),
+        new("a watch from a list's version sends each change, in order", ContractTarget.Both, WatchChanges),
+        new("a watch with a selector sees objects come and go", ContractTarget.Both, WatchSelector),
+        new("a streamed list sends every object, then a bookmark", ContractTarget.Both, WatchStreamedList),
         new("label selectors, full grammar", ContractTarget.Both, LabelSelectors),
         new("field selector on the name", ContractTarget.Both, FieldSelector),
         new("apply creates, merges, and records its field manager", ContractTarget.Both, Apply),
@@ -409,6 +412,75 @@ public static class ContractSuite
             (m.Metadata!.Annotations ??= [])["~bad"] = "x";
         }, cancellationToken: c.CancellationToken).AsTask(), e => e.IsInvalid, "422 Invalid");
         Check.Equal(1, calls, "one attempt only");
+    }
+
+    private static async Task WatchChanges(ContractContext c)
+    {
+        string from = (await c.Api.ListAsync<V1ConfigMap>(c.Namespace, cancellationToken: c.CancellationToken)).Metadata!.ResourceVersion!;
+        await using var watch = new WatchProbe<V1ConfigMap>(c.Api, c.Namespace, new WatchOptions { ResourceVersion = from }, c.CancellationToken);
+        V1ConfigMap created = await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        V1ConfigMap patched = await c.Api.PatchAsync<V1ConfigMap>(c.Namespace, "a",
+            KubernetesPatch.FromJson(PatchType.Merge, """{"data":{"k":"w"}}"""), cancellationToken: c.CancellationToken);
+        await c.Api.DeleteAsync<V1ConfigMap>(c.Namespace, "a", cancellationToken: c.CancellationToken);
+
+        WatchEvent<V1ConfigMap> added = await watch.NextChangeAsync();
+        Check.Equal(WatchEventType.Added, added.Type, "first event");
+        Check.Equal(created.Metadata!.ResourceVersion, added.ResourceVersion, "the created version");
+        WatchEvent<V1ConfigMap> modified = await watch.NextChangeAsync();
+        Check.Equal(WatchEventType.Modified, modified.Type, "second event");
+        Check.Equal("w", modified.Object?.Data?["k"], "the change in the event");
+        Check.Equal(patched.Metadata!.ResourceVersion, modified.ResourceVersion, "the patched version");
+        WatchEvent<V1ConfigMap> deleted = await watch.NextChangeAsync();
+        Check.Equal(WatchEventType.Deleted, deleted.Type, "third event");
+        Check.Equal("a", deleted.Object?.Metadata?.Name, "the deleted object");
+        Check.True(long.Parse(deleted.ResourceVersion!, System.Globalization.CultureInfo.InvariantCulture)
+            > long.Parse(patched.Metadata.ResourceVersion!, System.Globalization.CultureInfo.InvariantCulture), "a version of its own for the deletion");
+    }
+
+    private static async Task WatchSelector(ContractContext c)
+    {
+        string from = (await c.Api.ListAsync<V1ConfigMap>(c.Namespace, cancellationToken: c.CancellationToken)).Metadata!.ResourceVersion!;
+        await using var watch = new WatchProbe<V1ConfigMap>(c.Api, c.Namespace,
+            new WatchOptions { ResourceVersion = from, LabelSelector = "app=x" }, c.CancellationToken);
+        await c.Api.CreateAsync(ConfigMap(c, "a", new() { ["app"] = "x" }), cancellationToken: c.CancellationToken);
+        await c.Api.CreateAsync(ConfigMap(c, "b", new() { ["app"] = "y" }), cancellationToken: c.CancellationToken);
+        await c.Api.PatchAsync<V1ConfigMap>(c.Namespace, "a", KubernetesPatch.FromJson(PatchType.Merge, """{"metadata":{"labels":{"app":"y"}}}"""), cancellationToken: c.CancellationToken);
+        await c.Api.PatchAsync<V1ConfigMap>(c.Namespace, "b", KubernetesPatch.FromJson(PatchType.Merge, """{"metadata":{"labels":{"app":"x"}}}"""), cancellationToken: c.CancellationToken);
+
+        WatchEvent<V1ConfigMap> first = await watch.NextChangeAsync();
+        Check.Equal("Added a", $"{first.Type} {first.Object?.Metadata?.Name}", "a matches");
+        WatchEvent<V1ConfigMap> second = await watch.NextChangeAsync();
+        Check.Equal("Deleted a", $"{second.Type} {second.Object?.Metadata?.Name}", "a stops matching");
+        Check.Equal("x", second.Object?.Metadata?.Labels?["app"], "the deleted event carries the last state that matched");
+        WatchEvent<V1ConfigMap> third = await watch.NextChangeAsync();
+        Check.Equal("Added b", $"{third.Type} {third.Object?.Metadata?.Name}", "b starts matching");
+    }
+
+    private static async Task WatchStreamedList(ContractContext c)
+    {
+        await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        await c.Api.CreateAsync(ConfigMap(c, "b"), cancellationToken: c.CancellationToken);
+        await using var watch = new WatchProbe<V1ConfigMap>(c.Api, c.Namespace, new WatchOptions { SendInitialEvents = true }, c.CancellationToken);
+        var names = new List<string>();
+        while (true)
+        {
+            WatchEvent<V1ConfigMap> next = await watch.NextAsync();
+            if (next.Type == WatchEventType.Bookmark)
+            {
+                if (next.IsInitialEventsEnd)
+                {
+                    break;
+                }
+                continue;
+            }
+            Check.Equal(WatchEventType.Added, next.Type, "an initial event");
+            names.Add(next.Object!.Metadata!.Name!);
+        }
+        names.Sort(StringComparer.Ordinal);
+        Check.Equal("a,b", string.Join(',', names), "every object before the end of the initial events");
+        await c.Api.CreateAsync(ConfigMap(c, "c"), cancellationToken: c.CancellationToken);
+        WatchEvent<V1ConfigMap> live = await watch.NextChangeAsync();
+        Check.Equal("Added c", $"{live.Type} {live.Object?.Metadata?.Name}", "then the changes");
     }
 
     private static async Task LabelSelectors(ContractContext c)
