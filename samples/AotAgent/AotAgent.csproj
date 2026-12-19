@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The client published in Native AOT, running the contract suite against a real API server (PLAN L0, L1, T5): proof
+    that the client, its generated models and a generated custom resource need no reflection, and the source of the
+    starting AOT budgets (binary size, startup). tools/aot/check.sh publishes and runs it.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <RuntimeIdentifiers>linux-x64;linux-arm64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\tests\Evariops.Kubernetes.Contract\Evariops.Kubernetes.Contract.csproj" />
+  </ItemGroup>
+
+</Project>

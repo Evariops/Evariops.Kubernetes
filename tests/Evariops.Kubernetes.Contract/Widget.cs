@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Evariops.Formats.SimdJson;
+using Evariops.Kubernetes.Models;
 
 namespace Evariops.Kubernetes.Contract;
 
@@ -45,6 +46,30 @@ public sealed partial class WidgetStatus
 /// <summary>The CustomResourceDefinition of <see cref="Widget"/>, which the harness installs on a real API server.</summary>
 public static class WidgetDefinition
 {
+    /// <summary>Creates the CRD, unless it exists, and waits until the API server serves it.</summary>
+    /// <param name="api">A client with the right to create CRDs.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>A task.</returns>
+    public static async Task InstallAsync(KubernetesApi api, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+        V1CustomResourceDefinition definition = SimdJsonSerializer.Deserialize<V1CustomResourceDefinition>(System.Text.Encoding.UTF8.GetBytes(Json))!;
+        await api.CreateIfAbsentAsync(definition, cancellationToken: cancellationToken).ConfigureAwait(false);
+        for (int i = 0; i < 300; i++)
+        {
+            V1CustomResourceDefinition? stored = await api.GetAsync<V1CustomResourceDefinition>(null, definition.Metadata!.Name!, cancellationToken).ConfigureAwait(false);
+            foreach (V1CustomResourceDefinitionCondition condition in stored?.Status?.Conditions ?? [])
+            {
+                if (condition.Type == "Established" && condition.Status == "True")
+                {
+                    return;
+                }
+            }
+            await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+        }
+        throw new InvalidOperationException("The contract's CRD is not established after 30 s.");
+    }
+
     /// <summary>The definition, as JSON.</summary>
     public const string Json = """
         {

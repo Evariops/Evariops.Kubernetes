@@ -13,6 +13,9 @@
     <Project Path="tests/Evariops.Kubernetes.Contract.Tests/Evariops.Kubernetes.Contract.Tests.csproj" />
     <Project Path="tests/Evariops.Kubernetes.SourceGeneration.Tests/Evariops.Kubernetes.SourceGeneration.Tests.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/AotAgent/AotAgent.csproj" />
+  </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/ModelGenerator/ModelGenerator.csproj" />
   </Folder>

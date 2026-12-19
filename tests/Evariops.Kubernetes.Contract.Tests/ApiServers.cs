@@ -122,21 +122,7 @@ public sealed class RealServer : IAsyncDisposable
     private async Task InstallWidgetsAsync()
     {
         using var api = new KubernetesApi(Options);
-        V1CustomResourceDefinition definition = new SimdJsonParser().Deserialize<V1CustomResourceDefinition>(System.Text.Encoding.UTF8.GetBytes(WidgetDefinition.Json))!;
-        await api.CreateAsync(definition);
-        for (int i = 0; i < 100; i++)
-        {
-            V1CustomResourceDefinition? stored = await api.GetAsync<V1CustomResourceDefinition>(null, definition.Metadata!.Name!);
-            foreach (V1CustomResourceDefinitionCondition condition in stored?.Status?.Conditions ?? [])
-            {
-                if (condition.Type == "Established" && condition.Status == "True")
-                {
-                    return;
-                }
-            }
-            await Task.Delay(100);
-        }
-        throw new InvalidOperationException($"The contract's CRD is not established on {Version}.");
+        await WidgetDefinition.InstallAsync(api);
     }
 
     public async ValueTask DisposeAsync()
