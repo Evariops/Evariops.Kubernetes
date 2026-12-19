@@ -32,6 +32,13 @@ public static class ContractSuite
         new("delete honours its uid and version preconditions", ContractTarget.Both, DeletePreconditions),
         new("delete of a missing object is false", ContractTarget.Both, DeleteMissing),
         new("lists page and stay consistent", ContractTarget.Both, ListPages),
+        new("enumeration streams every page", ContractTarget.Both, EnumeratePages),
+        new("a guarded merge patch on /status is a Conflict when stale", ContractTarget.Both, StaleGuardedStatusPatch),
+        new("an optimistic update writes what changed, and nothing when nothing did", ContractTarget.Both, OptimisticUpdate),
+        new("an optimistic update starts again after a concurrent write", ContractTarget.Both, OptimisticUpdateConflict),
+        new("an optimistic status update sends the status only", ContractTarget.Both, OptimisticStatusUpdate),
+        new("an optimistic JSON patch starts again when its test fails", ContractTarget.Both, OptimisticJsonPatch),
+        new("an optimistic update does not retry a validation error", ContractTarget.Both, OptimisticValidation),
         new("label selectors, full grammar", ContractTarget.Both, LabelSelectors),
         new("field selector on the name", ContractTarget.Both, FieldSelector),
         new("apply creates, merges, and records its field manager", ContractTarget.Both, Apply),
@@ -263,6 +270,118 @@ public static class ContractSuite
         }
         Check.Equal(7, ours, "every item over the pages");
         Check.True(string.IsNullOrEmpty(all.Metadata?.Continue), "no continue token left");
+    }
+
+    private static async Task EnumeratePages(ContractContext c)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            await c.Api.CreateAsync(ConfigMap(c, "e" + i), cancellationToken: c.CancellationToken);
+        }
+        var names = new List<string>();
+        await foreach (V1ConfigMap item in c.Api.EnumerateAsync<V1ConfigMap>(c.Namespace, new ListOptions { Limit = 2 }, c.CancellationToken))
+        {
+            if (item.Metadata!.Name!.StartsWith('e'))
+            {
+                names.Add(item.Metadata.Name);
+            }
+        }
+        Check.Equal("e0,e1,e2,e3,e4", string.Join(',', names), "every item, in order, over three pages");
+    }
+
+    private static async Task StaleGuardedStatusPatch(ContractContext c)
+    {
+        Widget created = await c.Api.CreateAsync(NewWidget(c, "w"), cancellationToken: c.CancellationToken);
+        Widget wanted = (await c.Api.GetAsync<Widget>(c.Namespace, "w", c.CancellationToken))!;
+        wanted.Status = new WidgetStatus { Phase = "Ready" };
+        KubernetesPatch patch = MergePatch.DiffGuarded(created, wanted)!.Value;
+        await c.Api.PatchAsync<Widget>(c.Namespace, "w", KubernetesPatch.FromJson(PatchType.Merge, """{"metadata":{"labels":{"moved":"on"}}}"""), cancellationToken: c.CancellationToken);
+        await Check.RefusedAsync(() => c.Api.PatchStatusAsync<Widget>(c.Namespace, "w", patch, cancellationToken: c.CancellationToken).AsTask(),
+            e => e.IsConflict, "409 Conflict on /status");
+    }
+
+    private static async Task OptimisticUpdate(ContractContext c)
+    {
+        V1ConfigMap map = ConfigMap(c, "a");
+        map.Data!["gone"] = "soon";
+        await c.Api.CreateAsync(map, cancellationToken: c.CancellationToken);
+        V1ConfigMap? updated = await c.Api.OptimisticUpdateAsync<V1ConfigMap>(c.Namespace, "a", m =>
+        {
+            m.Data!.Remove("gone");
+            m.Data["k"] = "changed";
+            (m.Metadata!.Labels ??= [])["app"] = "x";
+        }, cancellationToken: c.CancellationToken);
+        Check.Equal("changed", updated?.Data?["k"], "the value changed");
+        Check.True(updated?.Data?.ContainsKey("gone") == false, "the member removed");
+        Check.Equal("x", updated?.Metadata?.Labels?["app"], "the label added");
+
+        V1ConfigMap? same = await c.Api.OptimisticUpdateAsync<V1ConfigMap>(c.Namespace, "a", m => m.Data!["k"] = "changed", cancellationToken: c.CancellationToken);
+        Check.Equal(updated!.Metadata!.ResourceVersion, same?.Metadata?.ResourceVersion, "no write when nothing changed");
+        Check.True(await c.Api.OptimisticUpdateAsync<V1ConfigMap>(c.Namespace, "missing", _ => { }, cancellationToken: c.CancellationToken) is null,
+            "null for a missing object");
+    }
+
+    private static async Task OptimisticUpdateConflict(ContractContext c)
+    {
+        await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        int calls = 0;
+        V1ConfigMap? updated = await c.Api.OptimisticUpdateAsync<V1ConfigMap>(c.Namespace, "a", m =>
+        {
+            if (++calls == 1)
+            {
+                // Another writer gets in between the read and the write.
+                c.Api.PatchAsync<V1ConfigMap>(c.Namespace, "a", KubernetesPatch.FromJson(PatchType.Merge, """{"data":{"other":"first"}}"""),
+                    cancellationToken: c.CancellationToken).AsTask().GetAwaiter().GetResult();
+            }
+            m.Data!["k"] = "mine";
+        }, cancellationToken: c.CancellationToken);
+        Check.Equal(2, calls, "a second attempt");
+        Check.Equal("mine", updated?.Data?["k"], "our change");
+        Check.Equal("first", updated?.Data?["other"], "the other writer's change kept");
+    }
+
+    private static async Task OptimisticStatusUpdate(ContractContext c)
+    {
+        await c.Api.CreateAsync(NewWidget(c, "w", size: 1), cancellationToken: c.CancellationToken);
+        Widget? updated = await c.Api.OptimisticUpdateStatusAsync<Widget>(c.Namespace, "w", w =>
+        {
+            w.Status = new WidgetStatus { Phase = "Ready", Replicas = 1 };
+            w.Spec!.Size = 9;
+        }, cancellationToken: c.CancellationToken);
+        Check.Equal("Ready", updated?.Status?.Phase, "the status written");
+        Check.Equal(1, updated?.Spec?.Size, "the spec not sent");
+        Widget? again = await c.Api.OptimisticUpdateAsync<Widget>(c.Namespace, "w", w => w.Status!.Phase = "Ignored", cancellationToken: c.CancellationToken);
+        Check.Equal(updated!.Metadata!.ResourceVersion, again?.Metadata?.ResourceVersion, "a status change through the object writes nothing");
+    }
+
+    private static async Task OptimisticJsonPatch(ContractContext c)
+    {
+        await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        int calls = 0;
+        V1ConfigMap? patched = await c.Api.OptimisticPatchAsync<V1ConfigMap>(c.Namespace, "a", (m, patch) =>
+        {
+            string seen = m.Data!["k"];
+            if (++calls == 1)
+            {
+                c.Api.PatchAsync<V1ConfigMap>(c.Namespace, "a", KubernetesPatch.FromJson(PatchType.Merge, """{"data":{"k":"moved"}}"""),
+                    cancellationToken: c.CancellationToken).AsTask().GetAwaiter().GetResult();
+            }
+            patch.Test("/data/k", seen).Replace("/data/k", seen + "+1");
+        }, cancellationToken: c.CancellationToken);
+        Check.Equal(2, calls, "a second attempt after the failed test");
+        Check.Equal("moved+1", patched?.Data?["k"], "the patch built on the fresh read");
+    }
+
+    private static async Task OptimisticValidation(ContractContext c)
+    {
+        await c.Api.CreateAsync(ConfigMap(c, "a"), cancellationToken: c.CancellationToken);
+        int calls = 0;
+        await Check.RefusedAsync(() => c.Api.OptimisticUpdateAsync<V1ConfigMap>(c.Namespace, "a", m =>
+        {
+            calls++;
+            (m.Metadata!.Annotations ??= [])["~bad"] = "x";
+        }, cancellationToken: c.CancellationToken).AsTask(), e => e.IsInvalid, "422 Invalid");
+        Check.Equal(1, calls, "one attempt only");
     }
 
     private static async Task LabelSelectors(ContractContext c)

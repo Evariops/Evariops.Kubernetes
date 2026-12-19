@@ -1,0 +1,290 @@
+using System.Buffers;
+using Evariops.Formats.SimdJson;
+using Evariops.Kubernetes.Internal;
+
+namespace Evariops.Kubernetes;
+
+/// <summary>
+/// JSON merge patches (RFC 7386) computed from two states of an object: the values that changed, an explicit
+/// <c>null</c> for each field that went away, arrays whole. Both states go through the model's own serializer, so a
+/// field the model does not know is absent from both and never touched.
+/// </summary>
+/// <remarks>
+/// <c>metadata.managedFields</c> and <c>metadata.resourceVersion</c> are not compared: they change on every write and
+/// say nothing of what the caller changed. Two states that differ only there give no patch, and no write (PLAN L1.2).
+/// </remarks>
+public static class MergePatch
+{
+    [ThreadStatic]
+    private static SimdJsonParser? t_before;
+
+    [ThreadStatic]
+    private static SimdJsonParser? t_after;
+
+    private static ReadOnlySpan<byte> Metadata => "metadata"u8;
+
+    private static ReadOnlySpan<byte> Status => "status"u8;
+
+    /// <summary>The merge patch that turns <paramref name="original"/> into <paramref name="modified"/>.</summary>
+    /// <typeparam name="T">The type of the object.</typeparam>
+    /// <param name="original">The state before.</param>
+    /// <param name="modified">The state after.</param>
+    /// <returns>The patch; <see langword="null"/> when the two states are the same.</returns>
+    public static KubernetesPatch? Diff<T>(T original, T modified)
+        where T : ISimdJsonSerializable<T>
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(modified);
+        return Diff(original, modified, MergeScope.All, null);
+    }
+
+    /// <summary>
+    /// The merge patch that turns <paramref name="original"/> into <paramref name="modified"/>, guarded by the
+    /// original's <c>metadata.resourceVersion</c>: the API server applies it only to that version, and answers 409
+    /// Conflict when the object changed since.
+    /// </summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="original">The state before, as read from the API server.</param>
+    /// <param name="modified">The state after.</param>
+    /// <returns>The patch; <see langword="null"/> when the two states are the same.</returns>
+    /// <exception cref="ArgumentException">The original has no <c>resourceVersion</c>.</exception>
+    public static KubernetesPatch? DiffGuarded<T>(T original, T modified)
+        where T : class, IKubernetesResource<T>
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(modified);
+        string version = original.Metadata?.ResourceVersion is { Length: > 0 } rv
+            ? rv
+            : throw new ArgumentException("The original has no metadata.resourceVersion to guard the patch with.", nameof(original));
+        return Diff(original, modified, MergeScope.All, version);
+    }
+
+    internal static KubernetesPatch? Diff<T>(T original, T modified, MergeScope scope, string? resourceVersion)
+        where T : ISimdJsonSerializable<T>
+    {
+        using var before = new PooledBufferWriter();
+        JsonCodec.Serialize(original, before);
+        using var after = new PooledBufferWriter();
+        JsonCodec.Serialize(modified, after);
+        return Diff(before.WrittenSpan, after.WrittenSpan, scope, resourceVersion);
+    }
+
+    /// <summary>The diff of two serialized states; <paramref name="original"/> is usually captured before a change.</summary>
+    internal static KubernetesPatch? Diff(ReadOnlySpan<byte> original, ReadOnlySpan<byte> modified, MergeScope scope, string? resourceVersion)
+    {
+        // An element is valid until its parser's next parse: two parsers, one per side.
+        SimdJsonElement before = (t_before ??= new SimdJsonParser()).Parse(original);
+        SimdJsonElement after = (t_after ??= new SimdJsonParser()).Parse(modified);
+        if (before.ValueKind != SimdJsonValueKind.Object || after.ValueKind != SimdJsonValueKind.Object)
+        {
+            throw new ArgumentException("A merge patch is computed between two objects.");
+        }
+        if (EquivalentObject(before, after, Level.Root, scope))
+        {
+            return null;
+        }
+        var output = new ArrayBufferWriter<byte>(256);
+        var writer = new SimdJsonWriter(output);
+        writer.WriteStartObject();
+        bool first = true;
+        WriteObjectDiff(before, after, Level.Root, scope, resourceVersion, ref writer, ref first);
+        writer.WriteEndObject();
+        writer.Flush();
+        return new KubernetesPatch(PatchType.Merge, output.WrittenMemory);
+    }
+
+    /// <summary>Whether two states are the same, <c>managedFields</c> and <c>resourceVersion</c> aside.</summary>
+    internal static bool Equivalent(ReadOnlySpan<byte> original, ReadOnlySpan<byte> modified, MergeScope scope)
+    {
+        SimdJsonElement before = (t_before ??= new SimdJsonParser()).Parse(original);
+        SimdJsonElement after = (t_after ??= new SimdJsonParser()).Parse(modified);
+        return before.ValueKind == SimdJsonValueKind.Object && after.ValueKind == SimdJsonValueKind.Object
+            ? EquivalentObject(before, after, Level.Root, scope)
+            : EquivalentValue(before, after, Level.Other, scope);
+    }
+
+    private enum Level
+    {
+        Root,
+        Metadata,
+        Other,
+    }
+
+    private static Level Child(Level level, ReadOnlySpan<byte> name)
+        => level == Level.Root && name.SequenceEqual(Metadata) ? Level.Metadata : Level.Other;
+
+    private static bool Skip(Level level, MergeScope scope, ReadOnlySpan<byte> name)
+    {
+        if (level == Level.Metadata)
+        {
+            return name.SequenceEqual("managedFields"u8) || name.SequenceEqual("resourceVersion"u8);
+        }
+        if (level == Level.Root)
+        {
+            return scope switch
+            {
+                MergeScope.WithoutStatus => name.SequenceEqual(Status),
+                MergeScope.StatusOnly => !name.SequenceEqual(Status),
+                _ => false,
+            };
+        }
+        return false;
+    }
+
+    private static bool IsAbsent(SimdJsonElement value) => value.ValueKind is SimdJsonValueKind.Null or SimdJsonValueKind.Undefined;
+
+    private static bool EquivalentObject(SimdJsonElement a, SimdJsonElement b, Level level, MergeScope scope)
+    {
+        foreach (SimdJsonProperty property in a.EnumerateObject())
+        {
+            if (IsAbsent(property.Value) || Skip(level, scope, property.Utf8Name))
+            {
+                continue;
+            }
+            if (!b.TryGetProperty(property.Utf8Name, out SimdJsonElement other) || IsAbsent(other)
+                || !EquivalentValue(property.Value, other, Child(level, property.Utf8Name), scope))
+            {
+                return false;
+            }
+        }
+        foreach (SimdJsonProperty property in b.EnumerateObject())
+        {
+            if (IsAbsent(property.Value) || Skip(level, scope, property.Utf8Name))
+            {
+                continue;
+            }
+            if (!a.TryGetProperty(property.Utf8Name, out SimdJsonElement other) || IsAbsent(other))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool EquivalentValue(SimdJsonElement a, SimdJsonElement b, Level level, MergeScope scope)
+    {
+        SimdJsonValueKind kind = a.ValueKind;
+        if (kind != b.ValueKind)
+        {
+            return false;
+        }
+        switch (kind)
+        {
+            case SimdJsonValueKind.Object:
+                return EquivalentObject(a, b, level, scope);
+            case SimdJsonValueKind.Array:
+                if (a.GetArrayLength() != b.GetArrayLength())
+                {
+                    return false;
+                }
+                SimdJsonArrayEnumerator right = b.EnumerateArray();
+                foreach (SimdJsonElement left in a.EnumerateArray())
+                {
+                    right.MoveNext();
+                    if (!EquivalentValue(left, right.Current, Level.Other, scope))
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            case SimdJsonValueKind.String:
+                return a.GetUtf8String().SequenceEqual(b.GetUtf8String());
+            case SimdJsonValueKind.Number:
+                return (a.NumberType, b.NumberType) switch
+                {
+                    (SimdJsonNumberType.Int64, SimdJsonNumberType.Int64) => a.GetInt64() == b.GetInt64(),
+                    (SimdJsonNumberType.UInt64, SimdJsonNumberType.UInt64) => a.GetUInt64() == b.GetUInt64(),
+                    _ => a.GetDouble() == b.GetDouble(),
+                };
+            default:
+                return true; // true, false, null: the kind says it all
+        }
+    }
+
+    private static void Separate(ref SimdJsonWriter writer, ref bool first)
+    {
+        if (!first)
+        {
+            writer.WriteRaw(","u8);
+        }
+        first = false;
+    }
+
+    private static void WriteObjectDiff(SimdJsonElement a, SimdJsonElement b, Level level, MergeScope scope, string? resourceVersion,
+        ref SimdJsonWriter writer, ref bool first)
+    {
+        bool metadataWritten = false;
+        foreach (SimdJsonProperty property in a.EnumerateObject())
+        {
+            if (IsAbsent(property.Value) || Skip(level, scope, property.Utf8Name))
+            {
+                continue;
+            }
+            if (!b.TryGetProperty(property.Utf8Name, out SimdJsonElement other) || IsAbsent(other))
+            {
+                Separate(ref writer, ref first);
+                writer.WritePropertyName(property.Utf8Name);
+                writer.WriteNull();
+            }
+        }
+        foreach (SimdJsonProperty property in b.EnumerateObject())
+        {
+            if (IsAbsent(property.Value) || Skip(level, scope, property.Utf8Name))
+            {
+                continue;
+            }
+            ReadOnlySpan<byte> name = property.Utf8Name;
+            Level child = Child(level, name);
+            bool known = a.TryGetProperty(name, out SimdJsonElement previous) && !IsAbsent(previous);
+            if (known && EquivalentValue(previous, property.Value, child, scope))
+            {
+                continue;
+            }
+            Separate(ref writer, ref first);
+            writer.WritePropertyName(name);
+            if (known && previous.ValueKind == SimdJsonValueKind.Object && property.Value.ValueKind == SimdJsonValueKind.Object)
+            {
+                writer.WriteStartObject();
+                bool nestedFirst = true;
+                WriteObjectDiff(previous, property.Value, child, scope, child == Level.Metadata ? resourceVersion : null, ref writer, ref nestedFirst);
+                writer.WriteEndObject();
+            }
+            else
+            {
+                property.Value.WriteTo(ref writer);
+            }
+            metadataWritten |= child == Level.Metadata;
+        }
+        if (resourceVersion is null)
+        {
+            return;
+        }
+        if (level == Level.Metadata)
+        {
+            // The guard: the API server applies the patch to this version only.
+            Separate(ref writer, ref first);
+            writer.WritePropertyName("resourceVersion"u8);
+            writer.WriteString(resourceVersion);
+        }
+        else if (level == Level.Root && !metadataWritten)
+        {
+            Separate(ref writer, ref first);
+            writer.WriteRaw("\"metadata\":{\"resourceVersion\":"u8);
+            writer.WriteString(resourceVersion);
+            writer.WriteRaw("}"u8);
+        }
+    }
+}
+
+/// <summary>Which part of an object a merge patch covers.</summary>
+internal enum MergeScope
+{
+    /// <summary>Everything.</summary>
+    All,
+
+    /// <summary>Everything but <c>status</c>, which the main resource ignores when it has a status subresource.</summary>
+    WithoutStatus,
+
+    /// <summary><c>status</c> alone, for the status subresource, which ignores the rest.</summary>
+    StatusOnly,
+}

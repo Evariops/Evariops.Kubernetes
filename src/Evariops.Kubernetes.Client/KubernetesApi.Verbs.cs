@@ -109,6 +109,34 @@ public sealed partial class KubernetesApi
         }
     }
 
+    /// <summary>
+    /// Reads a list page by page and yields its items as each page comes: one page in memory at a time, however long
+    /// the list. Unlike <see cref="ListAllAsync"/>, a continue token that expires half-way (410) cannot start again
+    /// without yielding items twice: it is thrown, and the caller decides.
+    /// </summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="ns">The namespace; <see langword="null"/> for every namespace, or for a cluster-scoped resource.</param>
+    /// <param name="options">The selectors and the page size.</param>
+    /// <param name="cancellationToken">Cancels the requests.</param>
+    /// <returns>The items.</returns>
+    /// <exception cref="KubernetesApiException">The API server refused a page; <see cref="KubernetesApiException.IsGone"/> when the token expired.</exception>
+    public async IAsyncEnumerable<T> EnumerateAsync<T>(string? ns = null, ListOptions? options = null,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+    {
+        string? next = null;
+        do
+        {
+            KubernetesList<T> page = await ListAsync<T>(ns, options, next, cancellationToken).ConfigureAwait(false);
+            foreach (T item in page.Items)
+            {
+                yield return item;
+            }
+            next = page.Metadata?.Continue;
+        }
+        while (!string.IsNullOrEmpty(next));
+    }
+
     /// <summary>Creates an object, in the namespace its metadata names.</summary>
     /// <typeparam name="T">The resource.</typeparam>
     /// <param name="resource">The object.</param>
