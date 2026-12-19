@@ -41,3 +41,42 @@ public sealed class OperatorAllocationTests
         Assert.Equal(0, bytes);
     }
 }
+
+/// <summary>A pass with nothing to do, through the runtime alone: the resource cached, its finalizer set, a controller that decides nothing.</summary>
+public sealed class IdlePassAllocationTests
+{
+    private sealed class Idle : IEntityController<Models.V1ConfigMap>, IEntityFinalizer<Models.V1ConfigMap>
+    {
+        public string Identifier => "tests.evariops.io/cleanup";
+
+        public ValueTask<ReconcileResult> ReconcileAsync(Models.V1ConfigMap entity, ReconcileContext context) => new(ReconcileResult.Done);
+
+        public ValueTask<ReconcileResult> FinalizeAsync(Models.V1ConfigMap entity, ReconcileContext context) => new(ReconcileResult.Done);
+    }
+
+    [Fact]
+    public async Task A_pass_with_nothing_to_do_allocates_nothing_in_the_engine()
+    {
+        using var server = new Testing.FakeApiServer { BookmarkInterval = null };
+        using KubernetesApi api = server.CreateClient(o => o with { TimeProvider = TimeProvider.System });
+        server.Seed(new Models.V1ConfigMap
+        {
+            Metadata = new Models.V1ObjectMeta { Name = "web", Namespace = "shop", Finalizers = ["tests.evariops.io/cleanup"] },
+        });
+        var idle = new Idle();
+        await using var runtime = new EntityRuntime<Models.V1ConfigMap>(api, idle, idle, options: new EntityRuntimeOptions
+        {
+            Watch = new InformerOptions { Namespace = "shop" },
+        });
+        await runtime.StartManualAsync(TestContext.Current.CancellationToken);
+        ReconcileContext context = runtime.NewContext();
+        var key = new ResourceKey("shop", "web");
+        context.Key = key;
+        context.CancellationToken = CancellationToken.None;
+
+        long bytes = Measure.Bytes(() => Measure.Synchronously(runtime.PassAsync(key, context)));
+
+        Measure.Report($"Idle pass (runtime alone, resync scheduled): {bytes} B");
+        Assert.Equal(Budgets.IdlePass, bytes);
+    }
+}

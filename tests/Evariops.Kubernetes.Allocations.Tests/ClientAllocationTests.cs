@@ -120,4 +120,5 @@ internal static class Budgets
     public const long MergePatchDiff = 448;
     public const long RenewalOverhead = 0;
     public const long WorkQueueKnownKey = 0;
+    public const long IdlePass = 0;
 }

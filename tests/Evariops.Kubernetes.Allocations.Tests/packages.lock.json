@@ -141,6 +141,13 @@
           "Evariops.Formats.SimdJson": "[0.1.0, )"
         }
       },
+      "evariops.kubernetes.testing": {
+        "type": "Project",
+        "dependencies": {
+          "Evariops.Kubernetes": "[1.0.0, )",
+          "Evariops.Kubernetes.Client": "[1.0.0, )"
+        }
+      },
       "Evariops.Formats.SimdJson": {
         "type": "CentralTransitive",
         "requested": "[0.1.0, )",
@@ -286,6 +293,13 @@
         "type": "Project",
         "dependencies": {
           "Evariops.Formats.SimdJson": "[0.1.0, )"
+        }
+      },
+      "evariops.kubernetes.testing": {
+        "type": "Project",
+        "dependencies": {
+          "Evariops.Kubernetes": "[1.0.0, )",
+          "Evariops.Kubernetes.Client": "[1.0.0, )"
         }
       },
       "Evariops.Formats.SimdJson": {

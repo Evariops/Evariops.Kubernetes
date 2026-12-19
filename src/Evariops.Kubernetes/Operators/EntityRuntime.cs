@@ -241,12 +241,19 @@ public sealed class EntityRuntime<T> : IAsyncDisposable
 
     private void Remember(ResourceKey key, T item)
     {
-        if (_lastSeen.TryGetValue(key, out T? previous) && previous.Metadata?.Uid is { } previousUid && previousUid != item.Metadata?.Uid)
+        bool known = _lastSeen.TryGetValue(key, out T? previous);
+        if (known && ReferenceEquals(previous, item))
+        {
+            // The pass of a resource already seen: nothing to write, nothing allocated.
+            return;
+        }
+        if (known && previous!.Metadata?.Uid is { } previousUid && previousUid != item.Metadata?.Uid)
         {
             _keyByUid.TryRemove(previousUid, out _);
         }
         _lastSeen[key] = item;
-        if (item.Metadata?.Uid is { } uid)
+        // A key is a struct: a write of the same value would still allocate a node of the dictionary.
+        if (item.Metadata?.Uid is { } uid && (!_keyByUid.TryGetValue(uid, out ResourceKey indexed) || indexed != key))
         {
             _keyByUid[uid] = key;
         }
