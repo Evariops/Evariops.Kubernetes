@@ -65,7 +65,11 @@ public sealed class ManualTimeProvider : TimeProvider
                 }
                 if (next is null)
                 {
-                    _now = target;
+                    // Never backwards: with AutoAdvance, another advance may have gone further meanwhile.
+                    if (target > _now)
+                    {
+                        _now = target;
+                    }
                     return;
                 }
                 if (next.Due > _now)

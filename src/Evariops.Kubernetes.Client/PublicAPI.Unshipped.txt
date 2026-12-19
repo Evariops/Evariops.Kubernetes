@@ -163,8 +163,8 @@ Evariops.Kubernetes.KubernetesApiException.IsConflict.get -> bool
 Evariops.Kubernetes.KubernetesApiException.IsForbidden.get -> bool
 Evariops.Kubernetes.KubernetesApiException.IsGone.get -> bool
 Evariops.Kubernetes.KubernetesApiException.IsInvalid.get -> bool
-Evariops.Kubernetes.KubernetesApiException.IsJsonPatchTestFailed.get -> bool
 Evariops.Kubernetes.KubernetesApiException.IsNotFound.get -> bool
+Evariops.Kubernetes.KubernetesApiException.IsPatchNotApplicable.get -> bool
 Evariops.Kubernetes.KubernetesApiException.IsTooManyRequests.get -> bool
 Evariops.Kubernetes.KubernetesApiException.IsUnauthorized.get -> bool
 Evariops.Kubernetes.KubernetesApiException.KubernetesApiException() -> void

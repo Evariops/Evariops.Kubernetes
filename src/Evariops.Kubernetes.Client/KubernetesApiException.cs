@@ -71,39 +71,19 @@ public sealed class KubernetesApiException : Exception
     public bool IsTooManyRequests => StatusCode == (HttpStatusCode)429;
 
     /// <summary>422 for a failed validation: the schema, a CEL rule, an admission policy refused the object.</summary>
-    public bool IsInvalid => StatusCode == HttpStatusCode.UnprocessableEntity && !IsJsonPatchTestFailed;
+    public bool IsInvalid => StatusCode == HttpStatusCode.UnprocessableEntity && !IsPatchNotApplicable;
 
     /// <summary>
-    /// 422 because a <c>test</c> operation of a JSON patch failed: the guarded value changed, which a caller retries
-    /// after reading the object again, unlike a validation failure. The API server reports it as a generic 422 whose
-    /// cause carries the JSON patch library's message (<c>testing value … failed: test failed</c>).
+    /// 422 because a JSON patch does not apply to the object as it now is: a <c>test</c> operation failed, or a path it
+    /// removes or replaces is gone. The guarded state changed, which a caller resolves by reading the object again,
+    /// unlike a validation failure. The API server tells these apart from validation only by its generic message,
+    /// without details (verified against kube-apiserver 1.38).
     /// </summary>
-    public bool IsJsonPatchTestFailed
-    {
-        get
-        {
-            if (StatusCode != HttpStatusCode.UnprocessableEntity || Status is null)
-            {
-                return false;
-            }
-            if (IsPatchTestMessage(Status.Message))
-            {
-                return true;
-            }
-            if (Status.Details?.Causes is { } causes)
-            {
-                foreach (V1StatusCause cause in causes)
-                {
-                    if (IsPatchTestMessage(cause.Message))
-                    {
-                        return true;
-                    }
-                }
-            }
-            return false;
-        }
-    }
+    public bool IsPatchNotApplicable
+        => StatusCode == HttpStatusCode.UnprocessableEntity
+            && Status is { Reason: "Invalid", Message: GenericInvalidMessage }
+            && (Status.Details?.Causes is null || Status.Details.Causes.Count == 0);
 
-    private static bool IsPatchTestMessage(string? message)
-        => message is not null && (message.Contains("test failed", StringComparison.Ordinal) || message.Contains("testing value", StringComparison.Ordinal));
+    /// <summary>The message of a 422 the API server could not attribute to a field.</summary>
+    internal const string GenericInvalidMessage = "the server rejected our request due to an error in our request";
 }

@@ -71,7 +71,7 @@ public sealed class VerbTests : IDisposable
             .Test("/metadata/resourceVersion", "1")
             .Add(JsonPointer.Annotation("example.com/owner"), "me");
         var exception = await Assert.ThrowsAsync<KubernetesApiException>(async () => await _api.PatchAsync<V1ConfigMap>("default", "a", patch.Build(), cancellationToken: ct));
-        Assert.True(exception.IsJsonPatchTestFailed);
+        Assert.True(exception.IsPatchNotApplicable);
         Assert.False(exception.IsInvalid);
         Assert.Null((await _api.GetAsync<V1ConfigMap>("default", "a", ct))!.Metadata!.Annotations);
     }

@@ -266,11 +266,9 @@ public sealed partial class FakeApiServer
                 {
                     patched = JsonOps.ApplyJsonPatch(stored!, operations);
                 }
-                catch (JsonPatchException exception)
+                catch (JsonPatchException)
                 {
-                    // The API server's shape for a JSON patch that does not apply: a generic 422 whose cause carries
-                    // the library's message.
-                    return GenericInvalid(exception.Message);
+                    return GenericInvalid();
                 }
                 break;
             case "application/merge-patch+json":
@@ -556,13 +554,11 @@ public sealed partial class FakeApiServer
     private static FakeResult Invalid(ResourceDescriptor descriptor, string name, string detail)
         => StatusResult(HttpStatusCode.UnprocessableEntity, "Invalid", $"{descriptor.Kind} \"{name}\" is invalid: {detail}", descriptor, name);
 
-    private static FakeResult GenericInvalid(string cause)
+    // The API server's answer to a JSON patch that does not apply, whatever the reason: a generic 422, empty details.
+    private static FakeResult GenericInvalid()
     {
         FakeResult result = StatusResult(HttpStatusCode.UnprocessableEntity, "Invalid", "the server rejected our request due to an error in our request");
-        result.Body!["details"] = new JsonObject
-        {
-            ["causes"] = new JsonArray(new JsonObject { ["reason"] = "UnexpectedServerResponse", ["message"] = cause }),
-        };
+        result.Body!["details"] = new JsonObject();
         return result;
     }
 
