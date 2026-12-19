@@ -3,6 +3,9 @@
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <IsPackable>true</IsPackable>
+    <!-- A package names the packages it references, not those that transitive pinning would promote into its
+         nuspec: Evariops.Formats.SimdJson comes through Client alone (PLAN L0, packaging check). -->
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>Wires Evariops.Kubernetes into the .NET host: dependency injection, hosted services, health, webhooks and drain endpoints, Kestrel certificate. Native AOT.</Description>

@@ -3,6 +3,9 @@
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <IsPackable>true</IsPackable>
+    <!-- A package names the packages it references, not those that transitive pinning would promote into its
+         nuspec: Evariops.Formats.SimdJson comes through Client alone (PLAN L0, packaging check). -->
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>Building blocks for Kubernetes operators, agents and data planes on .NET 10 and 11: leader election, leases, work queue, both reconciliation models, finalizers, conditions, events, CRD schemas and manifests generated at build time. Native AOT.</Description>

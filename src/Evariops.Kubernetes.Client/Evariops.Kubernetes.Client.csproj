@@ -3,6 +3,9 @@
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <IsPackable>true</IsPackable>
+    <!-- A package names the packages it references, not those that transitive pinning would promote into its
+         nuspec: Evariops.Formats.SimdJson comes through Client alone (PLAN L0, packaging check). -->
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>Kubernetes client for .NET 10 and 11: Native AOT, UTF-8 end to end, generated models, informers. No dependency but Evariops.Formats.SimdJson.</Description>
