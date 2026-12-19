@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net11.0": {
+      "evariops.kubernetes": {
+        "type": "Project",
+        "dependencies": {
+          "Evariops.Kubernetes.Client": "[1.0.0, )"
+        }
+      },
+      "evariops.kubernetes.client": {
+        "type": "Project",
+        "dependencies": {
+          "Evariops.Formats.SimdJson": "[0.1.0, )"
+        }
+      },
+      "evariops.kubernetes.testing": {
+        "type": "Project",
+        "dependencies": {
+          "Evariops.Kubernetes": "[1.0.0, )",
+          "Evariops.Kubernetes.Client": "[1.0.0, )"
+        }
+      },
+      "Evariops.Formats.SimdJson": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "q+kmu/rhMedh5eZWl4mh1lOH3TorJ14dqoYswIkzCeE9vMqdcu/VFfFpzsVMENd+iYjcvh2oVblYRDmK+7zG9A=="
+      }
+    }
+  }
+}
