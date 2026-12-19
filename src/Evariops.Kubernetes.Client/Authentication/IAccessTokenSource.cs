@@ -22,4 +22,9 @@ public interface IAccessTokenSource
 /// <summary>A bearer token, and when the source should be asked for another one.</summary>
 /// <param name="Value">The token.</param>
 /// <param name="ExpiresAt">When the token stops being valid; <see langword="null"/> when the source does not know.</param>
-public readonly record struct AccessToken(string Value, DateTimeOffset? ExpiresAt);
+public readonly record struct AccessToken(string Value, DateTimeOffset? ExpiresAt)
+{
+    /// <summary>The token's expiry, never its value: a token printed in a log is a token given away.</summary>
+    /// <returns>A description without the secret.</returns>
+    public override string ToString() => $"AccessToken {{ Value = (redacted), ExpiresAt = {ExpiresAt?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"} }}";
+}

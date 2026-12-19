@@ -5,12 +5,106 @@ using Evariops.Kubernetes.Diagnostics;
 namespace Evariops.Kubernetes;
 
 /// <summary>
-/// How a <c>KubernetesApi</c> reaches the API server: its address, whom it trusts, who it is, and how fast it may
-/// go. <c>KubernetesApi.InCluster()</c> and <c>Kubeconfig</c> fill it; a test sets
-/// <see cref="Handler"/> to a fake API server.
+/// How a <see cref="KubernetesApi"/> reaches the API server: its address, whom it trusts, who it is, and how fast it
+/// may go. <see cref="InCluster"/>, <see cref="FromKubeconfig"/> and <see cref="FromEnvironment"/> fill it, and
+/// <c>with</c> adjusts it; a test sets <see cref="Handler"/> to a fake API server.
 /// </summary>
-public sealed class KubernetesApiOptions
+public sealed record KubernetesApiOptions
 {
+    /// <summary>The service account directory the kubelet mounts in every pod.</summary>
+    public const string ServiceAccountDirectory = "/var/run/secrets/kubernetes.io/serviceaccount";
+
+    /// <summary>
+    /// The connection of a pod to its own cluster: the API server's service address from <c>KUBERNETES_SERVICE_HOST</c>
+    /// and <c>KUBERNETES_SERVICE_PORT</c>, the service account's CA, token (re-read as the kubelet rotates it) and
+    /// namespace.
+    /// </summary>
+    /// <returns>The options.</returns>
+    /// <exception cref="InvalidOperationException">The process is not in a pod.</exception>
+    public static KubernetesApiOptions InCluster() => InClusterOf(Environment.GetEnvironmentVariable, ServiceAccountDirectory);
+
+    internal static KubernetesApiOptions InClusterOf(Func<string, string?> variable, string directory)
+    {
+        string host = variable("KUBERNETES_SERVICE_HOST") is { Length: > 0 } value
+            ? value
+            : throw new InvalidOperationException("Not in a pod: KUBERNETES_SERVICE_HOST is not set.");
+        string port = variable("KUBERNETES_SERVICE_PORT") is { Length: > 0 } given ? given : "443";
+        if (!int.TryParse(port, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int number) || number is < 1 or > 65535)
+        {
+            throw new InvalidOperationException($"KUBERNETES_SERVICE_PORT is not a port: '{port}'.");
+        }
+        return InPod(directory, host, number);
+    }
+
+    /// <summary>The connection of a pod, from a service account directory: <see cref="InCluster"/> with its parts given.</summary>
+    /// <param name="directory">The directory that holds <c>ca.crt</c>, <c>token</c> and <c>namespace</c>.</param>
+    /// <param name="host">The API server's host or IP address (IPv6 without brackets).</param>
+    /// <param name="port">The API server's port.</param>
+    /// <returns>The options.</returns>
+    public static KubernetesApiOptions InPod(string directory, string host, int port)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(directory);
+        ArgumentException.ThrowIfNullOrEmpty(host);
+        string tokenFile = Path.Combine(directory, "token");
+        if (!File.Exists(tokenFile))
+        {
+            throw new InvalidOperationException($"No service account token at {tokenFile}: the pod does not mount one (automountServiceAccountToken: false?).");
+        }
+        var authorities = new X509Certificate2Collection();
+        string caFile = Path.Combine(directory, "ca.crt");
+        if (File.Exists(caFile))
+        {
+            authorities.ImportFromPemFile(caFile);
+        }
+        string namespaceFile = Path.Combine(directory, "namespace");
+        string authority = host.Contains(':', StringComparison.Ordinal) ? "[" + host + "]" : host;
+        return new KubernetesApiOptions
+        {
+            Server = new Uri($"https://{authority}:{port.ToString(System.Globalization.CultureInfo.InvariantCulture)}"),
+            CertificateAuthorities = authorities,
+            Token = new FileTokenSource(tokenFile),
+            Namespace = File.Exists(namespaceFile) ? File.ReadAllText(namespaceFile).Trim() : null,
+        };
+    }
+
+    /// <summary>The connection of a kubeconfig context: <see cref="Kubeconfig.Load()"/>, then <see cref="Kubeconfig.ToOptions"/>.</summary>
+    /// <param name="context">The context; the current one when <see langword="null"/>.</param>
+    /// <returns>The options.</returns>
+    public static KubernetesApiOptions FromKubeconfig(string? context = null) => Kubeconfig.Load().ToOptions(context);
+
+    /// <summary>
+    /// The one fallback rule of every project (PLAN L1.1, SP-1), the order of controller-runtime: the files of
+    /// <c>KUBECONFIG</c> when it is set; else, in a pod (<c>KUBERNETES_SERVICE_HOST</c> set and a service account token
+    /// mounted), the pod's own cluster; else <c>~/.kube/config</c>. When none exists, it throws rather than run without
+    /// Kubernetes in silence.
+    /// </summary>
+    /// <returns>The options.</returns>
+    /// <exception cref="InvalidOperationException">Neither a kubeconfig nor a pod.</exception>
+    public static KubernetesApiOptions FromEnvironment()
+        => FromEnvironmentOf(Environment.GetEnvironmentVariable, ServiceAccountDirectory, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    internal static KubernetesApiOptions FromEnvironmentOf(Func<string, string?> variable, string serviceAccountDirectory, string? home)
+    {
+        string? kubeconfig = variable("KUBECONFIG");
+        if (string.IsNullOrEmpty(kubeconfig)
+            && variable("KUBERNETES_SERVICE_HOST") is { Length: > 0 }
+            && File.Exists(Path.Combine(serviceAccountDirectory, "token")))
+        {
+            return InClusterOf(variable, serviceAccountDirectory);
+        }
+        try
+        {
+            return Kubeconfig.Load(kubeconfig, home).ToOptions();
+        }
+        catch (FileNotFoundException exception)
+        {
+            string pod = variable("KUBERNETES_SERVICE_HOST") is { Length: > 0 }
+                ? $"in a pod without a service account token ({serviceAccountDirectory}/token)"
+                : "not in a pod (KUBERNETES_SERVICE_HOST is not set)";
+            throw new InvalidOperationException($"No Kubernetes to connect to: {pod}, and {char.ToLowerInvariant(exception.Message[0])}{exception.Message[1..]}", exception);
+        }
+    }
+
     /// <summary>The API server's address: <c>https://10.96.0.1:443</c>.</summary>
     public required Uri Server { get; init; }
 

@@ -95,20 +95,7 @@ public sealed partial class FakeApiServer : HttpMessageHandler
         var options = new KubernetesApiOptions { Server = BaseAddress, Handler = this, RateLimit = null, TimeProvider = Time };
         if (configure is not null)
         {
-            KubernetesApiOptions changed = configure(options);
-            options = new KubernetesApiOptions
-            {
-                Server = BaseAddress,
-                Handler = this,
-                RateLimit = changed.RateLimit,
-                RequestTimeout = changed.RequestTimeout,
-                ReadRetries = changed.ReadRetries,
-                Token = changed.Token,
-                Impersonate = changed.Impersonate,
-                Log = changed.Log,
-                TimeProvider = changed.TimeProvider,
-                UserAgent = changed.UserAgent,
-            };
+            options = configure(options) with { Server = BaseAddress, Handler = this };
         }
         return new KubernetesApi(options);
     }

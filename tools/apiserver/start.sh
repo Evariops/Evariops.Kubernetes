@@ -37,6 +37,11 @@ openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/CN=k
   -keyout "$pki/apiserver.key" -out "$pki/apiserver.csr" 2> /dev/null
 openssl x509 -req -in "$pki/apiserver.csr" -CA "$pki/ca.crt" -CAkey "$pki/ca.key" -CAcreateserial -days 2 \
   -copy_extensions copy -out "$pki/apiserver.crt" 2> /dev/null
+# A client certificate in system:masters, for the kubeconfig context that authenticates with it.
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/O=system:masters/CN=evariops-cert-admin" \
+  -keyout "$pki/admin.key" -out "$pki/admin.csr" 2> /dev/null
+openssl x509 -req -in "$pki/admin.csr" -CA "$pki/ca.crt" -CAkey "$pki/ca.key" -CAcreateserial -days 2 \
+  -out "$pki/admin.crt" 2> /dev/null
 openssl ecparam -name prime256v1 -genkey -noout -out "$pki/sa.key" 2> /dev/null
 openssl ec -in "$pki/sa.key" -pubout -out "$pki/sa.pub" 2> /dev/null
 
@@ -81,15 +86,29 @@ clusters:
     cluster:
       server: $server
       certificate-authority-data: $(base64 -w0 "$pki/ca.crt")
+  # The same server, with paths relative to this file rather than inline data.
+  - name: test-files
+    cluster:
+      server: $server
+      certificate-authority: pki/ca.crt
 users:
   - name: admin
     user:
       token: $token
+  - name: cert-admin
+    user:
+      client-certificate: pki/admin.crt
+      client-key: pki/admin.key
 contexts:
   - name: test
     context:
       cluster: test
       user: admin
+  - name: test-cert
+    context:
+      cluster: test-files
+      user: cert-admin
+      namespace: kube-system
 current-context: test
 KUBECONFIG
 cat > "$work/env" << ENV

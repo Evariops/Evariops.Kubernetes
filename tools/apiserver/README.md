@@ -6,7 +6,7 @@ without Docker, kind or kubelet, the way controller-runtime's envtest does, from
 | Script | What it does |
 |---|---|
 | `fetch.sh <version>` | Downloads `kube-apiserver`, `kube-controller-manager` and `etcd` into `bin/` (ignored by git) and checks them against `versions.txt`. Idempotent. |
-| `start.sh <version> <workdir> [--controller-manager]` | Creates a throwaway CA, the serving certificate, the service account keys and an admin token (group `system:masters`, RBAC on), starts etcd and kube-apiserver, and with `--controller-manager` the controller manager too. Waits until the API server is ready. Writes `<workdir>/kubeconfig` and `<workdir>/env`. |
+| `start.sh <version> <workdir> [--controller-manager]` | Creates a throwaway CA, the serving certificate, the service account keys, an admin token and an admin client certificate (both in `system:masters`, RBAC on), starts etcd and kube-apiserver, and with `--controller-manager` the controller manager too. Waits until the API server is ready. Writes `<workdir>/kubeconfig` (context `test`: inline CA and token; context `test-cert`: CA and client certificate as relative files) and `<workdir>/env`. |
 | `stop.sh <workdir>` | Stops what `start.sh` started, by its PID files only. The logs stay in `<workdir>/logs`. |
 
 Versions: Kubernetes v1.36.8, v1.37.4, v1.38.0, etcd v3.7.5, for linux-amd64 and linux-arm64.

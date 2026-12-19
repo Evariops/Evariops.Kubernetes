@@ -58,6 +58,19 @@ public sealed partial class KubernetesApi : IDisposable
     /// <returns>The client.</returns>
     public static KubernetesApi Connect(KubernetesApiOptions options) => new(options);
 
+    /// <summary>A client of the pod's own cluster (<see cref="KubernetesApiOptions.InCluster"/>).</summary>
+    /// <returns>The client.</returns>
+    public static KubernetesApi InCluster() => new(KubernetesApiOptions.InCluster());
+
+    /// <summary>A client of a kubeconfig context (<see cref="KubernetesApiOptions.FromKubeconfig"/>).</summary>
+    /// <param name="context">The context; the current one when <see langword="null"/>.</param>
+    /// <returns>The client.</returns>
+    public static KubernetesApi FromKubeconfig(string? context = null) => new(KubernetesApiOptions.FromKubeconfig(context));
+
+    /// <summary>A client by the one fallback rule: <c>KUBECONFIG</c>, else the pod's cluster, else <c>~/.kube/config</c> (<see cref="KubernetesApiOptions.FromEnvironment"/>).</summary>
+    /// <returns>The client.</returns>
+    public static KubernetesApi FromEnvironment() => new(KubernetesApiOptions.FromEnvironment());
+
     /// <inheritdoc/>
     public void Dispose()
     {

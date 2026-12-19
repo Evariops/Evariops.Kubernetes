@@ -1,7 +1,5 @@
 using System.Diagnostics;
-using System.Security.Cryptography.X509Certificates;
 using Evariops.Formats.SimdJson;
-using Evariops.Kubernetes.Authentication;
 using Evariops.Kubernetes.Contract;
 using Evariops.Kubernetes.Contract.Tests;
 using Evariops.Kubernetes.Models;
@@ -97,6 +95,9 @@ public sealed class RealServer : IAsyncDisposable
 
     public KubernetesApiOptions Options { get; }
 
+    /// <summary>The kubeconfig start.sh wrote: contexts <c>test</c> (token) and <c>test-cert</c> (client certificate).</summary>
+    public string KubeconfigPath => Path.Combine(_work, "kubeconfig");
+
     public static async Task<RealServer> StartAsync(string root, string version)
     {
         string work = Path.Combine(Path.GetTempPath(), $"evariops-contract-{version}-{Environment.ProcessId}");
@@ -105,22 +106,10 @@ public sealed class RealServer : IAsyncDisposable
             Directory.Delete(work, recursive: true);
         }
         await RunAsync(Path.Combine(root, "tools", "apiserver", "start.sh"), version, work);
-        var env = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string line in await File.ReadAllLinesAsync(Path.Combine(work, "env")))
+        // The kubeconfig start.sh wrote, read by the client's own reader: every contract case goes through it.
+        string kubeconfig = Path.Combine(work, "kubeconfig");
+        KubernetesApiOptions options = Kubeconfig.LoadFile(kubeconfig).ToOptions("test") with
         {
-            int eq = line.IndexOf('=', StringComparison.Ordinal);
-            if (eq > 0)
-            {
-                env[line[..eq]] = line[(eq + 1)..];
-            }
-        }
-        var authorities = new X509Certificate2Collection();
-        authorities.ImportFromPemFile(env["KUBERNETES_CA_FILE"]);
-        var options = new KubernetesApiOptions
-        {
-            Server = new Uri(env["KUBERNETES_SERVER"]),
-            CertificateAuthorities = authorities,
-            Token = new StaticTokenSource(env["KUBERNETES_TOKEN"]),
             RequestTimeout = TimeSpan.FromSeconds(30),
             RateLimit = null,
         };
