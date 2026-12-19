@@ -8,6 +8,7 @@
     <Project Path="src/Evariops.Kubernetes.Testing/Evariops.Kubernetes.Testing.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Evariops.Kubernetes.Allocations.Tests/Evariops.Kubernetes.Allocations.Tests.csproj" />
     <Project Path="tests/Evariops.Kubernetes.Client.Tests/Evariops.Kubernetes.Client.Tests.csproj" />
     <Project Path="tests/Evariops.Kubernetes.Contract/Evariops.Kubernetes.Contract.csproj" />
     <Project Path="tests/Evariops.Kubernetes.Contract.Tests/Evariops.Kubernetes.Contract.Tests.csproj" />

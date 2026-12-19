@@ -1,0 +1,121 @@
+using System.Text;
+using Evariops.Kubernetes.Diagnostics;
+using Evariops.Kubernetes.Internal;
+using Evariops.Kubernetes.Models;
+
+namespace Evariops.Kubernetes.Allocations.Tests;
+
+/// <summary>
+/// The client's budgets (annex C), as bytes above the floor (the handler's response) and above the object read back.
+/// Each test writes what it measured to its output: the numbers of annex C come from here.
+/// </summary>
+public sealed class ClientAllocationTests
+{
+    private static readonly byte[] PodJson = Encoding.UTF8.GetBytes("""
+        {"apiVersion":"v1","kind":"Pod","metadata":{"name":"web-0","namespace":"default","uid":"3f6c1d2e-5b7a-4c8d-9e0f-1a2b3c4d5e6f",
+        "resourceVersion":"123456","generation":1,"creationTimestamp":"2026-12-19T10:00:00Z","labels":{"app":"web","tier":"front"},
+        "ownerReferences":[{"apiVersion":"apps/v1","kind":"StatefulSet","name":"web","uid":"0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d","controller":true}]},
+        "spec":{"containers":[{"name":"web","image":"registry.example/web:1.2.3","ports":[{"containerPort":8080,"protocol":"TCP"}],
+        "resources":{"requests":{"cpu":"250m","memory":"256Mi"},"limits":{"memory":"512Mi"}}}],"nodeName":"node-1","restartPolicy":"Always"},
+        "status":{"phase":"Running","podIP":"10.0.0.12","conditions":[{"type":"Ready","status":"True","lastTransitionTime":"2026-12-19T10:00:05Z"}]}}
+        """);
+
+    private static readonly byte[] LeaseJson = Encoding.UTF8.GetBytes("""
+        {"apiVersion":"coordination.k8s.io/v1","kind":"Lease","metadata":{"name":"operator-leader","namespace":"ops","resourceVersion":"42"},
+        "spec":{"holderIdentity":"operator-0","leaseDurationSeconds":15,"acquireTime":"2026-12-19T10:00:00.000000Z","renewTime":"2026-12-19T10:00:10.000000Z","leaseTransitions":3}}
+        """);
+
+    private static KubernetesApi Client(byte[] body) => new(new KubernetesApiOptions
+    {
+        Server = new Uri("https://api.invalid"),
+        Handler = new StaticHandler(body),
+        RateLimit = null,
+        Token = new Authentication.StaticTokenSource("token"),
+    });
+
+    private static long Floor(byte[] body)
+    {
+        var handler = new StaticHandler(body);
+        return Measure.Bytes(() => handler.Answer().Dispose());
+    }
+
+    private static long ObjectSize<T>(byte[] body) where T : Formats.SimdJson.ISimdJsonSerializable<T>
+        => Measure.Bytes(() => JsonCodec.Deserialize<T>(body));
+
+    [Fact]
+    public void A_typed_get_costs_the_floor_the_object_and_its_request()
+    {
+        using KubernetesApi api = Client(PodJson);
+        long floor = Floor(PodJson);
+        long pod = ObjectSize<V1Pod>(PodJson);
+        long get = Measure.Bytes(() => Measure.Synchronously(api.GetAsync<V1Pod>("default", "web-0")));
+        long overhead = get - floor - pod;
+        Measure.Report($"GET V1Pod: {get} B = floor {floor} + object {pod} + overhead {overhead}");
+        Assert.InRange(overhead, 0, Budgets.TypedGetOverhead);
+    }
+
+    [Fact]
+    public void A_status_patch_costs_the_floor_the_object_and_its_request()
+    {
+        using KubernetesApi api = Client(LeaseJson);
+        long floor = Floor(LeaseJson);
+        long lease = ObjectSize<V1Lease>(LeaseJson);
+        KubernetesPatch patch = KubernetesPatch.FromJson(PatchType.Merge, """{"spec":{"renewTime":"2026-12-19T10:00:20.000000Z"}}""");
+        long write = Measure.Bytes(() => Measure.Synchronously(api.PatchAsync<V1Lease>("ops", "operator-leader", patch)));
+        long overhead = write - floor - lease;
+        Measure.Report($"PATCH V1Lease: {write} B = floor {floor} + object {lease} + overhead {overhead}");
+        Assert.InRange(overhead, 0, Budgets.PatchOverhead);
+    }
+
+    [Fact]
+    public void Object_sizes()
+    {
+        Measure.Report($"V1Pod {ObjectSize<V1Pod>(PodJson)} B, V1Lease {ObjectSize<V1Lease>(LeaseJson)} B, floor {Floor(PodJson)} B");
+    }
+
+    [Fact]
+    public void A_guarded_json_patch_costs_its_builder_alone()
+    {
+        long bytes = Measure.Bytes(() =>
+        {
+            using var builder = new JsonPatchBuilder();
+            builder.Test("/metadata/resourceVersion", "42").Replace("/spec/holderIdentity", "operator-1");
+            _ = builder.Build();
+        });
+        Measure.Report($"JSON patch with a test: {bytes} B");
+        Assert.InRange(bytes, 0, Budgets.JsonPatchBuild);
+    }
+
+    [Fact]
+    public void A_guarded_merge_patch_costs_its_output()
+    {
+        var before = JsonCodec.Deserialize<V1Lease>(LeaseJson);
+        var after = JsonCodec.Deserialize<V1Lease>(LeaseJson);
+        after.Spec!.HolderIdentity = "operator-1";
+        long bytes = Measure.Bytes(() => MergePatch.DiffGuarded(before, after));
+        Measure.Report($"Guarded merge patch: {bytes} B");
+        Assert.InRange(bytes, 0, Budgets.MergePatchDiff);
+    }
+
+    [Fact]
+    public void A_disabled_log_level_allocates_nothing()
+    {
+        var log = new KubernetesLog(NullKubernetesLog.Instance, "test");
+        string ns = "default";
+        int attempt = 3;
+        Assert.Equal(0, Measure.Bytes(() => log.Debug($"GET pods {ns}: attempt {attempt}")));
+    }
+}
+
+/// <summary>
+/// The budgets, in bytes above the floor and the object (annex C). Measured on 2026-12-19 (net10.0 / net11.0): typed
+/// GET 1208 / 1216, PATCH 1536 / 1544, JSON patch builder 64, guarded merge patch 376; rounded up by a margin for runtime
+/// patch releases. Lowering one is progress (LP, with evprof); raising one needs a reason written in the plan.
+/// </summary>
+internal static class Budgets
+{
+    public const long TypedGetOverhead = 1344;
+    public const long PatchOverhead = 1664;
+    public const long JsonPatchBuild = 64;
+    public const long MergePatchDiff = 448;
+}
