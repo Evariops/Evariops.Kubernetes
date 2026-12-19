@@ -20,7 +20,11 @@ esac
 work=$(mktemp -d)
 trap '"$root/tools/apiserver/stop.sh" "$work/server" > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
-dotnet publish "$root/samples/AotAgent" -c Release -f "$framework" -r "$rid" -o "$work/bin" -nologo -v quiet
+# Restored without -r, then published without restoring: -r would apply to the whole restore graph, and every library's
+# lock file would then name a runtime that a build's restore does not, which a locked restore refuses (NU1004).
+# AotAgent declares its runtimes (RuntimeIdentifiers), so this restore covers the publish.
+dotnet restore "$root/samples/AotAgent" -nologo -v quiet
+dotnet publish "$root/samples/AotAgent" -c Release -f "$framework" -r "$rid" --no-restore -o "$work/bin" -nologo -v quiet
 binary="$work/bin/AotAgent"
 size=$(stat -c %s "$binary")
 
