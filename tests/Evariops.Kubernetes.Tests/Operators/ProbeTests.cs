@@ -5,6 +5,8 @@ using Evariops.Kubernetes.Testing;
 namespace Evariops.Kubernetes.Tests.Operators;
 
 /// <summary>The engine's probes and gauges (PLAN L4, §4.6).</summary>
+// The queue gauges are the process's: the other tests' runtimes would show in them.
+[Collection(nameof(ProcessTelemetry))]
 public sealed class ProbeTests : IDisposable
 {
     private readonly ManualTimeProvider _time = new();
@@ -102,6 +104,8 @@ public sealed class ProbeTests : IDisposable
     public async Task A_running_runtime_reports_its_queue_and_its_probes()
     {
         await using var runtime = new EntityRuntime<Gadget>(_api, new Idle(), options: new EntityRuntimeOptions { Watch = new InformerOptions { Namespace = "shop" } });
+        // A second runtime of the kind, in another namespace: one series per kind, the depths summed.
+        await using var other = new EntityRuntime<Gadget>(_api, new Idle(), options: new EntityRuntimeOptions { Watch = new InformerOptions { Namespace = "store" } });
         Assert.Equal("gadget-queue", runtime.LivenessProbe().Name);
         IProbe readiness = runtime.ReadinessProbe();
         Assert.Equal(ProbeStatus.Unhealthy, (await readiness.CheckAsync(Ct)).Status);
@@ -129,18 +133,24 @@ public sealed class ProbeTests : IDisposable
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         Task run = runtime.RunAsync(stop.Token);
+        Task runOther = other.RunAsync(stop.Token);
         for (int i = 0; i < 500 && (await readiness.CheckAsync(Ct)).Status != ProbeStatus.Healthy; i++)
         {
             await Task.Delay(10, Ct);
         }
         Assert.Equal(ProbeStatus.Healthy, (await readiness.CheckAsync(Ct)).Status);
         listener.RecordObservableInstruments();
-        Assert.Contains(depths, d => d.Kind == "Gadget");
+        Assert.Single(depths, d => d.Kind == "Gadget");
 
         await stop.CancelAsync();
         await run;
+        await runOther;
         depths.Clear();
         listener.RecordObservableInstruments();
         Assert.DoesNotContain(depths, d => d.Kind == "Gadget");
     }
 }
+
+/// <summary>The tests that read the process's telemetry: they run alone, after the others.</summary>
+[CollectionDefinition(nameof(ProcessTelemetry), DisableParallelization = true)]
+public sealed class ProcessTelemetry;

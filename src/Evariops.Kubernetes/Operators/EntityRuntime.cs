@@ -565,25 +565,33 @@ internal static class OperatorTelemetry
     private static readonly ConcurrentDictionary<IQueueGauge, byte> s_queues = new();
 
     internal static readonly System.Diagnostics.Metrics.ObservableGauge<int> QueueDepth = KubernetesTelemetry.Meter.CreateObservableGauge(
-        "k8s.operator.queue.depth", () => Measure(static q => q.Depth), "{key}", "Keys waiting in each runtime's queue, by kind.");
+        "k8s.operator.queue.depth", () => Measure(static q => q.Depth, static (a, b) => a + b), "{key}", "Keys waiting in the runtimes' queues, by kind.");
 
     internal static readonly System.Diagnostics.Metrics.ObservableGauge<int> QueueInFlight = KubernetesTelemetry.Meter.CreateObservableGauge(
-        "k8s.operator.queue.in_flight", () => Measure(static q => q.InFlight), "{key}", "Passes in flight in each runtime, by kind.");
+        "k8s.operator.queue.in_flight", () => Measure(static q => q.InFlight, static (a, b) => a + b), "{key}", "Passes in flight in the runtimes, by kind.");
 
     internal static readonly System.Diagnostics.Metrics.ObservableGauge<double> QueueOldest = KubernetesTelemetry.Meter.CreateObservableGauge(
-        "k8s.operator.queue.oldest", () => Measure(static q => q.OldestWaiting.TotalSeconds), "s", "Age of the oldest key waiting in each runtime's queue, by kind.");
+        "k8s.operator.queue.oldest", () => Measure(static q => q.OldestWaiting.TotalSeconds, Math.Max), "s", "Age of the oldest key waiting in the runtimes' queues, by kind.");
 
     internal static void Track(IQueueGauge queue) => s_queues.TryAdd(queue, 0);
 
     internal static void Untrack(IQueueGauge queue) => s_queues.TryRemove(queue, out _);
 
-    private static List<System.Diagnostics.Metrics.Measurement<TValue>> Measure<TValue>(Func<IQueueGauge, TValue> read)
+    // One measurement per kind: two runtimes of a kind (one per namespace, say) would otherwise give two series with the
+    // same tags, which an exporter keeps one of, or refuses.
+    private static List<System.Diagnostics.Metrics.Measurement<TValue>> Measure<TValue>(Func<IQueueGauge, TValue> read, Func<TValue, TValue, TValue> combine)
         where TValue : struct
     {
-        var measurements = new List<System.Diagnostics.Metrics.Measurement<TValue>>(s_queues.Count);
+        var kinds = new Dictionary<string, TValue>(StringComparer.Ordinal);
         foreach (KeyValuePair<IQueueGauge, byte> pair in s_queues)
         {
-            measurements.Add(new System.Diagnostics.Metrics.Measurement<TValue>(read(pair.Key), new KeyValuePair<string, object?>("k8s.kind", pair.Key.Kind)));
+            TValue value = read(pair.Key);
+            kinds[pair.Key.Kind] = kinds.TryGetValue(pair.Key.Kind, out TValue seen) ? combine(seen, value) : value;
+        }
+        var measurements = new List<System.Diagnostics.Metrics.Measurement<TValue>>(kinds.Count);
+        foreach (KeyValuePair<string, TValue> kind in kinds)
+        {
+            measurements.Add(new System.Diagnostics.Metrics.Measurement<TValue>(kind.Value, new KeyValuePair<string, object?>("k8s.kind", kind.Key)));
         }
         return measurements;
     }
