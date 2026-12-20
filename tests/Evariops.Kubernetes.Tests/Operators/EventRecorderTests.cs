@@ -20,7 +20,8 @@ public sealed partial class EventRecorderTests : IDisposable
     {
         _server = new FakeApiServer(_time) { BookmarkInterval = null };
         _server.Register<Gadget>();
-        _api = _server.CreateClient(o => o with { ReadRetries = 0 });
+        // No request deadline on the manual clock: an armed timer is then the recorder's own, which the tests wait for.
+        _api = _server.CreateClient(o => o with { ReadRetries = 0, RequestTimeout = Timeout.InfiniteTimeSpan });
     }
 
     public void Dispose()

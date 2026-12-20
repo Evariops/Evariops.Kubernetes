@@ -402,8 +402,6 @@ Evariops.Kubernetes.KubernetesResourceAttribute.Subresources.set -> void
 Evariops.Kubernetes.KubernetesResourceAttribute.Version.get -> string!
 Evariops.Kubernetes.KubernetesResourceAttribute.Version.set -> void
 Evariops.Kubernetes.ListOptions
-Evariops.Kubernetes.ListOptions.<Clone>$() -> Evariops.Kubernetes.ListOptions!
-Evariops.Kubernetes.ListOptions.Equals(Evariops.Kubernetes.ListOptions? other) -> bool
 Evariops.Kubernetes.ListOptions.FieldSelector.get -> string?
 Evariops.Kubernetes.ListOptions.FieldSelector.init -> void
 Evariops.Kubernetes.ListOptions.FromCache.get -> bool
@@ -413,6 +411,8 @@ Evariops.Kubernetes.ListOptions.LabelSelector.init -> void
 Evariops.Kubernetes.ListOptions.Limit.get -> int
 Evariops.Kubernetes.ListOptions.Limit.init -> void
 Evariops.Kubernetes.ListOptions.ListOptions() -> void
+Evariops.Kubernetes.ListOptions.PageBytes.get -> int
+Evariops.Kubernetes.ListOptions.PageBytes.init -> void
 Evariops.Kubernetes.MergePatch
 Evariops.Kubernetes.Models.Admissionregistrationv1ServiceReference
 Evariops.Kubernetes.Models.Admissionregistrationv1ServiceReference.Admissionregistrationv1ServiceReference() -> void
@@ -4503,9 +4503,6 @@ override Evariops.Kubernetes.KubeconfigContext.Equals(object? obj) -> bool
 override Evariops.Kubernetes.KubeconfigContext.GetHashCode() -> int
 override Evariops.Kubernetes.KubeconfigContext.ToString() -> string!
 override Evariops.Kubernetes.KubernetesPatch.GetHashCode() -> int
-override Evariops.Kubernetes.ListOptions.Equals(object? obj) -> bool
-override Evariops.Kubernetes.ListOptions.GetHashCode() -> int
-override Evariops.Kubernetes.ListOptions.ToString() -> string!
 override Evariops.Kubernetes.Models.IntOrString.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Models.IntOrString.GetHashCode() -> int
 override Evariops.Kubernetes.Models.IntOrString.ToString() -> string!
@@ -4576,8 +4573,6 @@ static Evariops.Kubernetes.KubernetesPatch.FromJson(Evariops.Kubernetes.PatchTyp
 static Evariops.Kubernetes.KubernetesPatch.operator !=(Evariops.Kubernetes.KubernetesPatch left, Evariops.Kubernetes.KubernetesPatch right) -> bool
 static Evariops.Kubernetes.KubernetesPatch.operator ==(Evariops.Kubernetes.KubernetesPatch left, Evariops.Kubernetes.KubernetesPatch right) -> bool
 static Evariops.Kubernetes.ListOptions.Default.get -> Evariops.Kubernetes.ListOptions!
-static Evariops.Kubernetes.ListOptions.operator !=(Evariops.Kubernetes.ListOptions? left, Evariops.Kubernetes.ListOptions? right) -> bool
-static Evariops.Kubernetes.ListOptions.operator ==(Evariops.Kubernetes.ListOptions? left, Evariops.Kubernetes.ListOptions? right) -> bool
 static Evariops.Kubernetes.MergePatch.Diff<T>(T original, T modified) -> Evariops.Kubernetes.KubernetesPatch?
 static Evariops.Kubernetes.MergePatch.DiffGuarded<T>(T! original, T! modified) -> Evariops.Kubernetes.KubernetesPatch?
 static Evariops.Kubernetes.Models.BuiltInResources.All.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.ResourceDescriptor!>!
@@ -4687,3 +4682,10 @@ override Evariops.Kubernetes.KubernetesApiOptions.GetHashCode() -> int
 override Evariops.Kubernetes.KubernetesApiOptions.ToString() -> string!
 static Evariops.Kubernetes.KubernetesApiOptions.operator !=(Evariops.Kubernetes.KubernetesApiOptions? left, Evariops.Kubernetes.KubernetesApiOptions? right) -> bool
 static Evariops.Kubernetes.KubernetesApiOptions.operator ==(Evariops.Kubernetes.KubernetesApiOptions? left, Evariops.Kubernetes.KubernetesApiOptions? right) -> bool
+Evariops.Kubernetes.ListOptions.<Clone>$() -> Evariops.Kubernetes.ListOptions!
+Evariops.Kubernetes.ListOptions.Equals(Evariops.Kubernetes.ListOptions? other) -> bool
+override Evariops.Kubernetes.ListOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.ListOptions.GetHashCode() -> int
+override Evariops.Kubernetes.ListOptions.ToString() -> string!
+static Evariops.Kubernetes.ListOptions.operator !=(Evariops.Kubernetes.ListOptions? left, Evariops.Kubernetes.ListOptions? right) -> bool
+static Evariops.Kubernetes.ListOptions.operator ==(Evariops.Kubernetes.ListOptions? left, Evariops.Kubernetes.ListOptions? right) -> bool

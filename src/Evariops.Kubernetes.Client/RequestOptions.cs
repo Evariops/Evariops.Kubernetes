@@ -16,6 +16,15 @@ public sealed record ListOptions
     public int Limit { get; init; } = 500;
 
     /// <summary>
+    /// The bytes a page of <c>ListAllAsync</c>, <c>EnumerateAsync</c> or an informer's list aims at: the first page holds
+    /// at most 100 objects, and each next one as many as fit this size at the largest size per object seen so far, never
+    /// more than <see cref="Limit"/>. A page's parser keeps about ten times the page: 1 MiB by default keeps it within
+    /// the budget of the parsers the process keeps, where 500 pods with their <c>managedFields</c> make 3 to 7 MB. Zero
+    /// to page by <see cref="Limit"/> alone.
+    /// </summary>
+    public int PageBytes { get; init; } = 1 << 20;
+
+    /// <summary>
     /// <see langword="false"/> (the default) reads from etcd, consistently. <see langword="true"/> reads from the API
     /// server's watch cache (<c>resourceVersion=0</c>): cheaper, possibly stale.
     /// </summary>

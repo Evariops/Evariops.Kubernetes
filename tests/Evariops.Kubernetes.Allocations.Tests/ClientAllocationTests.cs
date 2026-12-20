@@ -78,6 +78,41 @@ public sealed class ClientAllocationTests
     }
 
     [Fact]
+    public void A_whole_list_is_read_in_pages_bounded_in_bytes_and_costs_its_objects()
+    {
+        // 500 pods of ~10 KB, most of it managedFields, dense with small keys as they are: one page of 500 would be 5 MB,
+        // and its parser past the budget, built again at each list. Pages bounded in bytes keep the parser within the budget,
+        // reused from page to page.
+        var fields = new StringBuilder();
+        for (int k = 0; k < 500; k++)
+        {
+            fields.Append(k == 0 ? "" : ",").Append("\"f:k").Append(k).Append("\":{\".\":{}}");
+        }
+        string managed = "\"managedFields\":[{\"manager\":\"kubelet\",\"operation\":\"Update\",\"fieldsType\":\"FieldsV1\",\"fieldsV1\":{" + fields + "}}],";
+        string pod = Encoding.UTF8.GetString(PodJson);
+        var pods = new byte[500][];
+        for (int i = 0; i < pods.Length; i++)
+        {
+            pods[i] = Encoding.UTF8.GetBytes(pod.Replace("web-0", $"web-{i}", StringComparison.Ordinal)
+                .Replace("\"metadata\":{", "\"metadata\":{" + managed, StringComparison.Ordinal));
+        }
+        var handler = new PagingHandler(pods);
+        using var api = new KubernetesApi(new KubernetesApiOptions
+        {
+            Server = new Uri("https://api.invalid"),
+            Handler = handler,
+            RateLimit = null,
+            Token = new Authentication.StaticTokenSource("token"),
+        });
+        Assert.Equal(500, Measure.Completed(api.ListAllAsync<V1Pod>(cancellationToken: TestContext.Current.CancellationToken)).Items.Count);
+        long bytes = Measure.Bytes(() => Measure.Synchronously(api.ListAllAsync<V1Pod>()), iterations: 5, warmup: 1);
+        double perInputByte = (double)bytes / handler.BytesServed(pods);
+        Measure.Report($"LIST of 500 pods ({handler.BytesServed(pods)} B in {handler.Pages} pages): {bytes} B, {perInputByte:F2} B per input byte");
+        Assert.InRange(perInputByte, 0, Budgets.ListPagePerInputByte);
+        Assert.InRange(LargeParsers.RetainedBytes, 0, LargeParsers.Budget);
+    }
+
+    [Fact]
     public void A_typed_get_costs_the_floor_the_object_and_its_request()
     {
         using KubernetesApi api = Client(PodJson);

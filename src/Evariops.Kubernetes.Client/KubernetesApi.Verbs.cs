@@ -54,6 +54,43 @@ public sealed partial class KubernetesApi
         return await ReadAsync<KubernetesList<T>>(response).ConfigureAwait(false);
     }
 
+    // A page of a pager: its limit from the sizer, its size in bytes given back to it.
+    private async ValueTask<KubernetesList<T>> ListPageAsync<T>(string? ns, ListOptions? options, string? continueToken, PageSizer pages,
+        CancellationToken cancellationToken)
+        where T : class, IKubernetesResource<T>
+    {
+        ResourceDescriptor descriptor = T.Descriptor;
+        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, null, null, ListQuery(options, continueToken, pages.Next)),
+            null, RequestKind.Read, "list", descriptor.Plural, cancellationToken, descriptor.IsMetadataOnly ? AcceptPartialObjectMetadataList : null).ConfigureAwait(false);
+        if (!response.Message.IsSuccessStatusCode)
+        {
+            throw await ErrorAsync(response, "LIST", Describe(descriptor, ns, null)).ConfigureAwait(false);
+        }
+        using PooledBody body = await ReadBodyAsync(response, response.Token).ConfigureAwait(false);
+        KubernetesList<T> page = JsonCodec.Deserialize<KubernetesList<T>>(body.Span);
+        pages.Read(body.Span.Length, page.Items.Count);
+        return page;
+    }
+
+    /// <summary>The limit of each page of a pager, from the bytes per object of the pages read (<see cref="ListOptions.PageBytes"/>).</summary>
+    private sealed class PageSizer(ListOptions options)
+    {
+        private const int FirstPage = 100;
+        private double _largest;
+
+        public int Next => options.Limit <= 0 || options.PageBytes <= 0 ? options.Limit
+            : _largest == 0 ? Math.Min(options.Limit, FirstPage)
+            : (int)Math.Clamp(options.PageBytes / _largest, 1, options.Limit);
+
+        public void Read(int bytes, int items)
+        {
+            if (items > 0)
+            {
+                _largest = Math.Max(_largest, (double)bytes / items);
+            }
+        }
+    }
+
     /// <summary>
     /// Reads a whole list, page by page, as one consistent snapshot at the version of its first page. A continue token
     /// that expires half-way (410) restarts the list from the beginning, so that the result is never a mix of two
@@ -70,13 +107,14 @@ public sealed partial class KubernetesApi
     {
         for (int restart = 0; ; restart++)
         {
-            KubernetesList<T> all = await ListAsync<T>(ns, options, null, cancellationToken).ConfigureAwait(false);
+            var pages = new PageSizer(options ?? ListOptions.Default);
+            KubernetesList<T> all = await ListPageAsync<T>(ns, options, null, pages, cancellationToken).ConfigureAwait(false);
             string? next = all.Metadata?.Continue;
             try
             {
                 while (!string.IsNullOrEmpty(next))
                 {
-                    KubernetesList<T> page = await ListAsync<T>(ns, options, next, cancellationToken).ConfigureAwait(false);
+                    KubernetesList<T> page = await ListPageAsync<T>(ns, options, next, pages, cancellationToken).ConfigureAwait(false);
                     all.Items.AddRange(page.Items);
                     next = page.Metadata?.Continue;
                 }
@@ -161,9 +199,10 @@ public sealed partial class KubernetesApi
         where T : class, IKubernetesResource<T>
     {
         string? next = null;
+        var pages = new PageSizer(options ?? ListOptions.Default);
         do
         {
-            KubernetesList<T> page = await ListAsync<T>(ns, options, next, cancellationToken).ConfigureAwait(false);
+            KubernetesList<T> page = await ListPageAsync<T>(ns, options, next, pages, cancellationToken).ConfigureAwait(false);
             foreach (T item in page.Items)
             {
                 yield return item;
@@ -578,15 +617,15 @@ public sealed partial class KubernetesApi
     private static string NameOf<T>(T resource) where T : IKubernetesObject
         => resource.Metadata?.Name is { Length: > 0 } name ? name : throw new ArgumentException("Set metadata.name.", nameof(resource));
 
-    private static string? ListQuery(ListOptions? options, string? continueToken)
+    private static string? ListQuery(ListOptions? options, string? continueToken, int? limit = null)
     {
         options ??= ListOptions.Default;
         var query = new QueryBuilder();
         query.Add("labelSelector", options.LabelSelector);
         query.Add("fieldSelector", options.FieldSelector);
-        if (options.Limit > 0)
+        if ((limit ?? options.Limit) is > 0 and int pageLimit)
         {
-            query.Add("limit", options.Limit);
+            query.Add("limit", pageLimit);
         }
         query.Add("continue", continueToken);
         if (options.FromCache && continueToken is null)

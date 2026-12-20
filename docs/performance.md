@@ -5,8 +5,8 @@ that allocates more fails the build (`tests/Evariops.Kubernetes.Allocations.Test
 
 ## How allocations are measured
 
-Bytes allocated per operation on the current thread (`GC.GetTotalAllocatedBytes(precise: true)` around the call), after
-warm-up, in Release, tiered compilation off, in a dedicated process, with a synchronous fake handler under the real
+Bytes allocated per operation on the current thread (`GC.GetAllocatedBytesForCurrentThread()` around the call), the
+least of three rounds after warm-up, in Release, tiered compilation off, in a dedicated process, with a synchronous fake handler under the real
 client so that the whole path stays on one thread. "The floor" is what the HTTP stack allocates for one response
 (message, headers, content), outside the library; "the object" is the deserialized graph.
 
@@ -29,6 +29,7 @@ client so that the whole path stays on one thread. "The floor" is what the HTTP 
 | Typed GET (`V1Pod`), above the floor and the object | 1,208 / 1,216 B | 1,344 B | 0 |
 | PATCH (`V1Lease`), above the floor and the object read back | 1,536 / 1,544 B | 1,664 B | 0 |
 | LIST page read (`KubernetesList<V1Pod>`), per input byte, up to 1 MB | 4.23 B | 5 B | the objects |
+| Whole LIST of 500 pods with their `managedFields` (4.9 MB), pages bounded in bytes | 4.63 B per input byte (5 pages) | 5 B | the objects |
 
 The overhead of a request (the `HttpRequestMessage`, its `Uri`, the deadline's timer, the headers, the URL string) is
 what keeps a typed GET and a PATCH above their targets. The budgets are frozen where they were measured, with a ~10 %
@@ -41,7 +42,7 @@ margin; bringing them down is the work of the profiling phase.
 | HTTP floor, GET or PATCH | 320 B per response |
 | Size of the object: a realistic `V1Pod`, a `V1Lease` | 3,352 B, 608 B |
 | Memory a SimdJson parser keeps after a LIST page of 500 pods | ~10.25 B per input byte, held within a 32 MiB budget for the whole process |
-| LIST page of 4 MB | 12.63 B per input byte (the parser outside its budget: work for the profiling phase) |
+| One LIST page of 4.9 MB, as pages sized by count alone made it | 17.3 B per input byte: its parser, past the budget, built again at each list. Pages are now bounded in bytes (`ListOptions.PageBytes`, 1 MiB) |
 | First answer of the API server from the start of a Native AOT process (kubeconfig read, TLS, token or certificate) | 10 to 12 ms |
 | Native AOT binary, linux-x64: an agent (client, models, coordination, engine, the contract suite) | 11.2 MiB (.NET 10) |
 | Native AOT binary, linux-x64: an operator (hosting, ASP.NET Core, webhooks, drain) | 16.7 MiB (.NET 10), 17.0 MiB (.NET 11) |

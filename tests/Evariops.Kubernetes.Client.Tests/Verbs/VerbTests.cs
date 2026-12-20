@@ -49,6 +49,32 @@ public sealed class VerbTests : IDisposable
     }
 
     [Fact]
+    public async Task The_pagers_size_their_pages_in_bytes_within_the_limit()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string large = new('x', 50_000);
+        for (int i = 0; i < 30; i++)
+        {
+            _server.Seed(new V1ConfigMap { Metadata = new V1ObjectMeta { Name = $"m{i:00}", Namespace = "big" }, Data = new() { ["k"] = large } });
+        }
+        int Lists() => _server.Accesses.Count(a => a.Verb == "list");
+
+        // The first page by the limit (20 < 100), then as many objects of a little over 50 KB as fit 210 KB: 4 by page.
+        var bounded = new ListOptions { Limit = 20, PageBytes = 210_000 };
+        int before = Lists();
+        Assert.Equal(30, (await _api.ListAllAsync<V1ConfigMap>("big", bounded, ct)).Items.Count);
+        Assert.Equal(1 + 3, Lists() - before);
+        before = Lists();
+        Assert.Equal(30, await _api.EnumerateAsync<V1ConfigMap>("big", bounded, ct).CountAsync(ct));
+        Assert.Equal(1 + 3, Lists() - before);
+
+        // By the limit alone.
+        before = Lists();
+        Assert.Equal(30, (await _api.ListAllAsync<V1ConfigMap>("big", bounded with { PageBytes = 0 }, ct)).Items.Count);
+        Assert.Equal(2, Lists() - before);
+    }
+
+    [Fact]
     public async Task Get_of_a_missing_object_is_null()
         => Assert.Null(await _api.GetAsync<V1ConfigMap>("default", "missing", TestContext.Current.CancellationToken));
 
