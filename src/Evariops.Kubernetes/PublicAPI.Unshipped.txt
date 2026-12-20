@@ -352,6 +352,7 @@ Evariops.Kubernetes.Manifests.CelRuleAttribute.OptionalOldSelf.set -> void
 Evariops.Kubernetes.Manifests.CelRuleAttribute.Reason.get -> string?
 Evariops.Kubernetes.Manifests.CelRuleAttribute.Reason.set -> void
 Evariops.Kubernetes.Manifests.CelRuleAttribute.Rule.get -> string!
+Evariops.Kubernetes.Manifests.CrdComparison
 Evariops.Kubernetes.Manifests.DeprecatedVersionAttribute
 Evariops.Kubernetes.Manifests.DeprecatedVersionAttribute.DeprecatedVersionAttribute() -> void
 Evariops.Kubernetes.Manifests.DeprecatedVersionAttribute.Warning.get -> string?
@@ -377,6 +378,28 @@ Evariops.Kubernetes.Manifests.LengthAttribute.Min.set -> void
 Evariops.Kubernetes.Manifests.ListMapAttribute
 Evariops.Kubernetes.Manifests.ListMapAttribute.Keys.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Evariops.Kubernetes.Manifests.ListMapAttribute.ListMapAttribute(params string![]! keys) -> void
+Evariops.Kubernetes.Manifests.ManifestComparisonOptions
+Evariops.Kubernetes.Manifests.ManifestComparisonOptions.<Clone>$() -> Evariops.Kubernetes.Manifests.ManifestComparisonOptions!
+Evariops.Kubernetes.Manifests.ManifestComparisonOptions.CompareMetadata.get -> bool
+Evariops.Kubernetes.Manifests.ManifestComparisonOptions.CompareMetadata.init -> void
+Evariops.Kubernetes.Manifests.ManifestComparisonOptions.Equals(Evariops.Kubernetes.Manifests.ManifestComparisonOptions? other) -> bool
+Evariops.Kubernetes.Manifests.ManifestComparisonOptions.IgnoreDescriptions.get -> bool
+Evariops.Kubernetes.Manifests.ManifestComparisonOptions.IgnoreDescriptions.init -> void
+Evariops.Kubernetes.Manifests.ManifestComparisonOptions.ManifestComparisonOptions() -> void
+Evariops.Kubernetes.Manifests.ManifestDifference
+Evariops.Kubernetes.Manifests.ManifestDifference.<Clone>$() -> Evariops.Kubernetes.Manifests.ManifestDifference!
+Evariops.Kubernetes.Manifests.ManifestDifference.Actual.get -> string?
+Evariops.Kubernetes.Manifests.ManifestDifference.Actual.init -> void
+Evariops.Kubernetes.Manifests.ManifestDifference.Deconstruct(out string! Path, out string? Expected, out string? Actual, out string? Why) -> void
+Evariops.Kubernetes.Manifests.ManifestDifference.Equals(Evariops.Kubernetes.Manifests.ManifestDifference? other) -> bool
+Evariops.Kubernetes.Manifests.ManifestDifference.Expected.get -> string?
+Evariops.Kubernetes.Manifests.ManifestDifference.Expected.init -> void
+Evariops.Kubernetes.Manifests.ManifestDifference.ManifestDifference(string! Path, string? Expected, string? Actual, string? Why = null) -> void
+Evariops.Kubernetes.Manifests.ManifestDifference.Path.get -> string!
+Evariops.Kubernetes.Manifests.ManifestDifference.Path.init -> void
+Evariops.Kubernetes.Manifests.ManifestDifference.Why.get -> string?
+Evariops.Kubernetes.Manifests.ManifestDifference.Why.init -> void
+Evariops.Kubernetes.Manifests.ManifestDrift
 Evariops.Kubernetes.Manifests.PatternAttribute
 Evariops.Kubernetes.Manifests.PatternAttribute.Pattern.get -> string!
 Evariops.Kubernetes.Manifests.PatternAttribute.PatternAttribute(string! pattern) -> void
@@ -407,6 +430,8 @@ Evariops.Kubernetes.Manifests.ShortNamesAttribute.Names.get -> System.Collection
 Evariops.Kubernetes.Manifests.ShortNamesAttribute.ShortNamesAttribute(params string![]! names) -> void
 Evariops.Kubernetes.Manifests.StorageVersionAttribute
 Evariops.Kubernetes.Manifests.StorageVersionAttribute.StorageVersionAttribute() -> void
+Evariops.Kubernetes.Manifests.YamlManifests
+Evariops.Kubernetes.Manifests.YamlWriter
 Evariops.Kubernetes.Operators.Adoption
 Evariops.Kubernetes.Operators.Adoption.Foreign = 2 -> Evariops.Kubernetes.Operators.Adoption
 Evariops.Kubernetes.Operators.Adoption.Free = 1 -> Evariops.Kubernetes.Operators.Adoption
@@ -780,6 +805,12 @@ override Evariops.Kubernetes.Coordination.OperationLockOptions.Equals(object? ob
 override Evariops.Kubernetes.Coordination.OperationLockOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Coordination.OperationLockOptions.ToString() -> string!
 override Evariops.Kubernetes.Coordination.OperationLockResult<T>.GetHashCode() -> int
+override Evariops.Kubernetes.Manifests.ManifestComparisonOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Manifests.ManifestComparisonOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Manifests.ManifestComparisonOptions.ToString() -> string!
+override Evariops.Kubernetes.Manifests.ManifestDifference.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Manifests.ManifestDifference.GetHashCode() -> int
+override Evariops.Kubernetes.Manifests.ManifestDifference.ToString() -> string!
 override Evariops.Kubernetes.Operators.CrdInstallerOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Operators.CrdInstallerOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.CrdInstallerOptions.ToString() -> string!
@@ -858,6 +889,21 @@ static Evariops.Kubernetes.Coordination.OperationLockOptions.operator !=(Evariop
 static Evariops.Kubernetes.Coordination.OperationLockOptions.operator ==(Evariops.Kubernetes.Coordination.OperationLockOptions? left, Evariops.Kubernetes.Coordination.OperationLockOptions? right) -> bool
 static Evariops.Kubernetes.Coordination.OperationLockResult<T>.operator !=(Evariops.Kubernetes.Coordination.OperationLockResult<T> left, Evariops.Kubernetes.Coordination.OperationLockResult<T> right) -> bool
 static Evariops.Kubernetes.Coordination.OperationLockResult<T>.operator ==(Evariops.Kubernetes.Coordination.OperationLockResult<T> left, Evariops.Kubernetes.Coordination.OperationLockResult<T> right) -> bool
+static Evariops.Kubernetes.Manifests.CrdComparison.Breaking(Evariops.Kubernetes.Models.V1CustomResourceDefinition! before, Evariops.Kubernetes.Models.V1CustomResourceDefinition! after) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!
+static Evariops.Kubernetes.Manifests.CrdComparison.Compare(Evariops.Kubernetes.Models.V1CustomResourceDefinition! expected, Evariops.Kubernetes.Models.V1CustomResourceDefinition! actual, Evariops.Kubernetes.Manifests.ManifestComparisonOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!
+static Evariops.Kubernetes.Manifests.CrdComparison.CompareJson(System.ReadOnlySpan<byte> expected, System.ReadOnlySpan<byte> actual, Evariops.Kubernetes.Manifests.ManifestComparisonOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!
+static Evariops.Kubernetes.Manifests.ManifestComparisonOptions.Default.get -> Evariops.Kubernetes.Manifests.ManifestComparisonOptions!
+static Evariops.Kubernetes.Manifests.ManifestComparisonOptions.operator !=(Evariops.Kubernetes.Manifests.ManifestComparisonOptions? left, Evariops.Kubernetes.Manifests.ManifestComparisonOptions? right) -> bool
+static Evariops.Kubernetes.Manifests.ManifestComparisonOptions.operator ==(Evariops.Kubernetes.Manifests.ManifestComparisonOptions? left, Evariops.Kubernetes.Manifests.ManifestComparisonOptions? right) -> bool
+static Evariops.Kubernetes.Manifests.ManifestDifference.operator !=(Evariops.Kubernetes.Manifests.ManifestDifference? left, Evariops.Kubernetes.Manifests.ManifestDifference? right) -> bool
+static Evariops.Kubernetes.Manifests.ManifestDifference.operator ==(Evariops.Kubernetes.Manifests.ManifestDifference? left, Evariops.Kubernetes.Manifests.ManifestDifference? right) -> bool
+static Evariops.Kubernetes.Manifests.ManifestDrift.Compare(string! directory, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! generated, bool accept = false, Evariops.Kubernetes.Manifests.ManifestComparisonOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!
+static Evariops.Kubernetes.Manifests.ManifestDrift.CompareYaml(string! name, string! versioned, string! generated, Evariops.Kubernetes.Manifests.ManifestComparisonOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!
+static Evariops.Kubernetes.Manifests.YamlManifests.Read<T>(string! yaml) -> System.Collections.Generic.IReadOnlyList<T>!
+static Evariops.Kubernetes.Manifests.YamlManifests.ToJson(string! yaml) -> System.Collections.Generic.IReadOnlyList<byte[]!>!
+static Evariops.Kubernetes.Manifests.YamlWriter.Documents(System.Collections.Generic.IEnumerable<string!>! documents) -> string!
+static Evariops.Kubernetes.Manifests.YamlWriter.FromJson(System.ReadOnlySpan<byte> json) -> string!
+static Evariops.Kubernetes.Manifests.YamlWriter.Write<T>(T value) -> string!
 static Evariops.Kubernetes.Operators.Children.PruneAsync<TChild, TParent>(Evariops.Kubernetes.KubernetesApi! api, TParent! parent, System.Collections.Generic.IEnumerable<TChild!>! children, System.Func<TChild!, bool>! wanted, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
 static Evariops.Kubernetes.Operators.Conditions.Find(System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1Condition!>? conditions, string! type) -> Evariops.Kubernetes.Models.V1Condition?
 static Evariops.Kubernetes.Operators.Conditions.IsTrue(System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1Condition!>? conditions, string! type) -> bool
