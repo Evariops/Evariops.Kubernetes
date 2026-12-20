@@ -51,12 +51,47 @@ margin; bringing them down is the work of the profiling phase.
 | Native AOT operator: stop after SIGTERM | ~10 ms |
 | Contract suite in a Native AOT process (61 cases against a real API server) | 10.2 s with a token, 5.4 s with a client certificate |
 
+## Profiles
+
+Eight scenarios run under evprof in Native AOT on .NET 11 (`bench/profiles`), each against a reference that the nightly
+run compares, in bytes and in CPU. Their figures, per operation, the profiler included (it costs about 15 % of CPU):
+
+| Scenario | Time | Bytes | Where the bytes go |
+|---|--:|--:|---|
+| Watch event of a pod (10,000 pods in rotation, cache, index, subscriber) | 7.3 µs | ~4,000 B | The object: 26 strings (41 %), its dictionaries and lists. The library's own share is nothing. |
+| Idle pass, Observe → Decide → Act, requeued at once | 0.37 µs | 0 B | Each key's state, its trace ring included, is allocated once: 3.5 KB a key. |
+| Status write, unchanged | 1.24 µs | 0 B in the writer | No request. The scenario's own bytes are its copy of the object. |
+| Status write, changed | 3.5 µs | ~1,630 B in the write | The merge patch, the request, the object read back. |
+| Lease renewal | 2.7 µs | ~3,000 B | The replace (2,645 B: its request and its URL), the lease read back (243 B), the renewal's deadline (77 B). |
+| Whole list of 10,000 pods | 60 ms | 3.5 B per input byte | The objects; the pages' parser is reused. |
+| Event aggregated in its window | 0.25 µs | 0 B | Nothing is written and the writer does not wake. |
+| New Event | 1.9 µs | ~1,400 B | Its entry, its name and its key; the write of those the rate allows. |
+
+What the profiles found and changed:
+
+- **An aggregated Event woke the writer.** Each `Record` signalled it, even for a repeat waiting for its interval, and
+  each wake cost ~400 B and a context switch: 1,000,000 repeats took 303 ms, 917 ms of CPU and 250 MiB. The writer
+  now wakes only for an Event ready to write, or a deadline before every one it knows: 100 ms, 194 ms, under 1 MiB. A
+  test holds it, every thread counted (`EventAllocationTests`).
+- **List pages are bounded in bytes** (`ListOptions.PageBytes`, 1 MiB): a 4.9 MB page built a parser past the budget
+  at each list, 17.3 B per input byte; bounded pages reuse theirs, 4.63.
+
+What they explain:
+
+- **An idle worker that wakes** for a key allocates ~0.1 to 0.5 KB (`WorkQueue.GetAsync` on a `SemaphoreSlim`: its
+  waiter, `Task.WaitAsync`'s promise, the boxes of the methods that wait). It is paid once per wake, not per key: a busy
+  queue does not wait. An allocation-free wait (a pooled `IValueTaskSource`) would remove it.
+- **A watch event's strings** are mostly values the previous event already had. Reading them through a pool of strings
+  needs SimdJson (requested: FR-3 in Evariops.Formats' `docs/simdjson/feature-requests.md`).
+- **A watch storm is GC work**: the cache holds 10,000 pods and every event replaces one, so the replaced objects die old
+  (476 ms of pauses in a 1.5 s storm of 200,000 events).
+
 ## How to measure
 
 ```sh
 dotnet test --project tests/Evariops.Kubernetes.Allocations.Tests -c Release     # the budgets
 tools/aot/check.sh net11.0                                                       # binary sizes, first answer, contract, operator smoke
-tools/evprof/pack-local.sh && dotnet evprof run samples/AotAgent --aot -f net11.0 -- <kubeconfig>   # a profile
+bench/profiles/check.sh                                                          # the profiles against their references (bench/profiles/README.md)
 ```
 
 With evprof, profile on .NET 11: a .NET 10 Native AOT binary carries no file or line information. evprof's summary says

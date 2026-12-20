@@ -1,0 +1,13 @@
+id	parent	depth	kind	method	mode	name	file	line	call_line	calls	framed	work_ns	wait_ns	own_wait_ns	bytes	shared	observed	cpu_samples	cpu_ns	tree_work_ns	tree_bytes	tree_cpu_ns	gc_pause_estimate_ns	gc_pause_bound_ns
+0	-1	0	outside	0		(outside)		0	0	0	0	12196662	0	0	834408	0	0	0	0	638380821	280889520	520233696	54702	12196662
+1	0	1	overflow	0		(beyond the size of the tree)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+2	0	1	counted-only	0		(only counted: calls whose caller is not known)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+3	0	1	method	1770	async	Program.<Main>$	bench/profiles/Program.cs#57c9fd824cf31905	13	0	1	1	35707	0	0	4712	0	0	0	0	626184159	280055112	520233696	133	35707
+4	3	2	method	1798	async	Evariops.Kubernetes.Profiles.Scenarios.StatusWritesAsync	bench/profiles/Program.cs#57c9fd824cf31905	138	19	1	1	541727788	0	0	280050168	0	0	416	424506181	626148452	280050400	520233696	0	39912000
+5	4	3	method	1466	framed	Evariops.Kubernetes.Operators.StatusWriter`1.Utf8	src/Evariops.Kubernetes/Operators/StatusWriter.cs#4f987e174ebd5e79	394	139	2	2	2855	0	0	176	0	0	0	0	2855	176	0	13	2855
+6	0	1	ledger	2		(the profiler weighing its boundaries: the caller it times)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+7	6	2	ledger	1		(the profiler weighing its boundaries: the method it times)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+8	6	2	handed-off	4		(handed off)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+9	4	3	method	1467	async	Evariops.Kubernetes.Operators.StatusWriter`1.WriteAsync	src/Evariops.Kubernetes/Operators/StatusWriter.cs#4f987e174ebd5e79	114	148	141990	141990	84414313	0	0	0	0	0	95	95727515	84414313	0	95727515	0	0
+10	4	3	method	63	framed	Evariops.Kubernetes.KubernetesApi.StopInformers	src/Evariops.Kubernetes.Client/KubernetesApi.Informers.cs#37bdd183ac8ec19d	50	0	1	1	3496	0	0	56	0	0	0	0	3496	56	0	17	3496
+67003	2	2	counted-only	1467	async	Evariops.Kubernetes.Operators.StatusWriter`1.WriteAsync	src/Evariops.Kubernetes/Operators/StatusWriter.cs#4f987e174ebd5e79	114	0	358010	0	0	0	0	0	0	0			0	0	0		

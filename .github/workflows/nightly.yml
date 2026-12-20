@@ -107,3 +107,30 @@ jobs:
           trap 'tools/apiserver/stop.sh "$RUNNER_TEMP/server" > /dev/null 2>&1 || true' EXIT
           dotnet tests/Evariops.Kubernetes.Endurance/bin/Release/net11.0/Evariops.Kubernetes.Endurance.dll \
             "$RUNNER_TEMP/server/kubeconfig" 10000 60 100 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  profiles:
+    name: Profiles against their references (evprof, PLAN LP, T13)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # evprof is packed from profile-line until profile-line publishes it (tools/evprof/pack-local.sh).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Evariops/profile-line
+          path: profile-line
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: evprof
+        run: tools/evprof/pack-local.sh profile-line
+
+      # Each scenario in Native AOT on .NET 11, compared with its reference: bytes within 10 %, CPU within twice.
+      - name: The scenarios
+        run: bench/profiles/check.sh

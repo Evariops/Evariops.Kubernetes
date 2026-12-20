@@ -1,0 +1,4 @@
+t_ns	interval_ns	cpu_user_ns	cpu_system_ns	allocated_bytes	gc0	gc1	gc2	gc_pause_ns	heap_bytes	committed_bytes	rss_bytes	threads	cpu_samples	ledger_overhead	jit_methods	jit_ns	threadpool_threads	threadpool_queue	threadpool_completed	lock_contentions	threadpool_delay_ns	threadpool_delay_max_ns
+0		0	4219000	225240	0	0	0	0	225744		12349440	3	0	0	0	0	0	0	0	0		
+1042927346	1042927346	1062526000	111280000	604177296	6	29	14	337384000	63498800	118153216	144326656	15	1113	0.01792	0	0	3	0	81	2	39714	301940
+1455222029	412294683	427042000	24718000	195827648	0	11	6	134496000	59116200	108736512	156028928	15	436	0.01792	0	0	3	0	32	0	33050	125297

@@ -1,0 +1,92 @@
+id	parent	depth	kind	method	mode	name	file	line	call_line	calls	framed	work_ns	wait_ns	own_wait_ns	bytes	shared	observed	cpu_samples	cpu_ns	tree_work_ns	tree_bytes	tree_cpu_ns	gc_pause_estimate_ns	gc_pause_bound_ns
+0	-1	0	outside	0		(outside)		0	0	0	0	278400151	0	0	836096	0	0	22	34423192	547329859	973760	300582017		
+1	0	1	overflow	0		(beyond the size of the tree)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0		
+2	0	1	counted-only	0		(only counted: calls whose caller is not known)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0		
+3	0	1	method	1770	async	Program.<Main>$	bench/profiles/Program.cs#57c9fd824cf31905	13	0	1	2	25297	267344304	0	4776	0	0	0	0	268929708	137664	266158825		
+4	3	2	method	1784	async	Evariops.Kubernetes.Profiles.Scenarios.EventsAsync	bench/profiles/Program.cs#57c9fd824cf31905	190	23	1	980	41044717	1024165	0	55888	0	300	32	32910684	268904411	132888	266158825		
+5	4	3	method	1368	counted-at-sites	Evariops.Kubernetes.Operators.EventRecorder.Truncate	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	690	191	1	1	160	0	0	0	0	0	0	0	160	0	0		
+6	4	3	method	1385	async	Evariops.Kubernetes.Operators.EventRecorder.RunAsync	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	221	199	1	3	9588	268399298	0	368	0	0	0	0	331218	59776	0		
+7	6	4	method	1362	framed	Evariops.Kubernetes.Operators.EventRecorder.Take	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	341	232	4	4	350	0	0	0	0	0	0	0	350	0	0		
+8	6	4	method	1390	async	Evariops.Kubernetes.Operators.EventRecorder.WaitAsync	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	441	236	3	5	27071	268398437	0	3272	0	0	0	0	27071	3272	0		
+9	8	5	await	1391	framed	Evariops.Kubernetes.Operators.EventRecorder.WaitAsync (await, line 449: SemaphoreSlim.WaitAsync)	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	449	0	0	0	0	1391540	1391540	0	0	0	0	0	0	0	0		
+10	4	3	method	812	framed	Evariops.Kubernetes.Models.V1Pod.SimdJsonTryRead	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1Pod.SimdJson.g.cs	18	0	1	1	35777	0	0	3000	0	0	0	0	36508	3344	0		
+11	10	4	method	766	framed	Evariops.Kubernetes.Models.V1ObjectMeta.SimdJsonRead0	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1ObjectMeta.SimdJson.g.cs	373	66	1	1	731	0	0	344	0	0	0	0	731	344	0		
+12	4	3	method	1359	muted	Evariops.Kubernetes.Operators.EventRecorder.Record	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	175	205	761316	761316	130392357	0	0	2976	0	0	123	136635679	227303429	5456	233248141		
+13	12	4	method	1368	counted-at-sites	Evariops.Kubernetes.Operators.EventRecorder.Truncate	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	690	182	1522630	1522488	23803966	0	0	0	0	0	25	27916389	23810207	0	27916389		
+14	12	4	method	1368	counted-at-sites	Evariops.Kubernetes.Operators.EventRecorder.Truncate	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	690	184	761315	761244	11907298	0	0	0	0	0	14	13960647	11910604	0	13960647		
+15	12	4	method	1367	framed	Evariops.Kubernetes.Operators.EventRecorder.EventName	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	646	200	1	1	1180050	0	0	2480	0	0	0	0	1180050	2480	0		
+16	0	1	ledger	2		(the profiler weighing its boundaries: the caller it times)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0		
+17	16	2	ledger	1		(the profiler weighing its boundaries: the method it times)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0		
+18	12	4	method	1370	muted	Evariops.Kubernetes.Operators.EventRecorder+EventKey.GetHashCode	(no source)	0	0	761315	761244	32750156	0	0	0	0	0	29	33928863	32754634	0	33928863		
+19	12	4	method	1360	counted-at-sites	Evariops.Kubernetes.Operators.EventRecorder.Schedule	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	292	203	761315	761244	13836534	0	0	0	1	0	11	10976795	13840090	0	10976795		
+20	19	5	method	1361	framed	Evariops.Kubernetes.Operators.EventRecorder.Enqueue	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	320	300	1	1	340	0	0	0	0	0	0	0	340	0	0		
+21	6	4	await	1386	framed	Evariops.Kubernetes.Operators.EventRecorder.RunAsync (await, line 236: EventRecorder.WaitAsync)	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	236	0	0	0	0	0	0	0	0	0	0	0	0	0	0		
+22	6	4	method	1364	framed	Evariops.Kubernetes.Operators.EventRecorder.TakeToken	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	471	239	1	1	70	0	0	0	0	0	0	0	70	0	0		
+23	6	4	method	1393	async	Evariops.Kubernetes.Operators.EventRecorder.WriteAsync	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	488	252	1	1	3155	0	0	1008	0	0	0	0	293729	56136	0		
+24	23	5	method	1375	async	Evariops.Kubernetes.Operators.EventRecorder.CreateOrContinueAsync	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	543	494	1	1	5139	0	0	0	0	0	0	0	290204	55040	0		
+25	24	6	method	1365	framed	Evariops.Kubernetes.Operators.EventRecorder.Build	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	598	546	1	1	450	0	0	456	0	0	0	0	450	456	0		
+26	24	6	method	76	async	Evariops.Kubernetes.KubernetesApi.CreateAsync	src/Evariops.Kubernetes.Client/KubernetesApi.Verbs.cs#72251aef66d4233d	225	546	1	1	266914	0	0	51400	0	0	0	0	284615	54584	0		
+27	26	7	method	244	framed	Evariops.Kubernetes.Models.Eventsv1Event.SimdJsonWrite	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.Eventsv1Event.SimdJson.g.cs	238	0	1	1	14156	0	0	2176	0	0	0	0	14536	2176	0		
+28	27	8	method	775	framed	Evariops.Kubernetes.Models.V1ObjectReference.SimdJsonWrite	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1ObjectReference.SimdJson.g.cs	130	349	1	1	380	0	0	0	0	0	0	0	380	0	0		
+29	4	3	await	1785	framed	Evariops.Kubernetes.Profiles.Scenarios.EventsAsync (await, line 208: Task.Yield)	bench/profiles/Program.cs#57c9fd824cf31905	208	0	0	0	0	1012954	1012954	0	0	0	0	0	0	0	0		
+30	12	4	method	1371	counted	Evariops.Kubernetes.Operators.EventRecorder+EventKey.Equals	(no source)	0	0	761314	761243	13396833	0	0	0	0	0	10	9829768	13399818	0	9829768		
+31	26	7	method	243	framed	Evariops.Kubernetes.Models.Eventsv1Event.SimdJsonTryRead	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.Eventsv1Event.SimdJson.g.cs	18	235	1	1	2675	0	0	832	0	0	0	0	3165	1008	0		
+32	31	8	method	774	framed	Evariops.Kubernetes.Models.V1ObjectReference.SimdJsonTryRead	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1ObjectReference.SimdJson.g.cs	18	123	1	1	490	0	0	176	0	0	0	0	490	176	0		
+33	23	5	method	1360	counted-at-sites	Evariops.Kubernetes.Operators.EventRecorder.Schedule	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	292	514	1	1	370	0	0	88	0	0	0	0	370	88	0		
+34	16	2	handed-off	4		(handed off)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0		
+35	14	5	untimed	3		(not broken down: timed as a whole, the ledger measuring its own clock)		0	0	0	83	3306	0	0	0	0	0	0	0	3306	0	0		
+36	13	5	untimed	3		(not broken down: timed as a whole, the ledger measuring its own clock)		0	0	0	153	6241	0	0	0	0	0	0	0	6241	0	0		
+37	12	4	untimed	3		(not broken down: timed as a whole, the ledger measuring its own clock)		0	0	0	71	15669	0	0	0	0	0	0	0	15669	0	0		
+38	30	5	untimed	3		(not broken down: timed as a whole, the ledger measuring its own clock)		0	0	0	69	2985	0	0	0	0	0	0	0	2985	0	0		
+39	18	5	untimed	3		(not broken down: timed as a whole, the ledger measuring its own clock)		0	0	0	68	4478	0	0	0	0	0	0	0	4478	0	0		
+40	19	5	untimed	3		(not broken down: timed as a whole, the ledger measuring its own clock)		0	0	0	73	3216	0	0	0	0	0	0	0	3216	0	0		
+41	12	4	method	1368	counted-at-sites	Evariops.Kubernetes.Operators.EventRecorder.Truncate	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	690	0	3	0	0	0	0	0	0	0	0	0	0	0	0		
+42	12	4	method	1360	counted-at-sites	Evariops.Kubernetes.Operators.EventRecorder.Schedule	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	292	0	1	0	0	0	0	0	0	0	0	0	0	0	0		
+43	4	3	method	1381	async	Evariops.Kubernetes.Operators.EventRecorder.FlushAsync	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	272	211	1	1	831	0	0	0	0	0	0	0	42757	8368	0		
+44	43	4	method	1362	framed	Evariops.Kubernetes.Operators.EventRecorder.Take	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	341	276	2	2	260	0	0	0	0	0	0	0	540	0	0		
+45	44	5	method	1361	framed	Evariops.Kubernetes.Operators.EventRecorder.Enqueue	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	320	349	1	1	280	0	0	0	0	0	0	0	280	0	0		
+46	43	4	method	1393	async	Evariops.Kubernetes.Operators.EventRecorder.WriteAsync	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	488	282	1	1	2434	0	0	32	0	0	0	0	41386	8368	0		
+47	46	5	method	1383	async	Evariops.Kubernetes.Operators.EventRecorder.PatchSeriesAsync	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	578	501	1	1	36188	0	0	7648	0	0	0	0	38952	8336	0		
+48	47	6	method	1228	framed	Evariops.Kubernetes.Internal.JsonBodyContent.Of	src/Evariops.Kubernetes.Client/Internal/JsonBodyContent.cs#78463896bb5ea663	36	588	1	1	1302	0	0	272	0	0	0	0	1302	272	0		
+49	47	6	method	190	framed	Evariops.Kubernetes.PartialObjectMetadata`1.TryReadJson	src/Evariops.Kubernetes.Client/Models/PartialObjectMetadata.cs#7a89a19cd41110ae	31	588	1	1	1462	0	0	416	0	0	0	0	1462	416	0		
+50	4	3	await	1787	framed	Evariops.Kubernetes.Profiles.Scenarios.EventsAsync (await, line 212: CancellationTokenSource.CancelAsync)	bench/profiles/Program.cs#57c9fd824cf31905	212	0	0	0	0	3887	3887	0	0	0	0	0	0	0	0		
+51	4	3	handed-off	4		(handed off)		0	0	0	0	1813	0	0	0	0	0	0	0	1813	0	0		
+52	8	5	await	1392	framed	Evariops.Kubernetes.Operators.EventRecorder.WaitAsync (await, line 461: SemaphoreSlim.WaitAsync)	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	461	0	0	0	0	267006896	267006896	0	0	0	0	0	0	0	0		
+53	6	4	method	1381	async	Evariops.Kubernetes.Operators.EventRecorder.FlushAsync	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	272	261	1	1	340	0	0	0	0	0	0	0	410	0	0		
+54	53	5	method	1362	framed	Evariops.Kubernetes.Operators.EventRecorder.Take	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	341	276	1	1	70	0	0	0	0	0	0	0	70	0	0		
+55	4	3	await	1788	framed	Evariops.Kubernetes.Profiles.Scenarios.EventsAsync (await, line 213)	bench/profiles/Program.cs#57c9fd824cf31905	213	0	0	0	0	0	0	0	0	0	0	0	0	0	0		
+56	4	3	method	63	framed	Evariops.Kubernetes.KubernetesApi.StopInformers	src/Evariops.Kubernetes.Client/KubernetesApi.Informers.cs#37bdd183ac8ec19d	50	0	1	1	1943	0	0	56	0	0	0	0	1943	56	0		
+57	3	2	await	1777	framed	Program.<Main>$ (await, line 23: Scenarios.EventsAsync)	bench/profiles/Program.cs#57c9fd824cf31905	23	0	0	0	0	0	0	0	0	0	0	0	0	0	0		
+58	4	3	method	1371	counted	Evariops.Kubernetes.Operators.EventRecorder+EventKey.Equals	(no source)	0	0	0	0	141866	0	0	0	0	2	0	0	141866	0	0		
+65597	2	2	counted-only	61	counted-at-sites	Evariops.Kubernetes.KubernetesApi.AddHeaders	src/Evariops.Kubernetes.Client/KubernetesApi.cs#b2723fb62bbdc912	448	0	2	0	0	0	0	0	0	0			0	0	0		
+65610	2	2	counted-only	74	async-counted	Evariops.Kubernetes.KubernetesApi.AuthorizeAsync	src/Evariops.Kubernetes.Client/KubernetesApi.cs#b2723fb62bbdc912	427	0	2	0	0	0	0	0	0	0			0	0	0		
+65671	2	2	counted-only	135	async-counted	Evariops.Kubernetes.KubernetesApi.PatchCoreAsync	src/Evariops.Kubernetes.Client/KubernetesApi.Verbs.cs#72251aef66d4233d	429	0	1	0	0	0	0	0	0	0			0	0	0		
+65679	2	2	counted-only	143	async-counted	Evariops.Kubernetes.KubernetesApi.ReadAsync	src/Evariops.Kubernetes.Client/KubernetesApi.cs#b2723fb62bbdc912	508	0	2	0	0	0	0	0	0	0			0	0	0		
+65681	2	2	counted-only	145	async-counted	Evariops.Kubernetes.KubernetesApi.ReadBodyAsync	src/Evariops.Kubernetes.Client/KubernetesApi.cs#b2723fb62bbdc912	475	0	2	0	0	0	0	0	0	0			0	0	0		
+65701	2	2	counted-only	165	async-counted	Evariops.Kubernetes.KubernetesApi.SendAsync	src/Evariops.Kubernetes.Client/KubernetesApi.cs#b2723fb62bbdc912	258	0	2	0	0	0	0	0	0	0			0	0	0		
+65703	2	2	counted-only	167	async-counted	Evariops.Kubernetes.KubernetesApi.SendCoreAsync	src/Evariops.Kubernetes.Client/KubernetesApi.cs#b2723fb62bbdc912	294	0	2	0	0	0	0	0	0	0			0	0	0		
+65743	2	2	counted-only	207	counted-at-sites	Evariops.Kubernetes.ResourceDescriptor.Label	src/Evariops.Kubernetes.Client/ResourceDescriptor.cs#f6d9c928ce4c9b2c	81	0	1	0	0	0	0	0	0	0			0	0	0		
+65873	2	2	counted-only	337	counted	Evariops.Kubernetes.Models.V1Container.SimdJsonTryRead	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1Container.SimdJson.g.cs	18	0	1	0	0	0	0	0	0	0			0	0	0		
+65877	2	2	counted-only	341	counted-at-sites	Evariops.Kubernetes.Models.V1Container.SimdJsonRead3	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1Container.SimdJson.g.cs	601	0	1	0	0	0	0	0	0	0			0	0	0		
+65896	2	2	counted-only	360	counted-at-sites	Evariops.Kubernetes.Models.V1ContainerPort.SimdJsonTryRead	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1ContainerPort.SimdJson.g.cs	18	0	1	0	0	0	0	0	0	0			0	0	0		
+66305	2	2	counted-only	769	counted-at-sites	Evariops.Kubernetes.Models.V1ObjectMeta.SimdJsonRead4	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1ObjectMeta.SimdJson.g.cs	430	0	1	0	0	0	0	0	0	0			0	0	0		
+66312	2	2	counted-only	776	counted	Evariops.Kubernetes.Models.V1OwnerReference.SimdJsonTryRead	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1OwnerReference.SimdJson.g.cs	18	0	1	0	0	0	0	0	0	0			0	0	0		
+66368	2	2	counted-only	832	counted	Evariops.Kubernetes.Models.V1PodCondition.SimdJsonTryRead	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1PodCondition.SimdJson.g.cs	18	0	1	0	0	0	0	0	0	0			0	0	0		
+66404	2	2	counted-only	868	counted	Evariops.Kubernetes.Models.V1PodSpec.SimdJsonTryRead	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1PodSpec.SimdJson.g.cs	18	0	1	0	0	0	0	0	0	0			0	0	0		
+66408	2	2	counted-only	872	counted-at-sites	Evariops.Kubernetes.Models.V1PodSpec.SimdJsonRead4	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1PodSpec.SimdJson.g.cs	946	0	1	0	0	0	0	0	0	0			0	0	0		
+66432	2	2	counted-only	896	counted	Evariops.Kubernetes.Models.V1PodStatus.SimdJsonTryRead	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1PodStatus.SimdJson.g.cs	18	0	1	0	0	0	0	0	0	0			0	0	0		
+66436	2	2	counted-only	900	counted-at-sites	Evariops.Kubernetes.Models.V1PodStatus.SimdJsonRead3	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1PodStatus.SimdJson.g.cs	528	0	1	0	0	0	0	0	0	0			0	0	0		
+66485	2	2	counted-only	949	counted-at-sites	Evariops.Kubernetes.Models.V1ResourceRequirements.SimdJsonTryRead	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1ResourceRequirements.SimdJson.g.cs	18	0	1	0	0	0	0	0	0	0			0	0	0		
+66488	2	2	counted-only	952	counted-at-sites	Evariops.Kubernetes.Models.V1ResourceRequirements.SimdJsonRead1	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1ResourceRequirements.SimdJson.g.cs	123	0	2	0	0	0	0	0	0	0			0	0	0		
+66749	2	2	counted-only	1213	counted	Evariops.Kubernetes.Models.ResourceQuantity.TryParse	src/Evariops.Kubernetes.Client/Models/ResourceQuantity.cs#6f9f33187bcdf5ab	79	0	3	0	0	0	0	0	0	0			0	0	0		
+66750	2	2	counted-only	1214	counted-at-sites	Evariops.Kubernetes.Models.ResourceQuantity.TryReadSuffix	src/Evariops.Kubernetes.Client/Models/ResourceQuantity.cs#6f9f33187bcdf5ab	140	0	3	0	0	0	0	0	0	0			0	0	0		
+66752	2	2	counted-only	1216	counted-at-sites	Evariops.Kubernetes.Models.ResourceQuantity.Pow10	src/Evariops.Kubernetes.Client/Models/ResourceQuantity.cs#6f9f33187bcdf5ab	302	0	4	0	0	0	0	0	0	0			0	0	0		
+66753	2	2	counted-only	1217	counted	Evariops.Kubernetes.Models.Rfc3339.TryParse	src/Evariops.Kubernetes.Client/Models/Rfc3339.cs#3d342f2e346dc762	17	0	3	0	0	0	0	0	0	0			0	0	0		
+66754	2	2	counted-only	1218	counted	Evariops.Kubernetes.Models.Rfc3339.TryFormat	src/Evariops.Kubernetes.Client/Models/Rfc3339.cs#3d342f2e346dc762	88	0	2	0	0	0	0	0	0	0			0	0	0		
+66765	2	2	counted-only	1229	counted	Evariops.Kubernetes.Internal.JsonCodec.Deserialize	src/Evariops.Kubernetes.Client/Internal/JsonCodec.cs#83547e73376542b9	25	0	2	0	0	0	0	0	0	0			0	0	0		
+66768	2	2	counted-only	1232	counted-at-sites	Evariops.Kubernetes.Internal.RequestUri.Of	src/Evariops.Kubernetes.Client/Internal/RequestUri.cs#c965fdd4904ddd89	10	0	2	0	0	0	0	0	0	0			0	0	0		
+66769	2	2	counted-only	1233	counted-at-sites	Evariops.Kubernetes.Internal.RequestUri.AppendSegment	src/Evariops.Kubernetes.Client/Internal/RequestUri.cs#c965fdd4904ddd89	52	0	3	0	0	0	0	0	0	0			0	0	0		
+66896	2	2	counted-only	1360	counted-at-sites	Evariops.Kubernetes.Operators.EventRecorder.Schedule	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	292	0	238685	0	0	0	0	0	0	0			0	0	0		
+66904	2	2	counted-only	1368	counted-at-sites	Evariops.Kubernetes.Operators.EventRecorder.Truncate	src/Evariops.Kubernetes/Operators/EventRecorder.cs#31523558d0b4c791	690	0	716052	0	0	0	0	0	0	0			0	0	0		
+66906	2	2	counted-only	1370	muted	Evariops.Kubernetes.Operators.EventRecorder+EventKey.GetHashCode	(no source)	0	0	1	0	0	0	0	0	0	0			0	0	0		
+66907	2	2	counted-only	1371	counted	Evariops.Kubernetes.Operators.EventRecorder+EventKey.Equals	(no source)	0	0	238685	0	0	0	0	0	0	0			0	0	0		

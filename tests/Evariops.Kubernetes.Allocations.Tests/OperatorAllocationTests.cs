@@ -166,3 +166,49 @@ public sealed class StatusWriterAllocationTests
         Assert.Equal(Budgets.ReconcilePassWithoutAction, bytes);
     }
 }
+
+/// <summary>Tests that count the bytes of every thread: they run alone, or the other tests' bytes are theirs.</summary>
+[CollectionDefinition(nameof(ProcessWide), DisableParallelization = true)]
+public sealed class ProcessWide;
+
+/// <summary>An Event aggregated in its window (annex C): no allocation, no request, no wake of the writer.</summary>
+[Collection(nameof(ProcessWide))]
+public sealed class EventAllocationTests
+{
+    [Fact]
+    public async Task A_repeat_within_its_interval_allocates_nothing_and_writes_nothing()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var server = new Testing.FakeApiServer { BookmarkInterval = null };
+        using KubernetesApi api = server.CreateClient();
+        var pod = server.Seed(new Models.V1Pod { Metadata = new Models.V1ObjectMeta { Name = "web-0", Namespace = "shop" } });
+        var recorder = new EventRecorder(api, new EventRecorderOptions { ReportingController = "shop.example.com/operator", ReportingInstance = "op-0" });
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        Task run = recorder.RunAsync(stop.Token);
+        recorder.Normal(pod, "Scaled", "3 replicas");
+        for (int i = 0; i < 500 && server.Writes.Count == 0; i++)
+        {
+            await Task.Delay(10, ct);
+        }
+        int writes = server.Writes.Count;
+        Assert.Equal(1, writes);
+
+        // The written Event waits for its series interval: a repeat only counts.
+        long bytes = Measure.Bytes(() => recorder.Normal(pod, "Scaled", "3 replicas"));
+        Measure.Report($"Event aggregated in its window: {bytes} B");
+        Assert.Equal(0, bytes);
+        // Nor on the writer's thread: a repeat does not wake it (each wake cost ~400 B there, PLAN LP).
+        long before = GC.GetTotalAllocatedBytes(precise: true);
+        for (int i = 0; i < 10_000; i++)
+        {
+            recorder.Normal(pod, "Scaled", "3 replicas");
+        }
+        await Task.Delay(50, ct);
+        long process = GC.GetTotalAllocatedBytes(precise: true) - before;
+        Measure.Report($"10,000 aggregated Events, every thread: {process} B");
+        Assert.InRange(process, 0, 64 * 1024);
+        Assert.Equal(writes, server.Writes.Count);
+        await stop.CancelAsync();
+        await run;
+    }
+}
