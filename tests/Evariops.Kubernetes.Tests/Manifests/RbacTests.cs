@@ -121,4 +121,19 @@ public sealed class RbacTests
 
         Assert.Equal(["delete pods", "get pods/log", "delete pods/log"], RbacRules.Escalations(held, granted).Select(a => a.ToString()));
     }
+
+    [Fact]
+    public void Impersonation_is_granted_by_name_and_in_the_cluster_role_alone()
+    {
+        RbacRules rules = new RbacRules().Watches<V1ConfigMap>().Impersonates(["console:operator", "console:break-glass"], ["acme:operators"]);
+
+        IReadOnlyList<V1PolicyRule> cluster = rules.Build(clusterScopedOnly: true);
+        Assert.Equal(["users", "groups"], cluster.Select(r => r.Resources![0]));
+        Assert.All(cluster, r => Assert.Equal(["impersonate"], r.Verbs!));
+        Assert.True(RbacRules.Allow(cluster, new ApiAccess("impersonate", "", "users", Name: "console:operator")));
+        // Never any user: a ServiceAccount is one, by its name.
+        Assert.False(RbacRules.Allow(cluster, new ApiAccess("impersonate", "", "users", Name: "system:serviceaccount:kube-system:admin")));
+        Assert.DoesNotContain(rules.Build(namespacedOnly: true), r => r.Verbs!.Contains("impersonate"));
+        Assert.Throws<ArgumentException>(() => new RbacRules().Impersonates([]));
+    }
 }

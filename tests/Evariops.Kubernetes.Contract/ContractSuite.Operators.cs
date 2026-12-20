@@ -301,4 +301,53 @@ public static partial class ContractSuite
         await c.Api.DeleteAsync<V1ClusterRole>(null, name + "-" + c.Namespace, cancellationToken: c.CancellationToken);
         await c.Api.DeleteAsync<V1ClusterRoleBinding>(null, name + "-" + c.Namespace, cancellationToken: c.CancellationToken);
     }
+
+    private static async Task ImpersonationCase(ContractContext c)
+    {
+        // The right comes from the group alone: the group header has to reach the API server as one group.
+        string user = "contract:viewer";
+        string group = "contract:viewers-" + c.Namespace;
+        await c.Api.CreateAsync(new V1Role
+        {
+            Metadata = new V1ObjectMeta { Name = "viewer", Namespace = c.Namespace },
+            Rules = [new V1PolicyRule { ApiGroups = [""], Resources = ["configmaps"], Verbs = ["get"] }],
+        }, cancellationToken: c.CancellationToken);
+        await c.Api.CreateAsync(new V1RoleBinding
+        {
+            Metadata = new V1ObjectMeta { Name = "viewer", Namespace = c.Namespace },
+            RoleRef = new V1RoleRef { ApiGroup = "rbac.authorization.k8s.io", Kind = "Role", Name = "viewer" },
+            Subjects = [new Rbacv1Subject { Kind = "Group", ApiGroup = "rbac.authorization.k8s.io", Name = group }],
+        }, cancellationToken: c.CancellationToken);
+        await c.Api.CreateAsync(new V1ConfigMap { Metadata = new V1ObjectMeta { Name = "seen", Namespace = c.Namespace }, Data = new() { ["a"] = "1" } },
+            cancellationToken: c.CancellationToken);
+
+        using (KubernetesApi viewer = c.Api.Impersonating(new Authentication.Impersonation(user, [group])))
+        {
+            // The authorizer reads the bindings from its own informer: the first reads may come before it sees this one.
+            V1ConfigMap? read = null;
+            for (int i = 0; i < 50 && read is null; i++)
+            {
+                try
+                {
+                    read = await viewer.GetAsync<V1ConfigMap>(c.Namespace, "seen", c.CancellationToken);
+                }
+                catch (KubernetesApiException e) when (e.StatusCode == System.Net.HttpStatusCode.Forbidden)
+                {
+                    await Task.Delay(100, c.CancellationToken);
+                }
+            }
+            Check.Equal("1", read?.Data?["a"], "the read the group allows");
+            KubernetesApiException refused = await Check.RefusedAsync(
+                () => viewer.DeleteAsync<V1ConfigMap>(c.Namespace, "seen", cancellationToken: c.CancellationToken).AsTask(),
+                e => e.StatusCode == System.Net.HttpStatusCode.Forbidden, "403 for a delete the group does not allow");
+            Check.True(refused.Message.Contains("\"" + user + "\"", StringComparison.Ordinal), "the refusal names the impersonated user");
+        }
+        using (KubernetesApi alone = c.Api.Impersonating(new Authentication.Impersonation(user)))
+        {
+            await Check.RefusedAsync(() => alone.GetAsync<V1ConfigMap>(c.Namespace, "seen", c.CancellationToken).AsTask(),
+                e => e.StatusCode == System.Net.HttpStatusCode.Forbidden, "403 for the user without the group");
+        }
+        // The client it came from keeps its connections, and its own identity.
+        Check.True(await c.Api.DeleteAsync<V1ConfigMap>(c.Namespace, "seen", cancellationToken: c.CancellationToken), "the delete as the client itself");
+    }
 }

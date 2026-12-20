@@ -36,6 +36,8 @@ public sealed partial class KubernetesApi : IDisposable
     private string? _authorizationToken;
     private AuthenticationHeaderValue? _authorization;
     private bool _disposed;
+    // An impersonating client uses the connections of the client it comes from, which closes them.
+    private readonly bool _ownsConnections = true;
 
     /// <summary>A client for the API server the options describe.</summary>
     /// <param name="options">The connection.</param>
@@ -52,8 +54,35 @@ public sealed partial class KubernetesApi : IDisposable
         _log = new KubernetesLog(options.Log, Category);
     }
 
+    private KubernetesApi(KubernetesApi parent, Impersonation impersonation)
+    {
+        impersonation.Validate();
+        Options = parent.Options with { Impersonate = impersonation };
+        _server = parent._server;
+        _http = parent._http;
+        _ownsConnections = false;
+        _rateLimit = parent._rateLimit;
+        _log = parent._log;
+    }
+
     /// <summary>The options the client was built with.</summary>
     public KubernetesApiOptions Options { get; }
+
+    /// <summary>
+    /// A client that acts as <paramref name="impersonation"/> (PLAN L7), over this client's connections, credentials
+    /// and rate limit: one per request costs one object, no connection. This client authenticates, the API server
+    /// authorizes and admits the impersonated user; this client's identity needs the <c>impersonate</c> verb on it
+    /// (<c>RbacRules.Impersonates</c>). Disposing it leaves the connections open; disposing this client closes them
+    /// under it.
+    /// </summary>
+    /// <param name="impersonation">Who to act as: one group at most (<see cref="Impersonation"/>).</param>
+    /// <returns>The client.</returns>
+    public KubernetesApi Impersonating(Impersonation impersonation)
+    {
+        ArgumentNullException.ThrowIfNull(impersonation);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return new KubernetesApi(this, impersonation);
+    }
 
     /// <summary>A client for the API server the options describe.</summary>
     /// <param name="options">The connection.</param>
@@ -80,7 +109,10 @@ public sealed partial class KubernetesApi : IDisposable
         {
             _disposed = true;
             StopInformers();
-            _http.Dispose();
+            if (_ownsConnections)
+            {
+                _http.Dispose();
+            }
         }
     }
 

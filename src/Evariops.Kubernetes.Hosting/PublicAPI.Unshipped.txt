@@ -3,6 +3,7 @@ const Evariops.Kubernetes.Hosting.OperatorDrain.DefaultPath = "/prestop" -> stri
 Evariops.Kubernetes.Hosting.DrainExemptMetadata
 Evariops.Kubernetes.Hosting.ILeaderScopedService
 Evariops.Kubernetes.Hosting.ILeaderScopedService.RunAsync(Evariops.Kubernetes.Hosting.LeaderScope! scope, System.Threading.CancellationToken leading) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Hosting.KubernetesImpersonation
 Evariops.Kubernetes.Hosting.KubernetesServiceCollectionExtensions
 Evariops.Kubernetes.Hosting.LeaderScope
 Evariops.Kubernetes.Hosting.LeaderScope.Beat() -> void
@@ -48,6 +49,8 @@ override Evariops.Kubernetes.Hosting.WebhookOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Hosting.WebhookOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Hosting.WebhookOptions.ToString() -> string!
 static Evariops.Kubernetes.Hosting.DrainExemptMetadata.Instance.get -> Evariops.Kubernetes.Hosting.DrainExemptMetadata!
+static Evariops.Kubernetes.Hosting.KubernetesImpersonation.AddKubernetesImpersonation(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.Security.Claims.ClaimsPrincipal!, Evariops.Kubernetes.Authentication.Impersonation?>! map) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Evariops.Kubernetes.Hosting.KubernetesImpersonation.KubernetesAsUser(this Microsoft.AspNetCore.Http.HttpContext! context) -> Evariops.Kubernetes.KubernetesApi?
 static Evariops.Kubernetes.Hosting.KubernetesServiceCollectionExtensions.AddKubernetes(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.IServiceProvider!, Evariops.Kubernetes.KubernetesApiOptions!>? options = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Evariops.Kubernetes.Hosting.KubernetesServiceCollectionExtensions.AddOperator(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Evariops.Kubernetes.Hosting.OperatorOptions!>! configure) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
 static Evariops.Kubernetes.Hosting.OperatorApplication.RunOperatorAsync(this Microsoft.Extensions.Hosting.IHost! host, string![]! args) -> System.Threading.Tasks.Task<int>!

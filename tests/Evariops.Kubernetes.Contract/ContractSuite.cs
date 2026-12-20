@@ -71,6 +71,7 @@ public static partial class ContractSuite
         new("a CRD installer applies, waits for Established, opens its gate, and leaves another owner alone", ContractTarget.Both, CrdInstallerCase),
         new("a generated CRD is accepted, defaults and enforces each facet", ContractTarget.Both, GeneratedCrdCase),
         new("the generated RBAC and Deployment are accepted", ContractTarget.RealOnly, GeneratedManifestsCase),
+        new("an impersonating client is judged as the user and the group it acts as", ContractTarget.RealOnly, ImpersonationCase),
     ];
 
     private static V1ConfigMap ConfigMap(ContractContext context, string name, Dictionary<string, string>? labels = null)

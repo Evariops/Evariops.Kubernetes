@@ -45,6 +45,25 @@ public sealed class ImpersonationTests
     }
 
     [Fact]
+    public async Task An_impersonating_client_shares_the_connections_and_leaves_them_open()
+    {
+        var recorder = new Recorder();
+        using KubernetesApi api = KubernetesApi.Connect(new KubernetesApiOptions { Server = new Uri("https://api.invalid"), Handler = recorder, RateLimit = null });
+
+        using (KubernetesApi operatorRole = api.Impersonating(new Impersonation("console:operator", ["acme:operators"])))
+        {
+            await operatorRole.GetAsync<V1ConfigMap>("default", "a", TestContext.Current.CancellationToken);
+            Assert.Contains(("Impersonate-User", "console:operator"), recorder.Headers);
+            Assert.Contains(("Impersonate-Group", "acme:operators"), recorder.Headers);
+        }
+
+        // Disposed, it closed nothing: the client it came from goes on, as itself.
+        await api.GetAsync<V1ConfigMap>("default", "a", TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(recorder.Headers, h => h.Name.StartsWith("Impersonate-", StringComparison.Ordinal));
+        Assert.Throws<NotSupportedException>(() => api.Impersonating(new Impersonation("console:operator", ["a", "b"])));
+    }
+
+    [Fact]
     public void Two_groups_are_refused_when_the_client_is_built()
     {
         NotSupportedException exception = Assert.Throws<NotSupportedException>(() => Client(new Recorder(), new Impersonation("jane", ["a", "b"])));

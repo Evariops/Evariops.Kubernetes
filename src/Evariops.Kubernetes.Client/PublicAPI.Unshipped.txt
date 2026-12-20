@@ -247,6 +247,7 @@ Evariops.Kubernetes.KubernetesApi.EnumerateAsync<T>(string? ns = null, Evariops.
 Evariops.Kubernetes.KubernetesApi.GetAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
 Evariops.Kubernetes.KubernetesApi.GetMetadataAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1PartialObjectMetadata?>
 Evariops.Kubernetes.KubernetesApi.GetScaleAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1Scale?>
+Evariops.Kubernetes.KubernetesApi.Impersonating(Evariops.Kubernetes.Authentication.Impersonation! impersonation) -> Evariops.Kubernetes.KubernetesApi!
 Evariops.Kubernetes.KubernetesApi.Informer<T>(Evariops.Kubernetes.InformerOptions? options = null) -> Evariops.Kubernetes.ResourceInformer<T!>!
 Evariops.Kubernetes.KubernetesApi.KubernetesApi(Evariops.Kubernetes.KubernetesApiOptions! options) -> void
 Evariops.Kubernetes.KubernetesApi.ListAllAsync<T>(string? ns = null, Evariops.Kubernetes.ListOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.KubernetesList<T!>!>

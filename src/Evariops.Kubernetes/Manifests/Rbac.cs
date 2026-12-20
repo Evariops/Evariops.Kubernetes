@@ -27,7 +27,8 @@ public sealed class RbacRules
     // (group, resource) → verbs, and whether the resource is cluster-scoped.
     private readonly SortedDictionary<(string Group, string Resource), (SortedSet<string> Verbs, bool Cluster)> _rules = new(Comparer<(string Group, string Resource)>.Create(
         static (a, b) => string.CompareOrdinal(a.Group, b.Group) is var byGroup and not 0 ? byGroup : string.CompareOrdinal(a.Resource, b.Resource)));
-    private readonly List<V1PolicyRule> _added = [];
+    // The rules added with names or URLs, as given, and whether they belong in a ClusterRole.
+    private readonly List<(V1PolicyRule Rule, bool Cluster)> _added = [];
 
     /// <summary>A resource the application reconciles: read, updated, its status written, its finalizers set.</summary>
     /// <typeparam name="T">The resource.</typeparam>
@@ -73,6 +74,30 @@ public sealed class RbacRules
     /// <returns>These rules.</returns>
     public RbacRules InstallsCrds() => Add(V1CustomResourceDefinition.Descriptor, null, ["get", "list", "watch", "create", "patch"]);
 
+    /// <summary>
+    /// The identities the application acts as (<c>KubernetesApi.Impersonating</c>): the <c>impersonate</c> verb on these
+    /// users and groups alone, in a ClusterRole, the only role that can grant it. Fixed names, one per role of the
+    /// application, never its people's own: a grant on every user would let it become any ServiceAccount of the
+    /// cluster, which RBAC knows by a user name.
+    /// </summary>
+    /// <param name="users">The users.</param>
+    /// <param name="groups">The groups; none when left out.</param>
+    /// <returns>These rules.</returns>
+    public RbacRules Impersonates(IReadOnlyList<string> users, IReadOnlyList<string>? groups = null)
+    {
+        ArgumentNullException.ThrowIfNull(users);
+        if (users.Count == 0)
+        {
+            throw new ArgumentException("Impersonation needs the users it acts as, by name.", nameof(users));
+        }
+        _added.Add((new V1PolicyRule { ApiGroups = [""], Resources = ["users"], Verbs = ["impersonate"], ResourceNames = [.. users] }, true));
+        if (groups is { Count: > 0 })
+        {
+            _added.Add((new V1PolicyRule { ApiGroups = [""], Resources = ["groups"], Verbs = ["impersonate"], ResourceNames = [.. groups] }, true));
+        }
+        return this;
+    }
+
     /// <summary>A rule the application adds by itself (PLAN F6): merged with the others when it has no names nor URLs.</summary>
     /// <param name="rule">The rule.</param>
     /// <returns>These rules.</returns>
@@ -81,7 +106,7 @@ public sealed class RbacRules
         ArgumentNullException.ThrowIfNull(rule);
         if (rule.ResourceNames is { Count: > 0 } || rule.NonResourceURLs is { Count: > 0 } || rule.ApiGroups is null || rule.Resources is null || rule.Verbs is null)
         {
-            _added.Add(rule);
+            _added.Add((rule, false));
             return this;
         }
         foreach (string group in rule.ApiGroups)
@@ -116,7 +141,7 @@ public sealed class RbacRules
 
     /// <summary>
     /// The rules: one per API group and set of verbs, resources together, in a stable order; then the rules added with
-    /// names or URLs, as given.
+    /// names or URLs, as given (the impersonation's with the cluster-scoped ones).
     /// </summary>
     /// <param name="clusterScopedOnly">Only the rules on cluster-scoped resources, for the ClusterRole beside a Role.</param>
     /// <param name="namespacedOnly">Only the rules on namespaced resources, for a Role.</param>
@@ -144,9 +169,13 @@ public sealed class RbacRules
             string[] parts = rule.Key.Split('\u001f');
             rules.Add(new V1PolicyRule { ApiGroups = [parts[0]], Resources = [.. rule.Value], Verbs = [.. parts[1].Split(',')] });
         }
-        if (!clusterScopedOnly)
+        foreach ((V1PolicyRule rule, bool cluster) in _added)
         {
-            rules.AddRange(_added);
+            if ((clusterScopedOnly && !cluster) || (namespacedOnly && cluster))
+            {
+                continue;
+            }
+            rules.Add(rule);
         }
         return rules;
     }
