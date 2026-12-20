@@ -27,8 +27,9 @@ public sealed record OperatorManifestOptions
     public RbacRules Rbac { get; init; } = new();
 
     /// <summary>
-    /// Whether it acts in every namespace: a ClusterRole. Otherwise a Role in <see cref="Namespace"/>, and a ClusterRole
-    /// for the cluster-scoped resources alone.
+    /// Whether it acts in every namespace: a ClusterRole. Otherwise a Role in <see cref="Namespace"/>, a ClusterRole for
+    /// the cluster-scoped resources alone, and webhooks that only see that namespace; its cluster-scoped objects are then
+    /// named <c>&lt;name&gt;-&lt;namespace&gt;</c>, so that two installations in two namespaces never take each other's.
     /// </summary>
     public bool ClusterWide { get; init; } = true;
 
@@ -71,6 +72,45 @@ public sealed record OperatorManifestOptions
 
     /// <summary>Its priority class, if any.</summary>
     public string? PriorityClassName { get; init; }
+
+    /// <summary>Its admission webhooks: they add a Service, the webhook configurations, and the HTTPS port.</summary>
+    public IReadOnlyList<WebhookManifest> Webhooks { get; init; } = [];
+
+    /// <summary>The webhooks' HTTPS port in the container.</summary>
+    public int WebhookPort { get; init; } = 8443;
+
+    /// <summary>
+    /// The Secret of the webhooks' serving certificate, mounted at <see cref="WebhookCertificateDirectory"/>: its CA goes
+    /// in <see cref="CaBundle"/>, or a cert-manager injects it (<see cref="InjectCaFrom"/>).
+    /// </summary>
+    public string? WebhookCertificateSecret { get; init; }
+
+    /// <summary>Where the serving certificate is mounted: what <c>UseOperatorCertificate</c> reads.</summary>
+    public string WebhookCertificateDirectory { get; init; } = "/etc/webhook/certs";
+
+    /// <summary>The CA that signs the serving certificate, PEM, for the API server.</summary>
+    public string? CaBundle { get; init; }
+
+    /// <summary>The cert-manager Certificate whose CA is injected: <c>&lt;namespace&gt;/&lt;name&gt;</c>.</summary>
+    public string? InjectCaFrom { get; init; }
+}
+
+/// <summary>An admission webhook of the operator, as the API server is told of it.</summary>
+/// <param name="Mutating">Whether it mutates.</param>
+/// <param name="Path">Its path.</param>
+/// <param name="Group">The resource's group.</param>
+/// <param name="Version">The resource's version.</param>
+/// <param name="Plural">The resource's plural.</param>
+public sealed record WebhookManifest(bool Mutating, string Path, string Group, string Version, string Plural)
+{
+    /// <summary>The operations: <c>CREATE</c>, <c>UPDATE</c>, <c>DELETE</c>, <c>CONNECT</c>.</summary>
+    public IReadOnlyList<string> Operations { get; init; } = ["CREATE", "UPDATE"];
+
+    /// <summary><c>Fail</c> or <c>Ignore</c>.</summary>
+    public string FailurePolicy { get; init; } = "Fail";
+
+    /// <summary>How long the API server waits, in seconds.</summary>
+    public int TimeoutSeconds { get; init; } = 10;
 }
 
 /// <summary>
@@ -95,6 +135,10 @@ public static class OperatorManifests
         }
         files["rbac.yaml"] = YamlWriter.Documents(Rbac(options, options.Namespace));
         files["deployment.yaml"] = YamlWriter.Write(Deployment(options, chart: false));
+        if (options.Webhooks.Count > 0)
+        {
+            files["webhooks.yaml"] = YamlWriter.Documents(Webhooks(options, options.Namespace));
+        }
         return files;
     }
 
@@ -128,6 +172,10 @@ public static class OperatorManifests
         }
         files["templates/rbac.yaml"] = Templates(YamlWriter.Documents(Rbac(options, NamespaceSentinel)));
         files["templates/deployment.yaml"] = Templates(YamlWriter.Write(Deployment(options, chart: true)));
+        if (options.Webhooks.Count > 0)
+        {
+            files["templates/webhooks.yaml"] = Templates(YamlWriter.Documents(Webhooks(options, NamespaceSentinel)));
+        }
         return files;
     }
 
@@ -212,12 +260,93 @@ public static class OperatorManifests
         IReadOnlyList<V1PolicyRule> cluster = options.Rbac.Build(clusterScopedOnly: true);
         if (cluster.Count > 0)
         {
-            documents.Add(YamlWriter.Write(new V1ClusterRole { Metadata = new V1ObjectMeta { Name = options.Name + "-cluster", Labels = labels }, Rules = [.. cluster] }));
+            string name = ClusterScopedName(options, ns);
+            documents.Add(YamlWriter.Write(new V1ClusterRole { Metadata = new V1ObjectMeta { Name = name, Labels = labels }, Rules = [.. cluster] }));
             documents.Add(YamlWriter.Write(new V1ClusterRoleBinding
             {
-                Metadata = new V1ObjectMeta { Name = options.Name + "-cluster", Labels = labels },
-                RoleRef = new V1RoleRef { ApiGroup = "rbac.authorization.k8s.io", Kind = "ClusterRole", Name = options.Name + "-cluster" },
+                Metadata = new V1ObjectMeta { Name = name, Labels = labels },
+                RoleRef = new V1RoleRef { ApiGroup = "rbac.authorization.k8s.io", Kind = "ClusterRole", Name = name },
                 Subjects = [subject],
+            }));
+        }
+        return documents;
+    }
+
+    /// <summary>
+    /// The name of a cluster-scoped object: the operator's, with its namespace when it acts there alone. Two installations
+    /// of a namespaced operator would otherwise share one ClusterRoleBinding, or one webhook configuration, and the
+    /// second would take the first's.
+    /// </summary>
+    private static string ClusterScopedName(OperatorManifestOptions options, string ns) => options.ClusterWide ? options.Name : options.Name + "-" + ns;
+
+    // ---- The webhooks. ----
+
+    /// <summary>The Service in front of the webhooks, and their configurations; every replica serves them.</summary>
+    private static List<string> Webhooks(OperatorManifestOptions options, string ns)
+    {
+        Dictionary<string, string> labels = Labels(options);
+        string service = options.Name + "-webhooks";
+        var documents = new List<string>
+        {
+            YamlWriter.Write(new V1Service
+            {
+                Metadata = new V1ObjectMeta { Name = service, Namespace = ns, Labels = labels },
+                Spec = new V1ServiceSpec
+                {
+                    Selector = new() { ["app.kubernetes.io/name"] = options.Name },
+                    Ports = [new V1ServicePort { Name = "webhooks", Port = 443, TargetPort = new IntOrString("webhooks"), Protocol = "TCP" }],
+                },
+            }),
+        };
+        Dictionary<string, string>? annotations = options.InjectCaFrom is { } from ? new() { ["cert-manager.io/inject-ca-from"] = from } : null;
+        byte[]? ca = options.CaBundle is { } pem ? Encoding.UTF8.GetBytes(pem) : null;
+        // A namespaced operator answers for its namespace alone: another installation answers for its own.
+        V1LabelSelector? namespaces = options.ClusterWide ? null : new V1LabelSelector
+        {
+            MatchExpressions = [new V1LabelSelectorRequirement { Key = "kubernetes.io/metadata.name", Operator = "In", Values = [ns] }],
+        };
+        var validating = new List<V1ValidatingWebhook>();
+        var mutating = new List<V1MutatingWebhook>();
+        foreach (WebhookManifest webhook in options.Webhooks)
+        {
+            string name = $"{(webhook.Mutating ? "mutate" : "validate")}.{webhook.Plural}.{(webhook.Group.Length == 0 ? "core.k8s.io" : webhook.Group)}";
+            var client = new Admissionregistrationv1WebhookClientConfig
+            {
+                Service = new Admissionregistrationv1ServiceReference { Name = service, Namespace = ns, Path = webhook.Path, Port = 443 },
+                CaBundle = ca,
+            };
+            var rule = new V1RuleWithOperations { ApiGroups = [webhook.Group], ApiVersions = [webhook.Version], Resources = [webhook.Plural], Operations = [.. webhook.Operations] };
+            if (webhook.Mutating)
+            {
+                mutating.Add(new V1MutatingWebhook
+                {
+                    Name = name, ClientConfig = client, Rules = [rule], NamespaceSelector = namespaces, FailurePolicy = webhook.FailurePolicy, SideEffects = "None",
+                    AdmissionReviewVersions = ["v1"], TimeoutSeconds = webhook.TimeoutSeconds, ReinvocationPolicy = "IfNeeded",
+                });
+            }
+            else
+            {
+                validating.Add(new V1ValidatingWebhook
+                {
+                    Name = name, ClientConfig = client, Rules = [rule], NamespaceSelector = namespaces, FailurePolicy = webhook.FailurePolicy, SideEffects = "None",
+                    AdmissionReviewVersions = ["v1"], TimeoutSeconds = webhook.TimeoutSeconds,
+                });
+            }
+        }
+        if (validating.Count > 0)
+        {
+            documents.Add(YamlWriter.Write(new V1ValidatingWebhookConfiguration
+            {
+                Metadata = new V1ObjectMeta { Name = ClusterScopedName(options, ns), Labels = labels, Annotations = annotations },
+                Webhooks = validating,
+            }));
+        }
+        if (mutating.Count > 0)
+        {
+            documents.Add(YamlWriter.Write(new V1MutatingWebhookConfiguration
+            {
+                Metadata = new V1ObjectMeta { Name = ClusterScopedName(options, ns), Labels = labels, Annotations = annotations },
+                Webhooks = mutating,
             }));
         }
         return documents;
@@ -257,7 +386,10 @@ public static class OperatorManifests
             ImagePullPolicy = chart ? PullPolicySentinel : options.ImagePullPolicy,
             Args = options.Arguments.Count > 0 ? [.. options.Arguments] : null,
             Env = environment,
-            Ports = [new V1ContainerPort { Name = "health", ContainerPort = options.HealthPort, Protocol = "TCP" }],
+            Ports = options.Webhooks.Count > 0
+                ? [new V1ContainerPort { Name = "health", ContainerPort = options.HealthPort, Protocol = "TCP" }, new V1ContainerPort { Name = "webhooks", ContainerPort = options.WebhookPort, Protocol = "TCP" }]
+                : [new V1ContainerPort { Name = "health", ContainerPort = options.HealthPort, Protocol = "TCP" }],
+            VolumeMounts = options.WebhookCertificateSecret is null ? null : [new V1VolumeMount { Name = "webhook-certs", MountPath = options.WebhookCertificateDirectory, ReadOnly = true }],
             LivenessProbe = Probe(options.LivenessPath, periodSeconds: 10, failureThreshold: 3),
             ReadinessProbe = Probe(options.ReadinessPath, periodSeconds: 5, failureThreshold: 3),
             Resources = chart ? null : options.Resources,
@@ -279,6 +411,7 @@ public static class OperatorManifests
             PriorityClassName = options.PriorityClassName,
             SecurityContext = new V1PodSecurityContext { RunAsNonRoot = true, SeccompProfile = new V1SeccompProfile { Type = "RuntimeDefault" } },
             Containers = [container],
+            Volumes = options.WebhookCertificateSecret is { } secret ? [new V1Volume { Name = "webhook-certs", Secret = new V1SecretVolumeSource { SecretName = secret } }] : null,
             // The chart's nodeSelector and tolerations come from its values, written in place of these sentinels.
             Hostname = chart ? NodeSelectorSentinel : null,
             Subdomain = chart ? TolerationsSentinel : null,

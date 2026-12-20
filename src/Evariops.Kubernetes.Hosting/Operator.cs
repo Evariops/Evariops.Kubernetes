@@ -306,6 +306,40 @@ public sealed class OperatorBuilder
         return this;
     }
 
+    /// <summary>
+    /// A validating webhook of <typeparamref name="T"/>: served by <see cref="OperatorEndpoints.MapOperatorEndpoints"/> on every
+    /// replica, written by <c>generate</c> with its configuration and its Service.
+    /// </summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="validator">The validator, from the services.</param>
+    /// <param name="options">Its operations, failure policy, timeout and path.</param>
+    /// <returns>This builder.</returns>
+    public OperatorBuilder AddValidatingWebhook<T>(Func<IServiceProvider, Admission.AdmissionValidator<T>> validator, WebhookOptions? options = null)
+        where T : class, IKubernetesResource<T>
+    {
+        ArgumentNullException.ThrowIfNull(validator);
+        _state.Webhooks.Add(new WebhookRegistration(false, T.Descriptor, options ?? new WebhookOptions(),
+            (endpoints, path) => endpoints.MapValidatingWebhook(validator(endpoints.ServiceProvider), path)));
+        return this;
+    }
+
+    /// <summary>
+    /// A mutating webhook of <typeparamref name="T"/>: served by <see cref="OperatorEndpoints.MapOperatorEndpoints"/> on every
+    /// replica, written by <c>generate</c> with its configuration and its Service.
+    /// </summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="mutator">The mutator, from the services.</param>
+    /// <param name="options">Its operations, failure policy, timeout and path.</param>
+    /// <returns>This builder.</returns>
+    public OperatorBuilder AddMutatingWebhook<T>(Func<IServiceProvider, Admission.AdmissionMutator<T>> mutator, WebhookOptions? options = null)
+        where T : class, IKubernetesResource<T>
+    {
+        ArgumentNullException.ThrowIfNull(mutator);
+        _state.Webhooks.Add(new WebhookRegistration(true, T.Descriptor, options ?? new WebhookOptions(),
+            (endpoints, path) => endpoints.MapMutatingWebhook(mutator(endpoints.ServiceProvider), path)));
+        return this;
+    }
+
     /// <summary>A rule the application's RBAC needs beside those derived (PLAN F6).</summary>
     /// <param name="configure">Adds to the rules.</param>
     /// <returns>This builder.</returns>

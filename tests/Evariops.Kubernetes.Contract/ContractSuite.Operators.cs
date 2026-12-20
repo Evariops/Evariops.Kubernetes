@@ -296,7 +296,7 @@ public static partial class ContractSuite
         Check.Equal(true, stored.Spec?.Template?.Spec?.Containers?[0].SecurityContext?.ReadOnlyRootFilesystem, "the hardened container accepted");
         V1Role role = (await c.Api.GetAsync<V1Role>(c.Namespace, name, c.CancellationToken))!;
         Check.True(role.Rules!.Any(r => r.Resources!.Contains("sprockets/status")), "the role's rules accepted");
-        await c.Api.DeleteAsync<V1ClusterRole>(null, name + "-cluster", cancellationToken: c.CancellationToken);
-        await c.Api.DeleteAsync<V1ClusterRoleBinding>(null, name + "-cluster", cancellationToken: c.CancellationToken);
+        await c.Api.DeleteAsync<V1ClusterRole>(null, name + "-" + c.Namespace, cancellationToken: c.CancellationToken);
+        await c.Api.DeleteAsync<V1ClusterRoleBinding>(null, name + "-" + c.Namespace, cancellationToken: c.CancellationToken);
     }
 }

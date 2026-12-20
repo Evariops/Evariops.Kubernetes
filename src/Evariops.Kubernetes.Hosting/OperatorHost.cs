@@ -16,6 +16,8 @@ internal sealed class OperatorState(OperatorOptions options)
 
     public List<PartRegistration> Parts { get; } = [];
 
+    public List<WebhookRegistration> Webhooks { get; } = [];
+
     public CrdInstaller? Installer { get; set; }
 
     public IReadOnlyList<OperatorPart> Running { get; set; } = [];
@@ -38,6 +40,34 @@ internal sealed class OperatorState(OperatorOptions options)
             }
         }
         return false;
+    }
+}
+
+/// <summary>A webhook declared on the builder: served by MapOperatorEndpoints, written by generate.</summary>
+internal sealed record WebhookRegistration(bool Mutating, ResourceDescriptor Descriptor, WebhookOptions Options,
+    Func<Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, string, Microsoft.AspNetCore.Builder.IEndpointConventionBuilder> Map)
+{
+    public string Path => Options.Path ?? OperatorWebhooks.DefaultPath(Mutating, Descriptor);
+
+    public WebhookManifest Manifest() => new(Mutating, Path, Descriptor.Group, Descriptor.Version, Descriptor.Plural)
+    {
+        Operations = [.. Operations()],
+        FailurePolicy = Options.FailurePolicy,
+        TimeoutSeconds = Options.TimeoutSeconds,
+    };
+
+    private IEnumerable<string> Operations()
+    {
+        foreach (Admission.AdmissionOperation operation in Options.Operations)
+        {
+            yield return operation switch
+            {
+                Admission.AdmissionOperation.Create => "CREATE",
+                Admission.AdmissionOperation.Update => "UPDATE",
+                Admission.AdmissionOperation.Delete => "DELETE",
+                _ => "CONNECT",
+            };
+        }
     }
 }
 

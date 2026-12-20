@@ -13,6 +13,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Evariops.Kubernetes.Contract\Evariops.Kubernetes.Contract.csproj" />
     <ProjectReference Include="..\..\src\Evariops.Kubernetes.Testing\Evariops.Kubernetes.Testing.csproj" />
+    <!-- The host's webhooks, called by the real API servers. -->
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes.Hosting\Evariops.Kubernetes.Hosting.csproj" />
     <!-- Built before the tests, run as processes of their own by the failover test. -->
     <ProjectReference Include="..\Evariops.Kubernetes.Candidate\Evariops.Kubernetes.Candidate.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

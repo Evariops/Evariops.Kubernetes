@@ -17,9 +17,10 @@ public sealed class AdmissionTests
          "userInfo":{"username":"alice","groups":["devs"]}OBJECTS,"dryRun":false}}
         """;
 
+    // As the API server sends it: the absent object is a JSON null, the object of a deletion, the old one of a creation.
     private static byte[] Review(string operation, string? @object, string? oldObject = null) => Encoding.UTF8.GetBytes(Template
         .Replace("OPERATION", operation, StringComparison.Ordinal)
-        .Replace("OBJECTS", (@object is null ? "" : ",\"object\":" + @object) + (oldObject is null ? "" : ",\"oldObject\":" + oldObject), StringComparison.Ordinal));
+        .Replace("OBJECTS", ",\"object\":" + (@object ?? "null") + ",\"oldObject\":" + (oldObject ?? "null"), StringComparison.Ordinal));
 
     private const string Gadget = """{"apiVersion":"tests.evariops.io/v1","kind":"Gadget","metadata":{"name":"a","namespace":"shop"},"spec":{"size":3},"unknownField":{"kept":true}}""";
 

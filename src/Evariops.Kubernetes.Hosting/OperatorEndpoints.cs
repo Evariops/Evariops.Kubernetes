@@ -16,15 +16,34 @@ public static class OperatorEndpoints
     /// <summary>
     /// <c>/healthz</c>, the liveness: the queues' ages, the leader-scoped services' heartbeats. <c>/readyz</c>, the
     /// readiness: the API server reachable, the informers synced and fresh, the application not stopping. 200 or 503,
-    /// with a line per probe. Without request delegate generation: Native AOT as is.
+    /// with a line per probe. Without request delegate generation: Native AOT as is. The webhooks declared on the builder
+    /// are mapped too, served by every replica, leader or not.
     /// </summary>
     /// <param name="endpoints">The routes.</param>
+    /// <param name="healthPort">The port the health answers on alone; any port when left out.</param>
+    /// <param name="webhookPort">The port the webhooks answer on alone (HTTPS, <c>UseOperatorCertificate</c>); any port when left out.</param>
     /// <returns>The routes.</returns>
-    public static IEndpointRouteBuilder MapOperatorEndpoints(this IEndpointRouteBuilder endpoints)
+    public static IEndpointRouteBuilder MapOperatorEndpoints(this IEndpointRouteBuilder endpoints, int? healthPort = null, int? webhookPort = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        endpoints.MapGet("/healthz", static context => WriteAsync(context, readiness: false));
-        endpoints.MapGet("/readyz", static context => WriteAsync(context, readiness: true));
+        IEndpointConventionBuilder liveness = endpoints.MapGet("/healthz", static context => WriteAsync(context, readiness: false));
+        IEndpointConventionBuilder readiness = endpoints.MapGet("/readyz", static context => WriteAsync(context, readiness: true));
+        if (healthPort is { } health)
+        {
+            liveness.ServedOn(health);
+            readiness.ServedOn(health);
+        }
+        if (endpoints.ServiceProvider.GetService<OperatorState>() is { } state)
+        {
+            foreach (WebhookRegistration webhook in state.Webhooks)
+            {
+                IEndpointConventionBuilder mapped = webhook.Map(endpoints, webhook.Path);
+                if (webhookPort is { } port)
+                {
+                    mapped.ServedOn(port);
+                }
+            }
+        }
         return endpoints;
     }
 
@@ -113,10 +132,21 @@ public static class OperatorApplication
                 Name = state.Options.FieldManagerName!,
                 Rbac = state.Rbac,
                 CustomResourceDefinitions = manifests.CustomResourceDefinitions.Count > 0 ? manifests.CustomResourceDefinitions : state.Options.Crds ?? [],
+                Webhooks = manifests.Webhooks.Count > 0 ? manifests.Webhooks : Webhooks(state),
             };
             return OperatorManifests.Generate(args, manifests) ?? 2;
         }
         await host.RunAsync().ConfigureAwait(false);
         return 0;
+    }
+
+    private static List<WebhookManifest> Webhooks(OperatorState state)
+    {
+        var webhooks = new List<WebhookManifest>();
+        foreach (WebhookRegistration webhook in state.Webhooks)
+        {
+            webhooks.Add(webhook.Manifest());
+        }
+        return webhooks;
     }
 }

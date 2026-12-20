@@ -40,6 +40,13 @@ public sealed class RawJson : ISimdJsonSerializable<RawJson>, IEquatable<RawJson
     /// <inheritdoc/>
     public static bool TryReadJson(ref SimdJsonReader reader, out RawJson? value)
     {
+        // A JSON null is no value, as Kubernetes reads a RawExtension: the oldObject of a creation, the object of a
+        // deletion, which the API server sends as null.
+        if (reader.TokenType == SimdJsonTokenType.Null)
+        {
+            value = null;
+            return true;
+        }
         var buffer = new ArrayBufferWriter<byte>();
         reader.GetElement().WriteTo(buffer);
         reader.Skip();

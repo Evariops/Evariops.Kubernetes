@@ -71,6 +71,31 @@ public sealed class OperatorManifestTests : IDisposable
         }
     }
 
+    private static readonly WebhookManifest GadgetWebhook = new(false, "/validate/tests.evariops.io/v1/gadgets", "tests.evariops.io", "v1", "gadgets");
+
+    private static List<string> ClusterScoped(IReadOnlyDictionary<string, string> files)
+        => YamlManifests.Read<V1PartialObjectMetadata>(files["rbac.yaml"] + "---\n" + files["webhooks.yaml"])
+            .Where(d => d.Metadata!.Namespace is null).Select(d => d.Kind + "/" + d.Metadata!.Name).ToList();
+
+    [Fact]
+    public void Two_namespaced_installations_never_share_a_cluster_scoped_object()
+    {
+        OperatorManifestOptions options = Options(clusterWide: false) with { Webhooks = [GadgetWebhook] };
+        IReadOnlyDictionary<string, string> ops = OperatorManifests.Files(options);
+        IReadOnlyDictionary<string, string> other = OperatorManifests.Files(options with { Namespace = "other" });
+
+        Assert.Equal(["ClusterRole/gadgets-operator-ops", "ClusterRoleBinding/gadgets-operator-ops", "ValidatingWebhookConfiguration/gadgets-operator-ops"], ClusterScoped(ops));
+        Assert.Empty(ClusterScoped(ops).Intersect(ClusterScoped(other)));
+        // Each installation's webhook answers for its namespace alone.
+        V1ValidatingWebhook webhook = YamlManifests.Read<V1ValidatingWebhookConfiguration>(ops["webhooks.yaml"]).Single(d => d.Kind == "ValidatingWebhookConfiguration").Webhooks!.Single();
+        V1LabelSelectorRequirement selected = Assert.Single(webhook.NamespaceSelector!.MatchExpressions!);
+        Assert.Equal(("kubernetes.io/metadata.name", "In", "ops"), (selected.Key, selected.Operator, Assert.Single(selected.Values!)));
+
+        IReadOnlyDictionary<string, string> wide = OperatorManifests.Files(Options() with { Webhooks = [GadgetWebhook] });
+        Assert.Equal(["ClusterRole/gadgets-operator", "ClusterRoleBinding/gadgets-operator", "ValidatingWebhookConfiguration/gadgets-operator"], ClusterScoped(wide));
+        Assert.Null(YamlManifests.Read<V1ValidatingWebhookConfiguration>(wide["webhooks.yaml"]).Single(d => d.Kind == "ValidatingWebhookConfiguration").Webhooks!.Single().NamespaceSelector);
+    }
+
     [Fact]
     public void Generate_writes_the_manifests_and_the_chart_and_nothing_else_runs()
     {
@@ -97,14 +122,16 @@ public sealed class OperatorManifestTests : IDisposable
         return output;
     }
 
-    [Fact]
-    public void The_chart_renders_the_same_manifests_and_takes_its_values()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_chart_renders_the_same_manifests_and_takes_its_values(bool clusterWide)
     {
         if (!File.Exists("/home/linuxbrew/.linuxbrew/bin/helm") && !File.Exists("/usr/local/bin/helm") && !File.Exists("/usr/bin/helm"))
         {
             Assert.Skip("helm is not installed");
         }
-        OperatorManifestOptions options = Options();
+        OperatorManifestOptions options = Options(clusterWide) with { Webhooks = [GadgetWebhook] };
         foreach (KeyValuePair<string, string> file in OperatorManifests.HelmChart(options))
         {
             string path = Path.Combine(_directory, file.Key);
@@ -115,12 +142,15 @@ public sealed class OperatorManifestTests : IDisposable
         Helm($"lint {_directory}");
         string rendered = Helm($"template gadgets {_directory} --namespace ops");
         IReadOnlyDictionary<string, string> files = OperatorManifests.Files(options);
-        Assert.Empty(ManifestDrift.CompareYaml("chart", files["deployment.yaml"] + files["rbac.yaml"], rendered));
+        Assert.Empty(ManifestDrift.CompareYaml("chart", files["deployment.yaml"] + files["rbac.yaml"] + files["webhooks.yaml"], rendered));
 
         string custom = Helm($"template gadgets {_directory} --namespace other --set replicas=3 --set image.tag=2.0.0 --set nodeSelector.disk=ssd");
         V1Deployment deployment = YamlManifests.Read<V1Deployment>(custom).Single(d => d.Kind == "Deployment");
         Assert.Equal((3, "other"), (deployment.Spec!.Replicas, deployment.Metadata!.Namespace));
         Assert.Equal("registry.example.com/gadgets-operator:2.0.0", deployment.Spec.Template!.Spec!.Containers![0].Image);
         Assert.Equal("ssd", deployment.Spec.Template.Spec.NodeSelector!["disk"]);
+        V1ValidatingWebhookConfiguration configuration = YamlManifests.Read<V1ValidatingWebhookConfiguration>(custom).Single(d => d.Kind == "ValidatingWebhookConfiguration");
+        Assert.Equal(clusterWide ? "gadgets-operator" : "gadgets-operator-other", configuration.Metadata!.Name);
+        Assert.Equal("other", configuration.Webhooks![0].ClientConfig!.Service!.Namespace);
     }
 }

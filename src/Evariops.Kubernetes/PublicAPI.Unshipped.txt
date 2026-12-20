@@ -515,6 +515,8 @@ Evariops.Kubernetes.Manifests.OperatorManifestOptions
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.<Clone>$() -> Evariops.Kubernetes.Manifests.OperatorManifestOptions!
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Arguments.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Arguments.init -> void
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.CaBundle.get -> string?
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.CaBundle.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.ClusterWide.get -> bool
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.ClusterWide.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.CustomResourceDefinitions.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1CustomResourceDefinition!>!
@@ -530,6 +532,8 @@ Evariops.Kubernetes.Manifests.OperatorManifestOptions.Image.get -> string!
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Image.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.ImagePullPolicy.get -> string!
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.ImagePullPolicy.init -> void
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.InjectCaFrom.get -> string?
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.InjectCaFrom.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.KeepCustomResourceDefinitions.get -> bool
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.KeepCustomResourceDefinitions.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Labels.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
@@ -553,6 +557,14 @@ Evariops.Kubernetes.Manifests.OperatorManifestOptions.Replicas.get -> int
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Replicas.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Resources.get -> Evariops.Kubernetes.Models.V1ResourceRequirements!
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Resources.init -> void
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.WebhookCertificateDirectory.get -> string!
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.WebhookCertificateDirectory.init -> void
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.WebhookCertificateSecret.get -> string?
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.WebhookCertificateSecret.init -> void
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.WebhookPort.get -> int
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.WebhookPort.init -> void
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.Webhooks.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.WebhookManifest!>!
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.Webhooks.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifests
 Evariops.Kubernetes.Manifests.PatternAttribute
 Evariops.Kubernetes.Manifests.PatternAttribute.Pattern.get -> string!
@@ -595,6 +607,27 @@ Evariops.Kubernetes.Manifests.ShortNamesAttribute.Names.get -> System.Collection
 Evariops.Kubernetes.Manifests.ShortNamesAttribute.ShortNamesAttribute(params string![]! names) -> void
 Evariops.Kubernetes.Manifests.StorageVersionAttribute
 Evariops.Kubernetes.Manifests.StorageVersionAttribute.StorageVersionAttribute() -> void
+Evariops.Kubernetes.Manifests.WebhookManifest
+Evariops.Kubernetes.Manifests.WebhookManifest.<Clone>$() -> Evariops.Kubernetes.Manifests.WebhookManifest!
+Evariops.Kubernetes.Manifests.WebhookManifest.Deconstruct(out bool Mutating, out string! Path, out string! Group, out string! Version, out string! Plural) -> void
+Evariops.Kubernetes.Manifests.WebhookManifest.Equals(Evariops.Kubernetes.Manifests.WebhookManifest? other) -> bool
+Evariops.Kubernetes.Manifests.WebhookManifest.FailurePolicy.get -> string!
+Evariops.Kubernetes.Manifests.WebhookManifest.FailurePolicy.init -> void
+Evariops.Kubernetes.Manifests.WebhookManifest.Group.get -> string!
+Evariops.Kubernetes.Manifests.WebhookManifest.Group.init -> void
+Evariops.Kubernetes.Manifests.WebhookManifest.Mutating.get -> bool
+Evariops.Kubernetes.Manifests.WebhookManifest.Mutating.init -> void
+Evariops.Kubernetes.Manifests.WebhookManifest.Operations.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Evariops.Kubernetes.Manifests.WebhookManifest.Operations.init -> void
+Evariops.Kubernetes.Manifests.WebhookManifest.Path.get -> string!
+Evariops.Kubernetes.Manifests.WebhookManifest.Path.init -> void
+Evariops.Kubernetes.Manifests.WebhookManifest.Plural.get -> string!
+Evariops.Kubernetes.Manifests.WebhookManifest.Plural.init -> void
+Evariops.Kubernetes.Manifests.WebhookManifest.TimeoutSeconds.get -> int
+Evariops.Kubernetes.Manifests.WebhookManifest.TimeoutSeconds.init -> void
+Evariops.Kubernetes.Manifests.WebhookManifest.Version.get -> string!
+Evariops.Kubernetes.Manifests.WebhookManifest.Version.init -> void
+Evariops.Kubernetes.Manifests.WebhookManifest.WebhookManifest(bool Mutating, string! Path, string! Group, string! Version, string! Plural) -> void
 Evariops.Kubernetes.Manifests.YamlManifests
 Evariops.Kubernetes.Manifests.YamlWriter
 Evariops.Kubernetes.Operators.Adoption
@@ -982,6 +1015,9 @@ override Evariops.Kubernetes.Manifests.ManifestDifference.ToString() -> string!
 override Evariops.Kubernetes.Manifests.OperatorManifestOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Manifests.OperatorManifestOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Manifests.OperatorManifestOptions.ToString() -> string!
+override Evariops.Kubernetes.Manifests.WebhookManifest.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Manifests.WebhookManifest.GetHashCode() -> int
+override Evariops.Kubernetes.Manifests.WebhookManifest.ToString() -> string!
 override Evariops.Kubernetes.Operators.CrdInstallerOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Operators.CrdInstallerOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.CrdInstallerOptions.ToString() -> string!
@@ -1086,6 +1122,8 @@ static Evariops.Kubernetes.Manifests.OperatorManifests.HelmChart(Evariops.Kubern
 static Evariops.Kubernetes.Manifests.RbacRules.Allow(System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1PolicyRule!>! rules, Evariops.Kubernetes.Manifests.ApiAccess access) -> bool
 static Evariops.Kubernetes.Manifests.RbacRules.Escalations(System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1PolicyRule!>! held, System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1PolicyRule!>! granted) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ApiAccess>!
 static Evariops.Kubernetes.Manifests.RbacRules.Refused(System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1PolicyRule!>! rules, System.Collections.Generic.IEnumerable<Evariops.Kubernetes.Manifests.ApiAccess>! accesses) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ApiAccess>!
+static Evariops.Kubernetes.Manifests.WebhookManifest.operator !=(Evariops.Kubernetes.Manifests.WebhookManifest? left, Evariops.Kubernetes.Manifests.WebhookManifest? right) -> bool
+static Evariops.Kubernetes.Manifests.WebhookManifest.operator ==(Evariops.Kubernetes.Manifests.WebhookManifest? left, Evariops.Kubernetes.Manifests.WebhookManifest? right) -> bool
 static Evariops.Kubernetes.Manifests.YamlManifests.Read<T>(string! yaml) -> System.Collections.Generic.IReadOnlyList<T>!
 static Evariops.Kubernetes.Manifests.YamlManifests.ToJson(string! yaml) -> System.Collections.Generic.IReadOnlyList<byte[]!>!
 static Evariops.Kubernetes.Manifests.YamlWriter.Documents(System.Collections.Generic.IEnumerable<string!>! documents) -> string!

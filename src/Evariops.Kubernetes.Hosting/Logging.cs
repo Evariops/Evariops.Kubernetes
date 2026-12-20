@@ -72,4 +72,10 @@ internal static partial class HostLog
 
     [LoggerMessage(5, LogLevel.Information, "The leader-scoped service {Service} starts, under term {Term}.")]
     public static partial void LeaderScopedStarting(ILogger logger, string service, string term);
+
+    [LoggerMessage(6, LogLevel.Warning, "The admission review posted to {Path} is refused (400): {Reason}")]
+    public static partial void ReviewRefused(ILogger logger, string path, string reason, Exception exception);
+
+    [LoggerMessage(7, LogLevel.Warning, "The admission review posted to {Path} is over {Limit} bytes: refused (413).")]
+    public static partial void ReviewTooLarge(ILogger logger, string path, int limit);
 }
