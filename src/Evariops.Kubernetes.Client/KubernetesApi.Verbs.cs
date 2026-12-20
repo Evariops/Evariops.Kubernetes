@@ -228,6 +228,38 @@ public sealed partial class KubernetesApi
         where T : class, IKubernetesResource<T>
         => PutAsync(resource, null, options, cancellationToken);
 
+    /// <summary>
+    /// Replaces an object, or creates it when there is none: its version is read, the replace is guarded by it, and a
+    /// concurrent create, change or delete starts again, four times at most. The whole object is written, as by
+    /// <see cref="ReplaceAsync{T}"/>: for an object the application owns entirely, a Secret it generates for instance.
+    /// </summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="resource">The object, with its name; its <c>metadata.resourceVersion</c> is set to the version read.</param>
+    /// <param name="options">The field manager and dry run.</param>
+    /// <param name="cancellationToken">Cancels the requests.</param>
+    /// <returns>The object as stored.</returns>
+    public async ValueTask<T> ReplaceOrCreateAsync<T>(T resource, WriteOptions? options = null, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        string? ns = NamespaceOf(T.Descriptor, resource);
+        string name = NameOf(resource);
+        for (int attempt = 1; ; attempt++)
+        {
+            V1PartialObjectMetadata? current = await GetMetadataAsync<T>(ns, name, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                resource.Metadata!.ResourceVersion = current?.Metadata?.ResourceVersion;
+                return current is null
+                    ? await CreateAsync(resource, options, cancellationToken).ConfigureAwait(false)
+                    : await ReplaceAsync(resource, options, cancellationToken).ConfigureAwait(false);
+            }
+            catch (KubernetesApiException exception) when (attempt < 4 && (exception.IsAlreadyExists || exception.IsConflict || exception.IsNotFound))
+            {
+            }
+        }
+    }
+
     /// <summary>Replaces the status of an object through <c>/status</c>, guarded by its <c>metadata.resourceVersion</c>.</summary>
     /// <typeparam name="T">The resource.</typeparam>
     /// <param name="resource">The object, with its name, version and status.</param>

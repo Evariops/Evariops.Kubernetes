@@ -48,6 +48,30 @@ public sealed class VerbTests : IDisposable
     }
 
     [Fact]
+    public async Task Replace_or_create_creates_then_replaces_and_starts_again_after_a_concurrent_change()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        V1ConfigMap created = await _api.ReplaceOrCreateAsync(ConfigMap("a"), cancellationToken: ct);
+        Assert.Equal("v", created.Data!["k"]);
+
+        V1ConfigMap next = ConfigMap("a");
+        next.Data!["k"] = "w";
+        _server.Inject(FakeFault.Respond(HttpStatusCode.Conflict, "PUT", "configmaps"));
+        V1ConfigMap replaced = await _api.ReplaceOrCreateAsync(next, cancellationToken: ct);
+        Assert.Equal(created.Metadata!.Uid, replaced.Metadata!.Uid);
+        Assert.Equal("w", _server.Get<V1ConfigMap>("default", "a")!.Data!["k"]);
+
+        // Four conflicts in a row: the fourth is thrown.
+        for (int i = 0; i < 4; i++)
+        {
+            _server.Inject(FakeFault.Respond(HttpStatusCode.Conflict, "PUT", "configmaps"));
+        }
+        var exception = await Assert.ThrowsAsync<KubernetesApiException>(async () => await _api.ReplaceOrCreateAsync(ConfigMap("a"), cancellationToken: ct));
+        Assert.True(exception.IsConflict);
+        _server.ClearFaults();
+    }
+
+    [Fact]
     public async Task A_replace_at_a_stale_version_is_a_conflict()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

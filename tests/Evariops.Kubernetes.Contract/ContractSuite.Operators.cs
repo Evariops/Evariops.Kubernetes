@@ -129,4 +129,20 @@ public static partial class ContractSuite
             Check.Equal("Ours", (await c.Api.GetAsync<Widget>(c.Namespace, "applied", c.CancellationToken))!.Status?.Phase, "the field taken over");
         }
     }
+
+    private static async Task ReplaceOrCreateCase(ContractContext c)
+    {
+        var secret = new V1Secret { Metadata = new V1ObjectMeta { Name = "generated", Namespace = c.Namespace }, Data = new() { ["password"] = [1] } };
+        V1Secret created = await c.Api.ReplaceOrCreateAsync(secret, cancellationToken: c.CancellationToken);
+
+        var next = new V1Secret { Metadata = new V1ObjectMeta { Name = "generated", Namespace = c.Namespace }, Data = new() { ["password"] = [2] } };
+        V1Secret replaced = await c.Api.ReplaceOrCreateAsync(next, cancellationToken: c.CancellationToken);
+        Check.Equal(created.Metadata!.Uid, replaced.Metadata!.Uid, "the same Secret");
+        Check.True(created.Metadata.ResourceVersion != replaced.Metadata.ResourceVersion, "a new version");
+
+        var reader = new SecretReader(c.Api);
+        byte[]? password = await reader.ReadAsync(c.Namespace, "generated", "password", c.CancellationToken);
+        Check.Equal<byte?>(2, password?[0], "the replaced value read back");
+        Check.True(await reader.ReadAsync(c.Namespace, "absent", "password", c.CancellationToken) is null, "a missing Secret read as null");
+    }
 }

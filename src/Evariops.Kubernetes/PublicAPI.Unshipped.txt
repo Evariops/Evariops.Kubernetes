@@ -463,6 +463,11 @@ Evariops.Kubernetes.Operators.SchemaGate.IsOpen.get -> bool
 Evariops.Kubernetes.Operators.SchemaGate.Open() -> void
 Evariops.Kubernetes.Operators.SchemaGate.SchemaGate(bool open = false) -> void
 Evariops.Kubernetes.Operators.SchemaGate.WaitAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Operators.SecretReader
+Evariops.Kubernetes.Operators.SecretReader.ReadAsync(string! ns, string! name, string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<byte[]?>
+Evariops.Kubernetes.Operators.SecretReader.ReadStringAsync(string! ns, string! name, string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
+Evariops.Kubernetes.Operators.SecretReader.SecretAsync(string! ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1Secret?>
+Evariops.Kubernetes.Operators.SecretReader.SecretReader(Evariops.Kubernetes.KubernetesApi! api) -> void
 Evariops.Kubernetes.Operators.StatusWrite
 Evariops.Kubernetes.Operators.StatusWrite.Conflict = 2 -> Evariops.Kubernetes.Operators.StatusWrite
 Evariops.Kubernetes.Operators.StatusWrite.Skipped = 0 -> Evariops.Kubernetes.Operators.StatusWrite
