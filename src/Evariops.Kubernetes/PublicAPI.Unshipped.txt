@@ -376,6 +376,43 @@ Evariops.Kubernetes.Operators.EntityRuntimeOptions.Watch.get -> Evariops.Kuberne
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.Watch.init -> void
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.Workers.get -> int
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.Workers.init -> void
+Evariops.Kubernetes.Operators.EventRecorder
+Evariops.Kubernetes.Operators.EventRecorder.Dropped.get -> long
+Evariops.Kubernetes.Operators.EventRecorder.EventRecorder(Evariops.Kubernetes.KubernetesApi! api, Evariops.Kubernetes.Operators.EventRecorderOptions! options) -> void
+Evariops.Kubernetes.Operators.EventRecorder.FlushAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Operators.EventRecorder.Normal<T>(T! regarding, string! reason, string! note, string? action = null) -> void
+Evariops.Kubernetes.Operators.EventRecorder.Options.get -> Evariops.Kubernetes.Operators.EventRecorderOptions!
+Evariops.Kubernetes.Operators.EventRecorder.Pending.get -> int
+Evariops.Kubernetes.Operators.EventRecorder.Record<T>(T! regarding, Evariops.Kubernetes.Operators.EventType type, string! reason, string! note, string? action = null) -> void
+Evariops.Kubernetes.Operators.EventRecorder.RunAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Operators.EventRecorder.Warning<T>(T! regarding, string! reason, string! note, string? action = null) -> void
+Evariops.Kubernetes.Operators.EventRecorderOptions
+Evariops.Kubernetes.Operators.EventRecorderOptions.<Clone>$() -> Evariops.Kubernetes.Operators.EventRecorderOptions!
+Evariops.Kubernetes.Operators.EventRecorderOptions.Burst.get -> int
+Evariops.Kubernetes.Operators.EventRecorderOptions.Burst.init -> void
+Evariops.Kubernetes.Operators.EventRecorderOptions.Capacity.get -> int
+Evariops.Kubernetes.Operators.EventRecorderOptions.Capacity.init -> void
+Evariops.Kubernetes.Operators.EventRecorderOptions.Equals(Evariops.Kubernetes.Operators.EventRecorderOptions? other) -> bool
+Evariops.Kubernetes.Operators.EventRecorderOptions.EventRecorderOptions() -> void
+Evariops.Kubernetes.Operators.EventRecorderOptions.FlushTimeout.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.EventRecorderOptions.FlushTimeout.init -> void
+Evariops.Kubernetes.Operators.EventRecorderOptions.ForgetAfter.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.EventRecorderOptions.ForgetAfter.init -> void
+Evariops.Kubernetes.Operators.EventRecorderOptions.NoteInterval.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.EventRecorderOptions.NoteInterval.init -> void
+Evariops.Kubernetes.Operators.EventRecorderOptions.Remembered.get -> int
+Evariops.Kubernetes.Operators.EventRecorderOptions.Remembered.init -> void
+Evariops.Kubernetes.Operators.EventRecorderOptions.ReportingController.get -> string!
+Evariops.Kubernetes.Operators.EventRecorderOptions.ReportingController.init -> void
+Evariops.Kubernetes.Operators.EventRecorderOptions.ReportingInstance.get -> string?
+Evariops.Kubernetes.Operators.EventRecorderOptions.ReportingInstance.init -> void
+Evariops.Kubernetes.Operators.EventRecorderOptions.SeriesInterval.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.EventRecorderOptions.SeriesInterval.init -> void
+Evariops.Kubernetes.Operators.EventRecorderOptions.WritesPerSecond.get -> double
+Evariops.Kubernetes.Operators.EventRecorderOptions.WritesPerSecond.init -> void
+Evariops.Kubernetes.Operators.EventType
+Evariops.Kubernetes.Operators.EventType.Normal = 0 -> Evariops.Kubernetes.Operators.EventType
+Evariops.Kubernetes.Operators.EventType.Warning = 1 -> Evariops.Kubernetes.Operators.EventType
 Evariops.Kubernetes.Operators.Finalizers
 Evariops.Kubernetes.Operators.IEntityController<T>
 Evariops.Kubernetes.Operators.IEntityController<T>.DeletedAsync(T! last, Evariops.Kubernetes.Operators.ReconcileContext! context) -> System.Threading.Tasks.ValueTask
@@ -619,6 +656,9 @@ override Evariops.Kubernetes.Coordination.OperationLockResult<T>.GetHashCode() -
 override Evariops.Kubernetes.Operators.EntityRuntimeOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Operators.EntityRuntimeOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.EntityRuntimeOptions.ToString() -> string!
+override Evariops.Kubernetes.Operators.EventRecorderOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Operators.EventRecorderOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Operators.EventRecorderOptions.ToString() -> string!
 override Evariops.Kubernetes.Operators.OwnsOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Operators.OwnsOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.OwnsOptions.ToString() -> string!
@@ -695,6 +735,8 @@ static Evariops.Kubernetes.Operators.Conditions.Set(System.Collections.Generic.L
 static Evariops.Kubernetes.Operators.EntityRuntimeOptions.Default.get -> Evariops.Kubernetes.Operators.EntityRuntimeOptions!
 static Evariops.Kubernetes.Operators.EntityRuntimeOptions.operator !=(Evariops.Kubernetes.Operators.EntityRuntimeOptions? left, Evariops.Kubernetes.Operators.EntityRuntimeOptions? right) -> bool
 static Evariops.Kubernetes.Operators.EntityRuntimeOptions.operator ==(Evariops.Kubernetes.Operators.EntityRuntimeOptions? left, Evariops.Kubernetes.Operators.EntityRuntimeOptions? right) -> bool
+static Evariops.Kubernetes.Operators.EventRecorderOptions.operator !=(Evariops.Kubernetes.Operators.EventRecorderOptions? left, Evariops.Kubernetes.Operators.EventRecorderOptions? right) -> bool
+static Evariops.Kubernetes.Operators.EventRecorderOptions.operator ==(Evariops.Kubernetes.Operators.EventRecorderOptions? left, Evariops.Kubernetes.Operators.EventRecorderOptions? right) -> bool
 static Evariops.Kubernetes.Operators.Finalizers.EnsureAsync<T>(Evariops.Kubernetes.KubernetesApi! api, T! resource, string! identifier, System.Collections.Generic.IReadOnlyList<string!>? legacy = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
 static Evariops.Kubernetes.Operators.Finalizers.Has(Evariops.Kubernetes.IKubernetesObject! resource, string! identifier) -> bool
 static Evariops.Kubernetes.Operators.Finalizers.HasAny(Evariops.Kubernetes.IKubernetesObject! resource, string! identifier, System.Collections.Generic.IReadOnlyList<string!>! legacy) -> bool

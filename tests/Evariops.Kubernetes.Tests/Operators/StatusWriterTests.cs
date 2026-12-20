@@ -75,10 +75,12 @@ public sealed class StatusWriterTests : IDisposable
         Assert.Equal(1, StatusWrites());
     }
 
-    [Fact]
-    public async Task A_conflict_from_a_change_outside_the_status_is_written_over_when_the_status_is_still_ours()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("gadgets")]
+    public async Task A_conflict_from_a_change_outside_the_status_is_written_over_when_the_status_is_still_ours(string? fieldManager)
     {
-        var writer = new StatusWriter<Gadget>(_api);
+        var writer = new StatusWriter<Gadget>(_api, new StatusWriterOptions { FieldManager = fieldManager });
         Gadget read = await CreateAsync();
         Gadget ours = (await writer.WriteAsync(read, With(read, "Starting"), Ct)).Resource;
         // An annotation moves the version under the next pass.
@@ -94,10 +96,12 @@ public sealed class StatusWriterTests : IDisposable
         Assert.Equal("x", stored.Metadata!.Annotations!["note"]);
     }
 
-    [Fact]
-    public async Task A_conflict_from_another_status_writer_is_reported()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("gadgets")]
+    public async Task A_conflict_from_another_status_writer_is_reported(string? fieldManager)
     {
-        var writer = new StatusWriter<Gadget>(_api);
+        var writer = new StatusWriter<Gadget>(_api, new StatusWriterOptions { FieldManager = fieldManager });
         Gadget read = await CreateAsync();
         Gadget ours = (await writer.WriteAsync(read, With(read, "Starting"), Ct)).Resource;
         Gadget theirs = _server.Get<Gadget>(Ns, "a")!;
@@ -180,14 +184,20 @@ public sealed class StatusWriterTests : IDisposable
         Assert.Equal(StatusWrite.Written, (await writer.WriteAsync(read, With(read, "Running"), Ct)).Outcome);
     }
 
-    [Fact]
-    public async Task A_resource_recreated_under_its_name_is_not_taken_for_the_one_written()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("gadgets")]
+    public async Task A_resource_recreated_under_its_name_is_not_taken_for_the_one_written(string? fieldManager)
     {
-        var writer = new StatusWriter<Gadget>(_api);
+        var writer = new StatusWriter<Gadget>(_api, new StatusWriterOptions { FieldManager = fieldManager });
         Gadget read = await CreateAsync();
-        await writer.WriteAsync(read, With(read, "Running"), Ct);
+        Gadget first = (await writer.WriteAsync(read, With(read, "Running"), Ct)).Resource;
         await _api.DeleteAsync<Gadget>(Ns, "a", cancellationToken: Ct);
         Gadget again = await CreateAsync();
+
+        // A pass that computed the old one's status: refused by the version, the new one untouched.
+        Assert.Equal(StatusWrite.Conflict, (await writer.WriteAsync(first, With(first, "Stale"), Ct)).Outcome);
+        Assert.Null(_server.Get<Gadget>(Ns, "a")!.Status?.Phase);
 
         Assert.Equal(StatusWrite.Written, (await writer.WriteAsync(again, With(again, "Running"), Ct)).Outcome);
         writer.Forget(new ResourceKey(Ns, "a"));

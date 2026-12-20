@@ -529,4 +529,7 @@ internal static class OperatorTelemetry
 {
     internal static readonly System.Diagnostics.Metrics.Histogram<double> PassDuration = KubernetesTelemetry.Meter.CreateHistogram<double>(
         "k8s.operator.reconcile.duration", "s", "Duration of the reconcile passes, by kind and outcome.");
+
+    internal static readonly System.Diagnostics.Metrics.Counter<long> EventsDropped = KubernetesTelemetry.Meter.CreateCounter<long>(
+        "k8s.events.dropped", "{event}", "Events dropped: queue full, memory full, or refused by the API server.");
 }

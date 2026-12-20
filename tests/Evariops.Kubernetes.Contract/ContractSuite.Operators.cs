@@ -1,0 +1,132 @@
+using Evariops.Kubernetes.Models;
+using Evariops.Kubernetes.Operators;
+
+namespace Evariops.Kubernetes.Contract;
+
+/// <summary>The operator engine's cases (PLAN L4): what it writes must pass the real API servers' validation.</summary>
+public static partial class ContractSuite
+{
+    private const string EventController = "contract.evariops.io/operator";
+
+    private static async Task<Eventsv1Event> SingleEventAsync(ContractContext c, string ns, string regarding)
+    {
+        KubernetesList<Eventsv1Event> events = await c.Api.ListAsync<Eventsv1Event>(ns, cancellationToken: c.CancellationToken);
+        Eventsv1Event[] found = [.. events.Items.Where(e => e.Regarding?.Name == regarding && e.ReportingController == EventController)];
+        Check.Equal(1, found.Length, $"the Events about {regarding}");
+        return found[0];
+    }
+
+    private static async Task EventsCase(ContractContext c)
+    {
+        Widget widget = await c.Api.CreateAsync(NewWidget(c, "events"), cancellationToken: c.CancellationToken);
+        var recorder = new EventRecorder(c.Api, new EventRecorderOptions { ReportingController = EventController, ReportingInstance = "contract-0" });
+
+        recorder.Warning(widget, "FailoverFailed", "the replica did not answer");
+        await recorder.FlushAsync(c.CancellationToken);
+        Eventsv1Event created = await SingleEventAsync(c, c.Namespace, "events");
+        Check.Equal("Warning", created.Type, "the type");
+        Check.Equal(widget.Metadata!.Uid, created.Regarding!.Uid, "the object's uid");
+        Check.Equal("Widget", created.Regarding.Kind, "the object's kind");
+        Check.True(created.Series is null, "no series for a first occurrence");
+
+        // Repeated: the series, which the API server checks is at least 2.
+        recorder.Warning(widget, "FailoverFailed", "the replica did not answer");
+        recorder.Warning(widget, "FailoverFailed", "the replica did not answer");
+        await recorder.FlushAsync(c.CancellationToken);
+        Check.Equal(3, (await SingleEventAsync(c, c.Namespace, "events")).Series?.Count, "the series' count");
+
+        // Another note: the note of an events.k8s.io/v1 Event cannot be updated, the Event is replaced.
+        recorder.Warning(widget, "FailoverFailed", "the replica refused the promotion");
+        await recorder.FlushAsync(c.CancellationToken);
+        Eventsv1Event replaced = await SingleEventAsync(c, c.Namespace, "events");
+        Check.Equal("the replica refused the promotion", replaced.Note, "the note replaced");
+        Check.True(replaced.Series is null, "the replacement starts its own count");
+
+        // Another process of the controller continues the stored Event.
+        var next = new EventRecorder(c.Api, new EventRecorderOptions { ReportingController = EventController, ReportingInstance = "contract-1" });
+        next.Warning(widget, "FailoverFailed", "the replica refused the promotion");
+        await next.FlushAsync(c.CancellationToken);
+        Check.Equal(2, (await SingleEventAsync(c, c.Namespace, "events")).Series?.Count, "the series continued");
+
+        // A note past the limit is cut, not refused; a cluster-scoped object's Events live in default.
+        V1Namespace ns = (await c.Api.GetAsync<V1Namespace>(null, c.Namespace, c.CancellationToken))!;
+        recorder.Normal(ns, "Inventoried", new string('x', 1500));
+        await recorder.FlushAsync(c.CancellationToken);
+        Eventsv1Event cluster = await SingleEventAsync(c, "default", c.Namespace);
+        Check.Equal(1024, cluster.Note?.Length, "the note cut to 1 KiB");
+        Check.Equal(0L, recorder.Dropped + next.Dropped, "nothing dropped");
+        await c.Api.DeleteAsync<Eventsv1Event>("default", cluster.Metadata!.Name!, cancellationToken: c.CancellationToken);
+    }
+
+    private static Widget WithPhase(Widget read, string phase)
+    {
+        Widget copy = Formats.SimdJson.SimdJsonSerializer.Deserialize<Widget>(Formats.SimdJson.SimdJsonSerializer.SerializeToUtf8Bytes(read))!;
+        copy.Status ??= new WidgetStatus();
+        copy.Status.Phase = phase;
+        return copy;
+    }
+
+    private static async Task StatusWriterMergeCase(ContractContext c)
+    {
+        var writer = new StatusWriter<Widget>(c.Api);
+        Widget read = await c.Api.CreateAsync(NewWidget(c, "status"), cancellationToken: c.CancellationToken);
+
+        StatusWriteResult<Widget> first = await writer.WriteAsync(read, WithPhase(read, "Starting"), c.CancellationToken);
+        Check.Equal(StatusWrite.Written, first.Outcome, "the first write");
+        Check.Equal(StatusWrite.Skipped, (await writer.WriteAsync(read, WithPhase(read, "Starting"), c.CancellationToken)).Outcome, "the same status");
+
+        // An annotation moves the version: the status is still ours, the write goes over it.
+        Widget annotated = (await c.Api.GetAsync<Widget>(c.Namespace, "status", c.CancellationToken))!;
+        annotated.Metadata!.Annotations = new() { ["note"] = "x" };
+        await c.Api.ReplaceAsync(annotated, cancellationToken: c.CancellationToken);
+        Check.Equal(StatusWrite.Written, (await writer.WriteAsync(first.Resource, WithPhase(first.Resource, "Running"), c.CancellationToken)).Outcome,
+            "a write over an annotation");
+
+        // Another writer's status: a conflict, and the stored resource to read again.
+        Widget theirs = (await c.Api.GetAsync<Widget>(c.Namespace, "status", c.CancellationToken))!;
+        theirs.Status!.Phase = "Degraded";
+        await c.Api.ReplaceStatusAsync(theirs, cancellationToken: c.CancellationToken);
+        StatusWriteResult<Widget> conflict = await writer.WriteAsync(first.Resource, WithPhase(first.Resource, "Ready"), c.CancellationToken);
+        Check.Equal(StatusWrite.Conflict, conflict.Outcome, "a write over another writer's status");
+        Check.Equal("Degraded", conflict.Resource.Status?.Phase, "the stored status returned");
+    }
+
+    private static async Task StatusWriterApplyCase(ContractContext c)
+    {
+        var writer = new StatusWriter<Widget>(c.Api, new StatusWriterOptions { FieldManager = "contract-operator" });
+        Widget read = await c.Api.CreateAsync(NewWidget(c, "applied"), cancellationToken: c.CancellationToken);
+        StatusWriteResult<Widget> first = await writer.WriteAsync(read, WithPhase(read, "Starting"), c.CancellationToken);
+        Check.Equal(StatusWrite.Written, first.Outcome, "an applied status");
+        Check.Equal("Starting", (await c.Api.GetAsync<Widget>(c.Namespace, "applied", c.CancellationToken))!.Status?.Phase, "the applied phase");
+
+        // The version read guards the apply: an annotation moves it, the status is still ours, the apply goes over it.
+        Widget annotated = (await c.Api.GetAsync<Widget>(c.Namespace, "applied", c.CancellationToken))!;
+        annotated.Metadata!.Annotations = new() { ["note"] = "x" };
+        await c.Api.ReplaceAsync(annotated, cancellationToken: c.CancellationToken);
+        Check.Equal(StatusWrite.Written, (await writer.WriteAsync(first.Resource, WithPhase(first.Resource, "Running"), c.CancellationToken)).Outcome,
+            "an apply over an annotation");
+
+        // A status computed for a resource deleted since does not go on the one recreated under its name: the API server
+        // ignores a uid on /status, the version is what keeps it off.
+        await c.Api.DeleteAsync<Widget>(c.Namespace, "applied", cancellationToken: c.CancellationToken);
+        Widget again = await c.Api.CreateAsync(NewWidget(c, "applied"), cancellationToken: c.CancellationToken);
+        StatusWriteResult<Widget> stale = await writer.WriteAsync(first.Resource, WithPhase(first.Resource, "Stale"), c.CancellationToken);
+        Check.Equal(StatusWrite.Conflict, stale.Outcome, "an apply computed for the deleted widget");
+        Widget recreated = (await c.Api.GetAsync<Widget>(c.Namespace, "applied", c.CancellationToken))!;
+        Check.Equal(again.Metadata!.Uid, recreated.Metadata!.Uid, "the recreated widget");
+        Check.True(recreated.Status?.Phase is null, "the recreated widget's status untouched");
+
+        if (c.IsReal)
+        {
+            // Without force, a field another manager set is a conflict; with force (the default), it is taken over.
+            recreated.Status = new WidgetStatus { Phase = "Theirs" };
+            Widget theirs = await c.Api.ReplaceStatusAsync(recreated, new WriteOptions { FieldManager = "another-writer" }, c.CancellationToken);
+            var polite = new StatusWriter<Widget>(c.Api, new StatusWriterOptions { FieldManager = "contract-operator", Force = false });
+            Check.Equal(StatusWrite.Conflict, (await polite.WriteAsync(theirs, WithPhase(theirs, "Ours"), c.CancellationToken)).Outcome,
+                "an apply without force over another manager's field");
+            Check.Equal(StatusWrite.Written, (await writer.WriteAsync(theirs, WithPhase(theirs, "Ours"), c.CancellationToken)).Outcome,
+                "an apply with force over another manager's field");
+            Check.Equal("Ours", (await c.Api.GetAsync<Widget>(c.Namespace, "applied", c.CancellationToken))!.Status?.Phase, "the field taken over");
+        }
+    }
+}

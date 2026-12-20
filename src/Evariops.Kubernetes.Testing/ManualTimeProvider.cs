@@ -32,6 +32,21 @@ public sealed class ManualTimeProvider : TimeProvider
         }
     }
 
+    /// <summary>
+    /// The timers armed now. A test waits for the code it drives to arm its timer before it moves the clock: moved
+    /// before, the clock would pass a timer not yet armed, and the code would wait for the next move.
+    /// </summary>
+    public int ArmedTimers
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _timers.Count;
+            }
+        }
+    }
+
     /// <inheritdoc/>
     public override long GetTimestamp() => GetUtcNow().UtcTicks;
 

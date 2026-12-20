@@ -70,10 +70,11 @@ public readonly record struct StatusWriteResult<T>(StatusWrite Outcome, T Resour
 /// <para>With a merge patch, a 409 means the resource changed since it was read: an annotation, the spec, another status
 /// writer. If the stored status is still the one this process wrote last, nobody else wrote it, and the patch goes again
 /// over the new version: the pass is not lost. Otherwise the write reports a conflict, and the pass reads again.</para>
-/// <para>With server-side apply there is no <c>resourceVersion</c> to guard: the API server merges by ownership, and the
-/// <c>uid</c> sent keeps a status computed for a deleted resource off the one recreated under its name. A status first
-/// written by another field manager, a merge patch of an earlier version for instance, keeps the members that manager
-/// owns when this one stops sending them.</para>
+/// <para>Server-side apply is guarded by the same <c>resourceVersion</c>, sent in the configuration applied: on
+/// <c>/status</c> the API server ignores a <c>uid</c> that is not the object's (checked on 1.36 to 1.38), and the status
+/// computed for a deleted resource would go on the one recreated under its name. A 409 is then handled as for a merge
+/// patch. A status first written by another field manager, a merge patch of an earlier version for instance, keeps the
+/// members that manager owns when this one stops sending them.</para>
 /// </remarks>
 /// <typeparam name="T">The resource; it has a status subresource.</typeparam>
 public sealed class StatusWriter<T>
@@ -140,7 +141,7 @@ public sealed class StatusWriter<T>
                 if (Options.FieldManager is { } manager)
                 {
                     using var apply = new PooledBufferWriter(after.WrittenCount + 256);
-                    WriteApply(after.WrittenSpan, ns, name, uid, apply);
+                    WriteApply(after.WrittenSpan, ns, name, current.Metadata?.ResourceVersion, apply);
                     written = await _api.ApplyStatusPatchAsync<T>(ns, name, new KubernetesPatch(PatchType.Apply, apply.WrittenMemory), manager,
                         Options.Force, cancellationToken).ConfigureAwait(false);
                 }
@@ -161,10 +162,10 @@ public sealed class StatusWriter<T>
             }
             catch (KubernetesApiException exception) when (exception.IsConflict)
             {
-                // The resource changed, or another manager owns a field. With a merge patch, if the stored status is still
-                // the one this process wrote last, nobody else wrote it: the patch goes again over the new version.
+                // The resource changed, or, applied without force, another manager owns a field. If the stored status is
+                // still the one this process wrote last, nobody else wrote it: the write goes again over the new version.
                 T? stored = await _api.GetAsync<T>(ns, name, cancellationToken).ConfigureAwait(false);
-                if (attempt > 0 || Options.FieldManager is not null || stored is null || stored.Metadata?.Uid != original.Metadata.Uid
+                if (attempt > 0 || stored is null || stored.Metadata?.Uid != original.Metadata.Uid
                     || !_written.TryGetValue(key, out Written ours) || ours.Uid != uid || HashOf(stored) != ours.Hash)
                 {
                     return new StatusWriteResult<T>(StatusWrite.Conflict, stored ?? current);
@@ -188,9 +189,10 @@ public sealed class StatusWriter<T>
     }
 
     /// <summary>
-    /// The configuration applied: apiVersion, kind, name, namespace and uid, and the status but the others' members.
+    /// The configuration applied: apiVersion, kind, name, namespace and the version read, and the status but the others'
+    /// members.
     /// </summary>
-    private void WriteApply(ReadOnlySpan<byte> json, string? ns, string name, string uid, PooledBufferWriter buffer)
+    private void WriteApply(ReadOnlySpan<byte> json, string? ns, string name, string? resourceVersion, PooledBufferWriter buffer)
     {
         var writer = new SimdJsonWriter(buffer);
         writer.WriteRaw("{\"apiVersion\":"u8);
@@ -204,10 +206,10 @@ public sealed class StatusWriter<T>
             writer.WriteRaw(",\"namespace\":"u8);
             writer.WriteString(ns);
         }
-        if (uid.Length > 0)
+        if (resourceVersion is not null)
         {
-            writer.WriteRaw(",\"uid\":"u8);
-            writer.WriteString(uid);
+            writer.WriteRaw(",\"resourceVersion\":"u8);
+            writer.WriteString(resourceVersion);
         }
         writer.WriteRaw("},\"status\":{"u8);
         SimdJsonParser parser = RentParser();

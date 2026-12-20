@@ -91,6 +91,7 @@ Evariops.Kubernetes.Testing.FakeWrite.Verb.init -> void
 Evariops.Kubernetes.Testing.KubeApiErrors
 Evariops.Kubernetes.Testing.ManualTimeProvider
 Evariops.Kubernetes.Testing.ManualTimeProvider.Advance(System.TimeSpan delta) -> void
+Evariops.Kubernetes.Testing.ManualTimeProvider.ArmedTimers.get -> int
 Evariops.Kubernetes.Testing.ManualTimeProvider.AutoAdvance.get -> bool
 Evariops.Kubernetes.Testing.ManualTimeProvider.AutoAdvance.set -> void
 Evariops.Kubernetes.Testing.ManualTimeProvider.ManualTimeProvider(System.DateTimeOffset? start = null) -> void

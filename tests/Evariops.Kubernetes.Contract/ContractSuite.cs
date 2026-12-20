@@ -64,6 +64,9 @@ public static partial class ContractSuite
         new("an execution epoch judges a silent epoch and deletes it past retention", ContractTarget.Both, EpochJudges),
         new("a heartbeat lease is created, then renewed by a patch", ContractTarget.Both, Heartbeat),
         new("an authority kept in a Secret issues, keeps and renews a leaf", ContractTarget.Both, SecretBackedAuthorityCase),
+        new("events are written, counted, replaced and continued", ContractTarget.Both, EventsCase),
+        new("a status writer skips, writes over an annotation, and reports another writer", ContractTarget.Both, StatusWriterMergeCase),
+        new("a status writer applies, and not to an object recreated under its name", ContractTarget.Both, StatusWriterApplyCase),
     ];
 
     private static V1ConfigMap ConfigMap(ContractContext context, string name, Dictionary<string, string>? labels = null)

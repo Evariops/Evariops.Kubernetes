@@ -296,6 +296,12 @@ public sealed partial class FakeApiServer
                 }
                 return created;
             }
+            // A version in the configuration applied is a precondition, as for the other writes.
+            if ((string?)applied["metadata"]?["resourceVersion"] is { Length: > 0 } appliedVersion
+                && appliedVersion != (string?)stored!["metadata"]!["resourceVersion"])
+            {
+                return Conflict(descriptor, name);
+            }
             var merged = (JsonObject)JsonOps.MergePatch(stored!.DeepClone(), applied)!;
             return Commit(descriptor, request, key, stored!, merged, "apply");
         }
