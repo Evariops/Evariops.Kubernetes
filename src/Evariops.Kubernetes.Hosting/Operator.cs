@@ -196,28 +196,6 @@ public interface ILeaderScopedService
     Task RunAsync(LeaderScope scope, CancellationToken leading);
 }
 
-/// <summary>What a leader-scoped service knows of its leadership, and how it says it is alive.</summary>
-public sealed class LeaderScope
-{
-    private readonly TimeProvider _time;
-    private long _beat;
-
-    internal LeaderScope(LeadershipTerm? term, TimeProvider time)
-    {
-        Term = term;
-        _time = time;
-        Beat();
-    }
-
-    /// <summary>The fencing token of the leadership; <see langword="null"/> without leader election.</summary>
-    public LeadershipTerm? Term { get; }
-
-    /// <summary>Says the service is alive; the liveness probe fails when it has not for its interval.</summary>
-    public void Beat() => Volatile.Write(ref _beat, _time.GetUtcNow().UtcTicks);
-
-    internal TimeSpan SinceBeat => TimeSpan.FromTicks(_time.GetUtcNow().UtcTicks - Volatile.Read(ref _beat));
-}
-
 /// <summary>Adds the operator's controllers, informers and leader-scoped services; it derives their RBAC rules as it goes.</summary>
 public sealed class OperatorBuilder
 {
@@ -262,6 +240,30 @@ public sealed class OperatorBuilder
         _state.Parts.Add(registration);
         _state.Rbac.Reconciles<T>();
         _last = registration;
+        return this;
+    }
+
+    /// <summary>
+    /// An Observe → Decide → Act reconciler (PLAN L5), built by <paramref name="create"/> with the options the host
+    /// prepares (the leadership, the log, the clock), added to the services, and run by the operator: its liveness is its
+    /// queue's. Its sources (<c>CacheEdgeSource</c> over an <see cref="AddInformer{T}"/>, a resync) are added by the
+    /// factory; its RBAC rules by <see cref="Rbac"/>.
+    /// </summary>
+    /// <typeparam name="TReconciler">The reconciler.</typeparam>
+    /// <param name="create">Builds it from the services and the host's options.</param>
+    /// <returns>This builder.</returns>
+    public OperatorBuilder AddReconciler<TReconciler>(Func<IServiceProvider, ReconcilerOptions, TReconciler> create)
+        where TReconciler : class, IReconciler
+    {
+        ArgumentNullException.ThrowIfNull(create);
+        Services.TryAddSingleton(sp => create(sp, new ReconcilerOptions
+        {
+            Leadership = sp.GetService<ILeadership>(),
+            Log = sp.GetService<IKubernetesLog>() ?? NullKubernetesLog.Instance,
+            TimeProvider = sp.GetRequiredService<KubernetesApi>().Options.TimeProvider,
+        }));
+        _state.Parts.Add(new ReconcilerRegistration<TReconciler>());
+        _last = null;
         return this;
     }
 

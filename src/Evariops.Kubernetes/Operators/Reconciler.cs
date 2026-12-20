@@ -25,6 +25,24 @@ public interface IEdgeSource<TKey>
     IDisposable Subscribe(Wake<TKey> wake);
 }
 
+/// <summary>A reconciler, as a host runs it, whatever its types (<see cref="Reconciler{TKey, TObs, TAction, TBlocker}"/>).</summary>
+public interface IReconciler
+{
+    /// <summary>Its name.</summary>
+    string Name { get; }
+
+    /// <summary>Runs its workers and its sources until cancelled.</summary>
+    /// <param name="cancellationToken">Stops it.</param>
+    /// <returns>A task that completes once stopped.</returns>
+    Task RunAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Its liveness: its oldest pass in flight, and its oldest key waiting.</summary>
+    /// <param name="stuckAfter">How long a pass may run: 5 minutes by default.</param>
+    /// <param name="backlogAfter">How long a key may wait: 5 minutes by default.</param>
+    /// <returns>The probe.</returns>
+    IProbe LivenessProbe(TimeSpan? stuckAfter = null, TimeSpan? backlogAfter = null);
+}
+
 /// <summary>How a <see cref="Reconciler{TKey, TObs, TAction, TBlocker}"/> runs.</summary>
 public sealed record ReconcilerOptions
 {
@@ -89,7 +107,7 @@ public sealed record ReconcilerOptions
 /// <typeparam name="TObs">What a pass observes.</typeparam>
 /// <typeparam name="TAction">The actions.</typeparam>
 /// <typeparam name="TBlocker">The reasons to do nothing.</typeparam>
-public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IQueueGauge
+public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, IQueueGauge
     where TKey : notnull, IEquatable<TKey>
 {
     private static readonly TimeSpan SweepPeriod = TimeSpan.FromMinutes(10);

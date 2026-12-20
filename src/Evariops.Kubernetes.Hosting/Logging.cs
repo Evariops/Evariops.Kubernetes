@@ -100,9 +100,6 @@ internal static partial class HostLog
     [LoggerMessage(4, LogLevel.Error, "The {Part} of the operator ended: the application stops.")]
     public static partial void PartEnded(ILogger logger, string part, Exception? exception);
 
-    [LoggerMessage(5, LogLevel.Information, "The leader-scoped service {Service} starts, under term {Term}.")]
-    public static partial void LeaderScopedStarting(ILogger logger, string service, string term);
-
     [LoggerMessage(6, LogLevel.Warning, "The admission review posted to {Path} is refused (400): {Reason}")]
     public static partial void ReviewRefused(ILogger logger, string path, string reason, Exception exception);
 

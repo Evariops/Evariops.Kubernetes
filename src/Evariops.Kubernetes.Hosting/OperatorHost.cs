@@ -1,4 +1,5 @@
 using Evariops.Kubernetes.Coordination;
+using Evariops.Kubernetes.Diagnostics;
 using Evariops.Kubernetes.Manifests;
 using Evariops.Kubernetes.Operators;
 using Microsoft.Extensions.DependencyInjection;
@@ -130,6 +131,21 @@ internal sealed class RuntimePart<T>(EntityRuntime<T> runtime) : OperatorPart
     public override ValueTask DisposeAsync() => runtime.DisposeAsync();
 }
 
+internal sealed class ReconcilerRegistration<TReconciler> : PartRegistration
+    where TReconciler : class, IReconciler
+{
+    public override OperatorPart Create(IServiceProvider services, OperatorState state) => new ReconcilerPart(services.GetRequiredService<TReconciler>());
+}
+
+internal sealed class ReconcilerPart(IReconciler reconciler) : OperatorPart
+{
+    public override string Name => "reconciler " + reconciler.Name;
+
+    public override IProbe Liveness { get; } = reconciler.LivenessProbe();
+
+    public override Task RunAsync(CancellationToken cancellationToken) => reconciler.RunAsync(cancellationToken);
+}
+
 internal sealed class InformerRegistration<T> : PartRegistration
     where T : class, IKubernetesResource<T>
 {
@@ -157,85 +173,36 @@ internal sealed class LeaderScopedRegistration<TService>(string name, TimeSpan h
 {
     public override OperatorPart Create(IServiceProvider services, OperatorState state)
         => new LeaderScopedPart(name, services.GetRequiredService<TService>(), services.GetService<ILeadership>(),
-            services.GetRequiredService<KubernetesApi>().Options.TimeProvider, heartbeat,
-            services.GetRequiredService<ILoggerFactory>().CreateLogger("Evariops.Kubernetes.Hosting"));
+            services.GetRequiredService<KubernetesApi>().Options.TimeProvider, heartbeat, services.GetService<IKubernetesLog>());
 }
 
-/// <summary>A leader-scoped service, run again under each leadership; its heartbeat is its liveness.</summary>
+/// <summary>A leader-scoped service, run again under each leadership by the core's loop; its heartbeat is its liveness.</summary>
 internal sealed class LeaderScopedPart : OperatorPart
 {
     private readonly string _name;
-    private readonly ILeaderScopedService _service;
-    private readonly ILeadership? _leadership;
-    private readonly TimeProvider _time;
-    private readonly ILogger _logger;
-    private LeaderScope? _scope;
+    private readonly Gated _loop;
+    private readonly bool _elected;
 
-    public LeaderScopedPart(string name, ILeaderScopedService service, ILeadership? leadership, TimeProvider time, TimeSpan heartbeat, ILogger logger)
+    public LeaderScopedPart(string name, ILeaderScopedService service, ILeadership? leadership, TimeProvider time, TimeSpan heartbeat, IKubernetesLog? log)
     {
         _name = name;
-        _service = service;
-        _leadership = leadership;
-        _time = time;
-        _logger = logger;
-        Liveness = new HeartbeatProbe(this, heartbeat);
+        _elected = leadership is not null;
+        _loop = new Gated(name, service, leadership, time, log);
+        Liveness = _loop.HeartbeatProbe(heartbeat);
     }
 
     public override string Name => "leader-scoped " + _name;
 
     public override IProbe Liveness { get; }
 
-    public override bool MayComplete => _leadership is null;
+    public override bool MayComplete => !_elected;
 
-    public override async Task RunAsync(CancellationToken cancellationToken)
+    public override Task RunAsync(CancellationToken cancellationToken) => _loop.RunAsync(cancellationToken);
+
+    private sealed class Gated(string name, ILeaderScopedService service, ILeadership? leadership, TimeProvider time, IKubernetesLog? log)
+        : LeaderGatedService(name, leadership, time, log)
     {
-        while (!cancellationToken.IsCancellationRequested)
-        {
-            if (_leadership is null)
-            {
-                _scope = new LeaderScope(null, _time);
-                await _service.RunAsync(_scope, cancellationToken).ConfigureAwait(false);
-                return;
-            }
-            await _leadership.WaitForLeadershipAsync(cancellationToken).ConfigureAwait(false);
-            using var leading = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _leadership.LeadershipEnded);
-            var scope = new LeaderScope(_leadership.Term, _time);
-            _scope = scope;
-            HostLog.LeaderScopedStarting(_logger, _name, _leadership.Term?.ToString() ?? "none");
-            try
-            {
-                await _service.RunAsync(scope, leading.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (leading.IsCancellationRequested)
-            {
-            }
-            finally
-            {
-                _scope = null;
-            }
-            // A service that returns while still leading waits for the next leadership, not for the end of this one.
-            if (_leadership.IsLeader && !cancellationToken.IsCancellationRequested)
-            {
-                await Task.Delay(Timeout.InfiniteTimeSpan, _time, leading.Token).ContinueWith(static _ => { }, TaskScheduler.Default).ConfigureAwait(false);
-            }
-        }
-    }
-
-    private sealed class HeartbeatProbe(LeaderScopedPart part, TimeSpan heartbeat) : IProbe
-    {
-        public string Name => part._name.ToLowerInvariant() + "-heartbeat";
-
-        public ValueTask<ProbeResult> CheckAsync(CancellationToken cancellationToken = default)
-        {
-            if (part._scope is not { } scope)
-            {
-                return new(new ProbeResult(ProbeStatus.Healthy, "Not leading: not running."));
-            }
-            TimeSpan since = scope.SinceBeat;
-            return new(since > heartbeat
-                ? new ProbeResult(ProbeStatus.Unhealthy, $"No heartbeat for {since.TotalSeconds:0} s, past {heartbeat.TotalSeconds:0} s.")
-                : new ProbeResult(ProbeStatus.Healthy, $"Last heartbeat {since.TotalSeconds:0} s ago."));
-        }
+        protected override Task RunLeadingAsync(LeaderScope scope, CancellationToken leading) => service.RunAsync(scope, leading);
     }
 }
 

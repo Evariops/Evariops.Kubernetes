@@ -1,4 +1,5 @@
 #nullable enable
+abstract Evariops.Kubernetes.Coordination.LeaderGatedService.RunLeadingAsync(Evariops.Kubernetes.Coordination.LeaderScope! scope, System.Threading.CancellationToken leading) -> System.Threading.Tasks.Task!
 abstract Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.ActAsync(TKey key, TAction action, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Operators.ActionResult>
 abstract Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.Decide(in TObs observation) -> Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>
 abstract Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.IsSettled(TBlocker blocker) -> bool
@@ -297,6 +298,14 @@ Evariops.Kubernetes.Coordination.LeaderElectorOptions.PodLabel.init -> void
 Evariops.Kubernetes.Coordination.LeaderElectorOptions.RenewDeadline.get -> System.TimeSpan
 Evariops.Kubernetes.Coordination.LeaderElectorOptions.RetryPeriod.get -> System.TimeSpan
 Evariops.Kubernetes.Coordination.LeaderElectorOptions.RetryPeriod.init -> void
+Evariops.Kubernetes.Coordination.LeaderGatedService
+Evariops.Kubernetes.Coordination.LeaderGatedService.HeartbeatProbe(System.TimeSpan heartbeat) -> Evariops.Kubernetes.Operators.IProbe!
+Evariops.Kubernetes.Coordination.LeaderGatedService.LeaderGatedService(string! name, Evariops.Kubernetes.Coordination.ILeadership? leadership, System.TimeProvider? time = null, Evariops.Kubernetes.Diagnostics.IKubernetesLog? log = null) -> void
+Evariops.Kubernetes.Coordination.LeaderGatedService.Leadership.get -> Evariops.Kubernetes.Coordination.ILeadership?
+Evariops.Kubernetes.Coordination.LeaderGatedService.Name.get -> string!
+Evariops.Kubernetes.Coordination.LeaderGatedService.RunAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Coordination.LeaderGatedService.Scope.get -> Evariops.Kubernetes.Coordination.LeaderScope?
+Evariops.Kubernetes.Coordination.LeaderGatedService.Time.get -> System.TimeProvider!
 Evariops.Kubernetes.Coordination.LeaderPodLabel
 Evariops.Kubernetes.Coordination.LeaderPodLabel.<Clone>$() -> Evariops.Kubernetes.Coordination.LeaderPodLabel!
 Evariops.Kubernetes.Coordination.LeaderPodLabel.Deconstruct(out string! Namespace, out string! PodName, out string! Key) -> void
@@ -308,6 +317,11 @@ Evariops.Kubernetes.Coordination.LeaderPodLabel.Namespace.get -> string!
 Evariops.Kubernetes.Coordination.LeaderPodLabel.Namespace.init -> void
 Evariops.Kubernetes.Coordination.LeaderPodLabel.PodName.get -> string!
 Evariops.Kubernetes.Coordination.LeaderPodLabel.PodName.init -> void
+Evariops.Kubernetes.Coordination.LeaderScope
+Evariops.Kubernetes.Coordination.LeaderScope.Beat() -> void
+Evariops.Kubernetes.Coordination.LeaderScope.LeaderScope(Evariops.Kubernetes.Coordination.LeadershipTerm? term, System.TimeProvider! time) -> void
+Evariops.Kubernetes.Coordination.LeaderScope.SinceBeat.get -> System.TimeSpan
+Evariops.Kubernetes.Coordination.LeaderScope.Term.get -> Evariops.Kubernetes.Coordination.LeadershipTerm?
 Evariops.Kubernetes.Coordination.LeadershipLostException
 Evariops.Kubernetes.Coordination.LeadershipLostException.LeadershipLostException() -> void
 Evariops.Kubernetes.Coordination.LeadershipLostException.LeadershipLostException(string! message) -> void
@@ -825,6 +839,10 @@ Evariops.Kubernetes.Operators.IHasConditions.GetConditions(bool create) -> Syste
 Evariops.Kubernetes.Operators.IProbe
 Evariops.Kubernetes.Operators.IProbe.CheckAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Operators.ProbeResult>
 Evariops.Kubernetes.Operators.IProbe.Name.get -> string!
+Evariops.Kubernetes.Operators.IReconciler
+Evariops.Kubernetes.Operators.IReconciler.LivenessProbe(System.TimeSpan? stuckAfter = null, System.TimeSpan? backlogAfter = null) -> Evariops.Kubernetes.Operators.IProbe!
+Evariops.Kubernetes.Operators.IReconciler.Name.get -> string!
+Evariops.Kubernetes.Operators.IReconciler.RunAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Evariops.Kubernetes.Operators.KeyMap<T, TKey>
 Evariops.Kubernetes.Operators.OwnedChanges
 Evariops.Kubernetes.Operators.OwnerReferences
