@@ -1,0 +1,122 @@
+using System.Text;
+using Evariops.Kubernetes.Coordination;
+using Evariops.Kubernetes.Manifests;
+using Evariops.Kubernetes.Operators;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace Evariops.Kubernetes.Hosting;
+
+/// <summary>The operator's endpoints (PLAN L7): its health, and the leader's filter.</summary>
+public static class OperatorEndpoints
+{
+    /// <summary>
+    /// <c>/healthz</c>, the liveness: the queues' ages, the leader-scoped services' heartbeats. <c>/readyz</c>, the
+    /// readiness: the API server reachable, the informers synced and fresh, the application not stopping. 200 or 503,
+    /// with a line per probe. Without request delegate generation: Native AOT as is.
+    /// </summary>
+    /// <param name="endpoints">The routes.</param>
+    /// <returns>The routes.</returns>
+    public static IEndpointRouteBuilder MapOperatorEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        endpoints.MapGet("/healthz", static context => WriteAsync(context, readiness: false));
+        endpoints.MapGet("/readyz", static context => WriteAsync(context, readiness: true));
+        return endpoints;
+    }
+
+    /// <summary>The endpoint answers 503 in a process that does not lead (PLAN L7): an action only the leader takes.</summary>
+    /// <typeparam name="TBuilder">The endpoint's builder.</typeparam>
+    /// <param name="builder">The endpoint.</param>
+    /// <returns>The endpoint.</returns>
+    public static TBuilder RequireLeader<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Add(static endpoint =>
+        {
+            RequestDelegate? next = endpoint.RequestDelegate;
+            endpoint.RequestDelegate = context =>
+            {
+                ILeadership? leadership = context.RequestServices.GetService<ILeadership>();
+                if (leadership is not null && !leadership.IsLeader)
+                {
+                    context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                    return context.Response.WriteAsync("not the leader\n", context.RequestAborted);
+                }
+                return next is null ? Task.CompletedTask : next(context);
+            };
+        });
+        return builder;
+    }
+
+    private static async Task WriteAsync(HttpContext context, bool readiness)
+    {
+        OperatorState? state = context.RequestServices.GetService<OperatorState>();
+        var text = new StringBuilder();
+        bool healthy = true;
+        if (state is not null)
+        {
+            if (readiness && state.Stopping)
+            {
+                healthy = false;
+                text.Append("operator: stopping\n");
+            }
+            var probes = new List<IProbe>();
+            foreach (OperatorPart part in state.Running)
+            {
+                if ((readiness ? part.Readiness : part.Liveness) is { } probe)
+                {
+                    probes.Add(probe);
+                }
+            }
+            if (readiness && state.ApiServer is { } api)
+            {
+                probes.Add(api);
+            }
+            foreach (IProbe probe in probes)
+            {
+                ProbeResult result = await probe.CheckAsync(context.RequestAborted).ConfigureAwait(false);
+                healthy &= result.Status != ProbeStatus.Unhealthy;
+                text.Append(probe.Name).Append(": ").Append(result.Status).Append(", ").Append(result.Description).Append('\n');
+            }
+        }
+        context.Response.StatusCode = healthy ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable;
+        context.Response.ContentType = "text/plain; charset=utf-8";
+        await context.Response.WriteAsync(healthy ? "ok\n" + text : text.ToString(), context.RequestAborted).ConfigureAwait(false);
+    }
+}
+
+/// <summary>Runs the operator, or writes its manifests (PLAN L7).</summary>
+public static class OperatorApplication
+{
+    /// <summary>
+    /// <c>generate &lt;dir&gt;</c> writes the operator's manifests and chart (its RBAC rules derived from the registrations, its
+    /// CRDs those it installs) and returns; any other arguments run the host until it stops.
+    /// </summary>
+    /// <param name="host">The built host.</param>
+    /// <param name="args">The program's arguments.</param>
+    /// <returns>The exit code.</returns>
+    public static async Task<int> RunOperatorAsync(this IHost host, string[] args)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(args);
+        if (args.Length > 0 && args[0] == "generate")
+        {
+            OperatorState state = host.Services.GetRequiredService<OperatorState>();
+            OperatorManifestOptions manifests = state.Options.ManifestOptions
+                ?? throw new InvalidOperationException("The generate verb needs the image and the namespace: AddOperator(o => o.Manifests(image, @namespace)).");
+            manifests = manifests with
+            {
+                Name = state.Options.FieldManagerName!,
+                Rbac = state.Rbac,
+                CustomResourceDefinitions = manifests.CustomResourceDefinitions.Count > 0 ? manifests.CustomResourceDefinitions : state.Options.Crds ?? [],
+            };
+            return OperatorManifests.Generate(args, manifests) ?? 2;
+        }
+        await host.RunAsync().ConfigureAwait(false);
+        return 0;
+    }
+}

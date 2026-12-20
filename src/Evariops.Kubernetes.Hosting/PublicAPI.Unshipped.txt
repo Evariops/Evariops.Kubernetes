@@ -1,1 +1,33 @@
 #nullable enable
+Evariops.Kubernetes.Hosting.ILeaderScopedService
+Evariops.Kubernetes.Hosting.ILeaderScopedService.RunAsync(Evariops.Kubernetes.Hosting.LeaderScope! scope, System.Threading.CancellationToken leading) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Hosting.KubernetesServiceCollectionExtensions
+Evariops.Kubernetes.Hosting.LeaderScope
+Evariops.Kubernetes.Hosting.LeaderScope.Beat() -> void
+Evariops.Kubernetes.Hosting.LeaderScope.Term.get -> Evariops.Kubernetes.Coordination.LeadershipTerm?
+Evariops.Kubernetes.Hosting.LoggerKubernetesLog
+Evariops.Kubernetes.Hosting.LoggerKubernetesLog.IsEnabled(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level) -> bool
+Evariops.Kubernetes.Hosting.LoggerKubernetesLog.LoggerKubernetesLog(Microsoft.Extensions.Logging.ILoggerFactory! factory) -> void
+Evariops.Kubernetes.Hosting.LoggerKubernetesLog.Write(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, string! category, string! message, System.Exception? exception) -> void
+Evariops.Kubernetes.Hosting.OperatorApplication
+Evariops.Kubernetes.Hosting.OperatorBuilder
+Evariops.Kubernetes.Hosting.OperatorBuilder.AddController<T, TController>(System.Func<Evariops.Kubernetes.Operators.EntityRuntimeOptions!, Evariops.Kubernetes.Operators.EntityRuntimeOptions!>? configure = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+Evariops.Kubernetes.Hosting.OperatorBuilder.AddInformer<T>(Evariops.Kubernetes.InformerOptions? options = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+Evariops.Kubernetes.Hosting.OperatorBuilder.AddLeaderScoped<TService>(string! name, System.TimeSpan? heartbeat = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+Evariops.Kubernetes.Hosting.OperatorBuilder.Owns<TChild>(Evariops.Kubernetes.Operators.OwnsOptions? options = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+Evariops.Kubernetes.Hosting.OperatorBuilder.Rbac(System.Action<Evariops.Kubernetes.Manifests.RbacRules!>! configure) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+Evariops.Kubernetes.Hosting.OperatorBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Evariops.Kubernetes.Hosting.OperatorEndpoints
+Evariops.Kubernetes.Hosting.OperatorOptions
+Evariops.Kubernetes.Hosting.OperatorOptions.Events(string! reportingController, System.Func<Evariops.Kubernetes.Operators.EventRecorderOptions!, Evariops.Kubernetes.Operators.EventRecorderOptions!>? configure = null) -> Evariops.Kubernetes.Hosting.OperatorOptions!
+Evariops.Kubernetes.Hosting.OperatorOptions.FieldManager(string! name) -> Evariops.Kubernetes.Hosting.OperatorOptions!
+Evariops.Kubernetes.Hosting.OperatorOptions.ForcedExitAfter(System.TimeSpan delay) -> Evariops.Kubernetes.Hosting.OperatorOptions!
+Evariops.Kubernetes.Hosting.OperatorOptions.InstallCrds(System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1CustomResourceDefinition!>! crds, bool force = false) -> Evariops.Kubernetes.Hosting.OperatorOptions!
+Evariops.Kubernetes.Hosting.OperatorOptions.LeaderElection(string! lease, string? namespace = null, System.Func<Evariops.Kubernetes.Coordination.LeaderElectorOptions!, Evariops.Kubernetes.Coordination.LeaderElectorOptions!>? configure = null) -> Evariops.Kubernetes.Hosting.OperatorOptions!
+Evariops.Kubernetes.Hosting.OperatorOptions.Manifests(string! image, string! namespace, System.Func<Evariops.Kubernetes.Manifests.OperatorManifestOptions!, Evariops.Kubernetes.Manifests.OperatorManifestOptions!>? configure = null) -> Evariops.Kubernetes.Hosting.OperatorOptions!
+Evariops.Kubernetes.Hosting.OperatorOptions.OperatorOptions() -> void
+static Evariops.Kubernetes.Hosting.KubernetesServiceCollectionExtensions.AddKubernetes(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.IServiceProvider!, Evariops.Kubernetes.KubernetesApiOptions!>? options = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Evariops.Kubernetes.Hosting.KubernetesServiceCollectionExtensions.AddOperator(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Evariops.Kubernetes.Hosting.OperatorOptions!>! configure) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+static Evariops.Kubernetes.Hosting.OperatorApplication.RunOperatorAsync(this Microsoft.Extensions.Hosting.IHost! host, string![]! args) -> System.Threading.Tasks.Task<int>!
+static Evariops.Kubernetes.Hosting.OperatorEndpoints.MapOperatorEndpoints(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+static Evariops.Kubernetes.Hosting.OperatorEndpoints.RequireLeader<TBuilder>(this TBuilder builder) -> TBuilder
