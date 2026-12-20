@@ -111,7 +111,7 @@ jobs:
   profiles:
     name: Profiles against their references (evprof, PLAN LP, T13)
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -131,6 +131,7 @@ jobs:
       - name: evprof
         run: tools/evprof/pack-local.sh profile-line
 
-      # Each scenario in Native AOT on .NET 11, compared with its reference: bytes within 10 %, CPU within twice.
+      # Each scenario in Native AOT on .NET 11, compared with its reference: bytes within 10 %, CPU within twice. The
+      # operator's starts its own API server (tools/apiserver).
       - name: The scenarios
         run: bench/profiles/check.sh
