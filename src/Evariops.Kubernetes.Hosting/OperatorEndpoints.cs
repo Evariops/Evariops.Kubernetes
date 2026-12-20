@@ -142,7 +142,7 @@ public static class OperatorApplication
         {
             OperatorState state = host.Services.GetRequiredService<OperatorState>();
             OperatorManifestOptions manifests = state.Options.ManifestOptions
-                ?? throw new InvalidOperationException("The generate verb needs the image and the namespace: AddOperator(o => o.Manifests(image, @namespace)).");
+                ?? throw new InvalidOperationException("The generate verb needs the image and the namespace: AddOperator(o => o.Manifests(image, ns)).");
             manifests = manifests with
             {
                 Name = state.Options.FieldManagerName!,

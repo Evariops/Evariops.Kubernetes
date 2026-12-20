@@ -117,10 +117,10 @@ public sealed class OperatorOptions
     /// is the pod's name (<c>POD_NAME</c>, by the downward API), else the host's; the namespace, the pod's.
     /// </summary>
     /// <param name="lease">The Lease's name.</param>
-    /// <param name="namespace">Its namespace; the pod's when left out.</param>
+    /// <param name="ns">Its namespace; the pod's when left out.</param>
     /// <param name="configure">Changes the election's options.</param>
     /// <returns>These options.</returns>
-    public OperatorOptions LeaderElection(string lease, string? @namespace = null, Func<LeaderElectorOptions, LeaderElectorOptions>? configure = null)
+    public OperatorOptions LeaderElection(string lease, string? ns = null, Func<LeaderElectorOptions, LeaderElectorOptions>? configure = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(lease);
         Election = _ =>
@@ -129,7 +129,7 @@ public sealed class OperatorOptions
             var options = new LeaderElectorOptions
             {
                 LeaseName = lease,
-                Namespace = @namespace ?? pod?.Namespace ?? throw new InvalidOperationException(
+                Namespace = ns ?? pod?.Namespace ?? throw new InvalidOperationException(
                     "The election's namespace is not given, and the pod's is not known (POD_NAMESPACE): give it to LeaderElection."),
                 Identity = pod?.Name ?? Environment.MachineName,
             };
@@ -168,12 +168,12 @@ public sealed class OperatorOptions
     /// the name, the RBAC rules and the CRDs come from the registrations.
     /// </summary>
     /// <param name="image">The operator's image.</param>
-    /// <param name="namespace">The namespace it runs in.</param>
+    /// <param name="ns">The namespace it runs in.</param>
     /// <param name="configure">Changes the rest of the manifests' options.</param>
     /// <returns>These options.</returns>
-    public OperatorOptions Manifests(string image, string @namespace, Func<OperatorManifestOptions, OperatorManifestOptions>? configure = null)
+    public OperatorOptions Manifests(string image, string ns, Func<OperatorManifestOptions, OperatorManifestOptions>? configure = null)
     {
-        var options = new OperatorManifestOptions { Name = "operator", Namespace = @namespace, Image = image };
+        var options = new OperatorManifestOptions { Name = "operator", Namespace = ns, Image = image };
         ManifestOptions = configure?.Invoke(options) ?? options;
         return this;
     }

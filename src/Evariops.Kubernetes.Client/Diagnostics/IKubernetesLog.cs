@@ -48,10 +48,10 @@ public interface IKubernetesLog
     /// work ends. A log without scopes returns <see langword="null"/>, and nothing is allocated.
     /// </summary>
     /// <param name="kind">The object's kind.</param>
-    /// <param name="namespace">Its namespace; <see langword="null"/> when cluster-scoped.</param>
+    /// <param name="ns">Its namespace; <see langword="null"/> when cluster-scoped.</param>
     /// <param name="name">Its name.</param>
     /// <returns>The scope, or <see langword="null"/>.</returns>
-    IDisposable? BeginObjectScope(string kind, string? @namespace, string name) => null;
+    IDisposable? BeginObjectScope(string kind, string? ns, string name) => null;
 }
 
 /// <summary>A log that writes nothing.</summary>

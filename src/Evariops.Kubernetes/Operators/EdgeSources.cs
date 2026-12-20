@@ -4,12 +4,6 @@ using Evariops.Kubernetes.Diagnostics;
 
 namespace Evariops.Kubernetes.Operators;
 
-/// <summary>Whether a change of a cache is worth a wake: a predicate on what the reconciler reads, not on what it writes.</summary>
-/// <typeparam name="T">The resource.</typeparam>
-/// <param name="change">The change.</param>
-/// <returns>Whether to wake.</returns>
-public delegate bool ChangeFilter<T>(in ResourceChange<T> change)
-    where T : class, IKubernetesResource<T>;
 
 /// <summary>The keys an object wakes: itself, its owner, the volumes on a node.</summary>
 /// <typeparam name="T">The resource.</typeparam>
@@ -32,7 +26,7 @@ public sealed class CacheEdgeSource<T, TKey> : IEdgeSource<TKey>
 {
     private readonly ResourceInformer<T> _informer;
     private readonly KeyMap<T, TKey> _keys;
-    private readonly ChangeFilter<T>? _filter;
+    private readonly ResourceChangeFilter<T>? _filter;
     private readonly string? _traceAnnotation;
 
     /// <summary>A source over a cache.</summary>
@@ -40,7 +34,7 @@ public sealed class CacheEdgeSource<T, TKey> : IEdgeSource<TKey>
     /// <param name="keys">The keys of an object.</param>
     /// <param name="filter">The changes worth a wake; every change when left out.</param>
     /// <param name="traceAnnotation">The annotation that carries a trace stamp; none when left out.</param>
-    public CacheEdgeSource(ResourceInformer<T> informer, KeyMap<T, TKey> keys, ChangeFilter<T>? filter = null, string? traceAnnotation = null)
+    public CacheEdgeSource(ResourceInformer<T> informer, KeyMap<T, TKey> keys, ResourceChangeFilter<T>? filter = null, string? traceAnnotation = null)
     {
         ArgumentNullException.ThrowIfNull(informer);
         ArgumentNullException.ThrowIfNull(keys);

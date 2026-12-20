@@ -3,10 +3,13 @@ using Evariops.Kubernetes.Models;
 
 namespace Evariops.Kubernetes.Operators;
 
-/// <summary>Whether a change of a child matters to its parent.</summary>
-/// <typeparam name="T">The child's resource.</typeparam>
+/// <summary>
+/// Whether a change of a cache matters: to a child's parent (<c>Owns</c>), or to a reconciler's key
+/// (<see cref="CacheEdgeSource{T, TKey}"/>), where it is a predicate on what the reconciler reads, not on what it writes.
+/// </summary>
+/// <typeparam name="T">The resource.</typeparam>
 /// <param name="change">The change.</param>
-/// <returns>Whether the parent is queued.</returns>
+/// <returns>Whether it matters: the parent is queued, the key woken.</returns>
 public delegate bool ResourceChangeFilter<T>(in ResourceChange<T> change)
     where T : class, IKubernetesResource<T>;
 

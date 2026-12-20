@@ -6,7 +6,7 @@ Evariops.Kubernetes.Hosting.ILeaderScopedService.RunAsync(Evariops.Kubernetes.Co
 Evariops.Kubernetes.Hosting.KubernetesImpersonation
 Evariops.Kubernetes.Hosting.KubernetesServiceCollectionExtensions
 Evariops.Kubernetes.Hosting.LoggerKubernetesLog
-Evariops.Kubernetes.Hosting.LoggerKubernetesLog.BeginObjectScope(string! kind, string? namespace, string! name) -> System.IDisposable?
+Evariops.Kubernetes.Hosting.LoggerKubernetesLog.BeginObjectScope(string! kind, string? ns, string! name) -> System.IDisposable?
 Evariops.Kubernetes.Hosting.LoggerKubernetesLog.IsEnabled(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level) -> bool
 Evariops.Kubernetes.Hosting.LoggerKubernetesLog.LoggerKubernetesLog(Microsoft.Extensions.Logging.ILoggerFactory! factory) -> void
 Evariops.Kubernetes.Hosting.LoggerKubernetesLog.Write(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, string! category, string! message, System.Exception? exception) -> void
@@ -28,8 +28,8 @@ Evariops.Kubernetes.Hosting.OperatorOptions.Events(string! reportingController, 
 Evariops.Kubernetes.Hosting.OperatorOptions.FieldManager(string! name) -> Evariops.Kubernetes.Hosting.OperatorOptions!
 Evariops.Kubernetes.Hosting.OperatorOptions.ForcedExitAfter(System.TimeSpan delay) -> Evariops.Kubernetes.Hosting.OperatorOptions!
 Evariops.Kubernetes.Hosting.OperatorOptions.InstallCrds(System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1CustomResourceDefinition!>! crds, bool force = false) -> Evariops.Kubernetes.Hosting.OperatorOptions!
-Evariops.Kubernetes.Hosting.OperatorOptions.LeaderElection(string! lease, string? namespace = null, System.Func<Evariops.Kubernetes.Coordination.LeaderElectorOptions!, Evariops.Kubernetes.Coordination.LeaderElectorOptions!>? configure = null) -> Evariops.Kubernetes.Hosting.OperatorOptions!
-Evariops.Kubernetes.Hosting.OperatorOptions.Manifests(string! image, string! namespace, System.Func<Evariops.Kubernetes.Manifests.OperatorManifestOptions!, Evariops.Kubernetes.Manifests.OperatorManifestOptions!>? configure = null) -> Evariops.Kubernetes.Hosting.OperatorOptions!
+Evariops.Kubernetes.Hosting.OperatorOptions.LeaderElection(string! lease, string? ns = null, System.Func<Evariops.Kubernetes.Coordination.LeaderElectorOptions!, Evariops.Kubernetes.Coordination.LeaderElectorOptions!>? configure = null) -> Evariops.Kubernetes.Hosting.OperatorOptions!
+Evariops.Kubernetes.Hosting.OperatorOptions.Manifests(string! image, string! ns, System.Func<Evariops.Kubernetes.Manifests.OperatorManifestOptions!, Evariops.Kubernetes.Manifests.OperatorManifestOptions!>? configure = null) -> Evariops.Kubernetes.Hosting.OperatorOptions!
 Evariops.Kubernetes.Hosting.OperatorOptions.OperatorOptions() -> void
 Evariops.Kubernetes.Hosting.OperatorWebhooks
 Evariops.Kubernetes.Hosting.WebhookOptions

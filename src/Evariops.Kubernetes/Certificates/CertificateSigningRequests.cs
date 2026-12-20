@@ -308,13 +308,13 @@ public sealed record CertificateRequestor(string Username, IReadOnlyList<string>
     public string? NodeName => Extra.TryGetValue(NodeNameExtra, out List<string>? nodes) && nodes is [string node, ..] ? node : null;
 
     /// <summary>The service account that asked, when one did.</summary>
-    /// <param name="namespace">Its namespace.</param>
+    /// <param name="ns">Its namespace.</param>
     /// <param name="name">Its name.</param>
     /// <returns>Whether a service account asked.</returns>
-    public bool IsServiceAccount([NotNullWhen(true)] out string? @namespace, [NotNullWhen(true)] out string? name)
+    public bool IsServiceAccount([NotNullWhen(true)] out string? ns, [NotNullWhen(true)] out string? name)
     {
         const string Prefix = "system:serviceaccount:";
-        (@namespace, name) = (null, null);
+        (ns, name) = (null, null);
         if (!Username.StartsWith(Prefix, StringComparison.Ordinal))
         {
             return false;
@@ -325,7 +325,7 @@ public sealed record CertificateRequestor(string Username, IReadOnlyList<string>
         {
             return false;
         }
-        (@namespace, name) = (rest[..colon], rest[(colon + 1)..]);
+        (ns, name) = (rest[..colon], rest[(colon + 1)..]);
         return true;
     }
 }

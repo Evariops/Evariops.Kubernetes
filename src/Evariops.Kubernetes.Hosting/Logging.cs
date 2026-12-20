@@ -37,20 +37,20 @@ public sealed class LoggerKubernetesLog : IKubernetesLog
     }
 
     /// <inheritdoc/>
-    public IDisposable? BeginObjectScope(string kind, string? @namespace, string name)
-        => Logger("Evariops.Kubernetes").BeginScope(new ObjectScope(kind, @namespace, name));
+    public IDisposable? BeginObjectScope(string kind, string? ns, string name)
+        => Logger("Evariops.Kubernetes").BeginScope(new ObjectScope(kind, ns, name));
 
     private ILogger Logger(string category) => _loggers.GetOrAdd(category, static (name, factory) => factory.CreateLogger(name), _factory);
 
     /// <summary>The object of a scope, as key/values for the structured logs, and as <c>Kind namespace/name</c> for the others.</summary>
-    private sealed class ObjectScope(string kind, string? @namespace, string name) : IReadOnlyList<KeyValuePair<string, object?>>
+    private sealed class ObjectScope(string kind, string? ns, string name) : IReadOnlyList<KeyValuePair<string, object?>>
     {
         public int Count => 3;
 
         public KeyValuePair<string, object?> this[int index] => index switch
         {
             0 => new("k8s.kind", kind),
-            1 => new("k8s.namespace", @namespace),
+            1 => new("k8s.namespace", ns),
             2 => new("k8s.name", name),
             _ => throw new ArgumentOutOfRangeException(nameof(index)),
         };
@@ -65,7 +65,7 @@ public sealed class LoggerKubernetesLog : IKubernetesLog
 
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 
-        public override string ToString() => @namespace is null ? kind + " " + name : kind + " " + @namespace + "/" + name;
+        public override string ToString() => ns is null ? kind + " " + name : kind + " " + ns + "/" + name;
     }
 
     private static LogLevel Map(KubernetesLogLevel level) => level switch

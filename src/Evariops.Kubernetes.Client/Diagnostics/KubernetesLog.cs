@@ -20,10 +20,10 @@ public readonly struct KubernetesLog(IKubernetesLog log, string category)
 
     /// <summary>Opens the scope of work on one object (<see cref="IKubernetesLog.BeginObjectScope"/>).</summary>
     /// <param name="kind">The object's kind.</param>
-    /// <param name="namespace">Its namespace; <see langword="null"/> when cluster-scoped.</param>
+    /// <param name="ns">Its namespace; <see langword="null"/> when cluster-scoped.</param>
     /// <param name="name">Its name.</param>
     /// <returns>The scope, or <see langword="null"/>.</returns>
-    public IDisposable? BeginObjectScope(string kind, string? @namespace, string name) => Log.BeginObjectScope(kind, @namespace, name);
+    public IDisposable? BeginObjectScope(string kind, string? ns, string name) => Log.BeginObjectScope(kind, ns, name);
 
     /// <summary>Writes a message, formatted only if its level is enabled.</summary>
     /// <param name="level">The level.</param>

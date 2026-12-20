@@ -154,7 +154,7 @@ Evariops.Kubernetes.Certificates.CertificateRequestor.Extra.get -> System.Collec
 Evariops.Kubernetes.Certificates.CertificateRequestor.Extra.init -> void
 Evariops.Kubernetes.Certificates.CertificateRequestor.Groups.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Evariops.Kubernetes.Certificates.CertificateRequestor.Groups.init -> void
-Evariops.Kubernetes.Certificates.CertificateRequestor.IsServiceAccount(out string? namespace, out string? name) -> bool
+Evariops.Kubernetes.Certificates.CertificateRequestor.IsServiceAccount(out string? ns, out string? name) -> bool
 Evariops.Kubernetes.Certificates.CertificateRequestor.NodeName.get -> string?
 Evariops.Kubernetes.Certificates.CertificateRequestor.Username.get -> string!
 Evariops.Kubernetes.Certificates.CertificateRequestor.Username.init -> void
@@ -795,9 +795,8 @@ Evariops.Kubernetes.Operators.Adoption.Foreign = 2 -> Evariops.Kubernetes.Operat
 Evariops.Kubernetes.Operators.Adoption.Free = 1 -> Evariops.Kubernetes.Operators.Adoption
 Evariops.Kubernetes.Operators.Adoption.Owned = 0 -> Evariops.Kubernetes.Operators.Adoption
 Evariops.Kubernetes.Operators.CacheEdgeSource<T, TKey>
-Evariops.Kubernetes.Operators.CacheEdgeSource<T, TKey>.CacheEdgeSource(Evariops.Kubernetes.ResourceInformer<T!>! informer, Evariops.Kubernetes.Operators.KeyMap<T!, TKey>! keys, Evariops.Kubernetes.Operators.ChangeFilter<T!>? filter = null, string? traceAnnotation = null) -> void
+Evariops.Kubernetes.Operators.CacheEdgeSource<T, TKey>.CacheEdgeSource(Evariops.Kubernetes.ResourceInformer<T!>! informer, Evariops.Kubernetes.Operators.KeyMap<T!, TKey>! keys, Evariops.Kubernetes.Operators.ResourceChangeFilter<T!>? filter = null, string? traceAnnotation = null) -> void
 Evariops.Kubernetes.Operators.CacheEdgeSource<T, TKey>.Subscribe(Evariops.Kubernetes.Operators.Wake<TKey>! wake) -> System.IDisposable!
-Evariops.Kubernetes.Operators.ChangeFilter<T>
 Evariops.Kubernetes.Operators.ChangeRelay<T>
 Evariops.Kubernetes.Operators.ChangeRelay<T>.ChangeRelay(Evariops.Kubernetes.ResourceInformer<T!>! informer, System.Action<System.Exception!>? onError = null) -> void
 Evariops.Kubernetes.Operators.ChangeRelay<T>.DisposeAsync() -> System.Threading.Tasks.ValueTask
@@ -1604,7 +1603,6 @@ static Evariops.Kubernetes.Pods.StatefulSetOrdinal.operator ==(Evariops.Kubernet
 static readonly Evariops.Kubernetes.Operators.WorkQueue<TKey>.MaxDelay -> System.TimeSpan
 virtual Evariops.Kubernetes.Admission.AdmissionMutator<T>.Invoke(Evariops.Kubernetes.Admission.AdmissionContext<T!>! request, T! mutable, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Admission.AdmissionVerdict>
 virtual Evariops.Kubernetes.Admission.AdmissionValidator<T>.Invoke(Evariops.Kubernetes.Admission.AdmissionContext<T!>! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Admission.AdmissionVerdict>
-virtual Evariops.Kubernetes.Operators.ChangeFilter<T>.Invoke(in Evariops.Kubernetes.ResourceChange<T!> change) -> bool
 virtual Evariops.Kubernetes.Operators.KeyMap<T, TKey>.Invoke(T resource, System.Collections.Generic.List<TKey>! keys) -> void
 virtual Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.DescribeObservation(in TObs observation) -> string?
 virtual Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.KeyText(TKey key) -> string!
