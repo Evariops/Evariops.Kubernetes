@@ -128,13 +128,33 @@ public static class OperatorWebhooks
         }
     }
 
-    /// <summary>The endpoint answers on this port alone: the webhooks on the HTTPS port, the health on the probes' port.</summary>
+    /// <summary>
+    /// The endpoint answers on this port alone, the one the connection was accepted on: the webhooks on the HTTPS port,
+    /// the health on the probes' port; 404 on any other. Not the <c>Host</c> header's port: behind a Service, the API
+    /// server calls <c>https://name.namespace.svc:443</c> and the pod listens on its target port.
+    /// </summary>
     /// <typeparam name="TBuilder">The endpoint's builder.</typeparam>
     /// <param name="builder">The endpoint.</param>
     /// <param name="port">The port.</param>
     /// <returns>The endpoint.</returns>
     public static TBuilder ServedOn<TBuilder>(this TBuilder builder, int port) where TBuilder : IEndpointConventionBuilder
-        => builder.RequireHost("*:" + port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Add(endpoint =>
+        {
+            RequestDelegate? next = endpoint.RequestDelegate;
+            endpoint.RequestDelegate = context =>
+            {
+                if (context.Connection.LocalPort != port)
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return Task.CompletedTask;
+                }
+                return next is null ? Task.CompletedTask : next(context);
+            };
+        });
+        return builder;
+    }
 
     /// <summary>
     /// The endpoint answers 403 to any caller but this host: the loopback (the <c>drain</c> verb run in the pod by its

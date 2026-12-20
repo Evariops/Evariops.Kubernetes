@@ -146,18 +146,27 @@ public sealed class EndToEndRun(KubernetesApi api, EndToEndSettings settings)
         // cert-manager injects the CA into the configurations shortly after the install: until then, the API server
         // cannot call them.
         Greeting? said = null;
-        await UntilAsync("the webhooks to answer", TimeSpan.FromMinutes(2), async () =>
+        string? last = null;
+        try
         {
-            try
+            await UntilAsync("the webhooks to answer", TimeSpan.FromMinutes(2), async () =>
             {
-                said = await api.CreateAsync(NewGreeting("probe", "hello"), new WriteOptions { DryRun = true }, Ct);
-                return true;
-            }
-            catch (KubernetesApiException e) when (e.StatusCode == HttpStatusCode.InternalServerError)
-            {
-                return false;
-            }
-        });
+                try
+                {
+                    said = await api.CreateAsync(NewGreeting("probe", "hello"), new WriteOptions { DryRun = true }, Ct);
+                    return true;
+                }
+                catch (KubernetesApiException e) when (e.StatusCode == HttpStatusCode.InternalServerError)
+                {
+                    last = e.Message;
+                    return false;
+                }
+            });
+        }
+        catch (EndToEndException e)
+        {
+            throw new EndToEndException($"{e.Message}; the API server said: {last}");
+        }
         Expect(said?.Spec?.Times == 1, "the mutating webhook did not say the greeting once");
         try
         {
