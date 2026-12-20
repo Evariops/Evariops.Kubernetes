@@ -143,7 +143,10 @@ public sealed class DrainTests
     [Fact]
     public async Task No_request_is_admitted_after_the_drain_saw_none_in_flight()
     {
-        for (int round = 0; round < 50; round++)
+        // A request ending as the drain begins once signalled "empty" on a zero gone stale, while a request admitted in
+        // between was still in flight. Measured on 4 cores before the fix: 1 run in 40 failed at 50 rounds, 5 runs in 5 at
+        // 2,000. 200 rounds keep the test to a few seconds.
+        for (int round = 0; round < 200; round++)
         {
             using var coordinator = new DrainCoordinator();
             int drained = 0;

@@ -148,7 +148,10 @@ public sealed class DrainCoordinator : IDisposable
 
     internal void Exit()
     {
-        if (Interlocked.Decrement(ref _inFlight) == 0 && Volatile.Read(ref _phase) >= Refusing)
+        // The count is read again after the phase: the zero this decrement made may be stale by the time the phase reads
+        // Refusing, a request admitted in between (before the drain began refusing) and still in flight. A zero read after
+        // the phase has no such request behind it: any request admitted was counted before the drain began refusing.
+        if (Interlocked.Decrement(ref _inFlight) == 0 && Volatile.Read(ref _phase) >= Refusing && Volatile.Read(ref _inFlight) <= 0)
         {
             _empty.TrySetResult();
         }
