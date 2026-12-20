@@ -60,6 +60,20 @@ public sealed class CrdInstallerTests : IDisposable
         Assert.True(condition(), what);
     }
 
+    /// <summary>
+    /// Moves the clock by steps until the condition holds: the installer's waits are relative to when it arms them, and a
+    /// timer the client arms for a request may be the one a single probe sees.
+    /// </summary>
+    private async Task AdvanceUntil(Func<bool> condition, string what)
+    {
+        for (int i = 0; i < 500 && !condition(); i++)
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(100));
+            await Task.Delay(10, Ct);
+        }
+        Assert.True(condition(), what);
+    }
+
     [Fact]
     public async Task A_single_process_applies_waits_for_the_crd_to_be_served_and_opens_its_gate()
     {
@@ -90,8 +104,7 @@ public sealed class CrdInstallerTests : IDisposable
 
         // Another leader installs it: the follower's gate opens, its informers can warm up.
         await _api.CreateAsync(Definition(), cancellationToken: Ct);
-        _time.Advance(TimeSpan.FromSeconds(1));
-        await Eventually(() => installer.Gate.IsOpen, "the gate open once served");
+        await AdvanceUntil(() => installer.Gate.IsOpen, "the gate open once served");
         Assert.Equal(0, Applies());
 
         leadership.Grant();
@@ -113,7 +126,7 @@ public sealed class CrdInstallerTests : IDisposable
 
         await Eventually(() => _time.ArmedTimers > 0, "a retry armed");
         Assert.False(installer.Gate.IsOpen);
-        _time.Advance(TimeSpan.FromMilliseconds(500));
+        await AdvanceUntil(() => run.IsCompleted, "applied at the next try");
         await run;
         Assert.True(installer.Gate.IsOpen);
 

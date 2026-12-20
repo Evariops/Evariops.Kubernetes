@@ -4,9 +4,9 @@
     "net10.0": {
       "Evariops.Formats.SimdJson": {
         "type": "Direct",
-        "requested": "[0.1.0, )",
-        "resolved": "0.1.0",
-        "contentHash": "q+kmu/rhMedh5eZWl4mh1lOH3TorJ14dqoYswIkzCeE9vMqdcu/VFfFpzsVMENd+iYjcvh2oVblYRDmK+7zG9A=="
+        "requested": "[0.2.0, )",
+        "resolved": "0.2.0",
+        "contentHash": "td+u3im8xvPnClVi5iQ2VCMY0eylHNSFq6wSOcnPvqMZvtCRzehoaS5fQWsVrGdV24Zdg0GBZha82/vz3xTZXg=="
       },
       "Microsoft.CodeAnalysis.BannedApiAnalyzers": {
         "type": "Direct",
@@ -30,9 +30,9 @@
     "net11.0": {
       "Evariops.Formats.SimdJson": {
         "type": "Direct",
-        "requested": "[0.1.0, )",
-        "resolved": "0.1.0",
-        "contentHash": "q+kmu/rhMedh5eZWl4mh1lOH3TorJ14dqoYswIkzCeE9vMqdcu/VFfFpzsVMENd+iYjcvh2oVblYRDmK+7zG9A=="
+        "requested": "[0.2.0, )",
+        "resolved": "0.2.0",
+        "contentHash": "td+u3im8xvPnClVi5iQ2VCMY0eylHNSFq6wSOcnPvqMZvtCRzehoaS5fQWsVrGdV24Zdg0GBZha82/vz3xTZXg=="
       },
       "Microsoft.CodeAnalysis.BannedApiAnalyzers": {
         "type": "Direct",
