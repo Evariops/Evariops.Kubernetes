@@ -4,6 +4,7 @@ using Evariops.Kubernetes.Generated;
 using Evariops.Kubernetes.Hosting;
 using Evariops.Kubernetes.Manifests;
 using Evariops.Kubernetes.Models;
+using Evariops.Kubernetes.Operators;
 using Evariops.Kubernetes.Pods;
 
 // The greetings operator: no argument runs it; `generate <dir>` writes its manifests and its chart; `drain [url]` asks
@@ -33,6 +34,16 @@ builder.Services.AddOperator(static o => o
         }))
     .AddController<Greeting, GreetingController>()
     .Owns<V1ConfigMap>()
+    // The second model: Observe → Decide → Act, a roster per namespace, woken by the greetings' cache.
+    .AddInformer<Greeting>()
+    .AddReconciler(static (services, options) =>
+    {
+        ResourceInformer<Greeting> greetings = services.GetRequiredService<ResourceInformer<Greeting>>();
+        greetings.AddIndex(GreetingRoster.ByNamespace, ResourceIndexers.ByField<Greeting>(static g => g.Metadata?.Namespace));
+        var roster = new GreetingRoster(services.GetRequiredService<KubernetesApi>(), greetings, options);
+        roster.AddSource(new CacheEdgeSource<Greeting, string>(greetings, GreetingRoster.KeysOf));
+        return roster;
+    })
     .AddValidatingWebhook(static _ => GreetingController.Validate)
     .AddMutatingWebhook(static _ => GreetingController.Default);
 
