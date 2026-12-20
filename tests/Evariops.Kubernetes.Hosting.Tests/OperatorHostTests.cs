@@ -72,7 +72,11 @@ public sealed class OperatorHostTests : IAsyncDisposable
     /// <summary>Fails at once.</summary>
     public sealed class Failing : ILeaderScopedService
     {
-        public Task RunAsync(LeaderScope scope, CancellationToken leading) => throw new InvalidOperationException("broken");
+        public Task RunAsync(LeaderScope scope, CancellationToken leading)
+        {
+            scope.Beat();
+            throw new InvalidOperationException("broken");
+        }
     }
 
     private async Task<WebApplication> StartAsync(Action<WebApplicationBuilder> configure, Action<OperatorBuilder>? register = null, Action<OperatorOptions>? options = null)

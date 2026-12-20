@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Evariops.Kubernetes.Models;
 using Evariops.Kubernetes.Operators;
 using Evariops.Kubernetes.Testing;
@@ -39,7 +40,8 @@ public sealed class EntityRuntimeTests : IAsyncDisposable
 
     private sealed class Controller : IEntityController<Gadget>, IEntityFinalizer<Gadget>
     {
-        public List<string> Calls { get; } = [];
+        // The runtime runs two workers: the calls of different keys may come at once.
+        public ConcurrentQueue<string> Calls { get; } = new();
         public Func<Gadget, ReconcileResult> Reconcile { get; set; } = _ => ReconcileResult.Done;
         public Func<Gadget, ReconcileResult> Finalize { get; set; } = _ => ReconcileResult.Done;
         public Func<Gadget, bool> Deleted { get; set; } = _ => true;
@@ -51,19 +53,19 @@ public sealed class EntityRuntimeTests : IAsyncDisposable
 
         public ValueTask<ReconcileResult> ReconcileAsync(Gadget entity, ReconcileContext context)
         {
-            Calls.Add($"reconcile {entity.Metadata!.Name} size {entity.Spec!.Size}");
+            Calls.Enqueue($"reconcile {entity.Metadata!.Name} size {entity.Spec!.Size}");
             return ValueTask.FromResult(Reconcile(entity));
         }
 
         public ValueTask<ReconcileResult> FinalizeAsync(Gadget entity, ReconcileContext context)
         {
-            Calls.Add($"finalize {entity.Metadata!.Name}");
+            Calls.Enqueue($"finalize {entity.Metadata!.Name}");
             return ValueTask.FromResult(Finalize(entity));
         }
 
         public ValueTask DeletedAsync(Gadget last, ReconcileContext context)
         {
-            Calls.Add($"deleted {last.Metadata!.Name} size {last.Spec!.Size}");
+            Calls.Enqueue($"deleted {last.Metadata!.Name} size {last.Spec!.Size}");
             return Deleted(last) ? default : throw new InvalidOperationException("the hook failed");
         }
     }

@@ -206,8 +206,9 @@ public sealed class ResourceInformer<T> : IAsyncDisposable, IStoppable, IInforme
             {
                 await loop.ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested)
             {
+                // The stop asked for just above.
             }
         }
         KubernetesTelemetry.Untrack(this);

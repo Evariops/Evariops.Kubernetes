@@ -72,8 +72,9 @@ public sealed class WatchProbe<T> : IAsyncDisposable
         {
             await _pump.ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested)
         {
+            // The stop asked for just above.
         }
         _stop.Dispose();
     }

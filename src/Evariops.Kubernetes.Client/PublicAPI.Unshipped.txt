@@ -194,6 +194,12 @@ Evariops.Kubernetes.ExecResult.StandardError.get -> string!
 Evariops.Kubernetes.ExecResult.StandardError.init -> void
 Evariops.Kubernetes.ExecResult.StandardOutput.get -> string!
 Evariops.Kubernetes.ExecResult.StandardOutput.init -> void
+Evariops.Kubernetes.FactOwnerAttribute
+Evariops.Kubernetes.FactOwnerAttribute.FactOwnerAttribute(System.Type! writer) -> void
+Evariops.Kubernetes.FactOwnerAttribute.Writer.get -> System.Type!
+Evariops.Kubernetes.FullStatusOwnerAttribute
+Evariops.Kubernetes.FullStatusOwnerAttribute.FullStatusOwnerAttribute(System.Type! resource) -> void
+Evariops.Kubernetes.FullStatusOwnerAttribute.Resource.get -> System.Type!
 Evariops.Kubernetes.IKubernetesObject
 Evariops.Kubernetes.IKubernetesObject.ApiVersion.get -> string?
 Evariops.Kubernetes.IKubernetesObject.ApiVersion.set -> void
@@ -4350,6 +4356,9 @@ Evariops.Kubernetes.Models.V1WorkloadTopologyConstraint
 Evariops.Kubernetes.Models.V1WorkloadTopologyConstraint.Key.get -> string?
 Evariops.Kubernetes.Models.V1WorkloadTopologyConstraint.Key.set -> void
 Evariops.Kubernetes.Models.V1WorkloadTopologyConstraint.V1WorkloadTopologyConstraint() -> void
+Evariops.Kubernetes.ObjectOwnerAttribute
+Evariops.Kubernetes.ObjectOwnerAttribute.ObjectOwnerAttribute(System.Type! resource) -> void
+Evariops.Kubernetes.ObjectOwnerAttribute.Resource.get -> System.Type!
 Evariops.Kubernetes.PartialObjectMetadata<T>
 Evariops.Kubernetes.PartialObjectMetadata<T>.ApiVersion.get -> string?
 Evariops.Kubernetes.PartialObjectMetadata<T>.ApiVersion.set -> void
@@ -4423,6 +4432,9 @@ Evariops.Kubernetes.ResourceSubresources
 Evariops.Kubernetes.ResourceSubresources.None = 0 -> Evariops.Kubernetes.ResourceSubresources
 Evariops.Kubernetes.ResourceSubresources.Scale = 2 -> Evariops.Kubernetes.ResourceSubresources
 Evariops.Kubernetes.ResourceSubresources.Status = 1 -> Evariops.Kubernetes.ResourceSubresources
+Evariops.Kubernetes.StatusSectionAttribute
+Evariops.Kubernetes.StatusSectionAttribute.StatusSectionAttribute(System.Type! writer) -> void
+Evariops.Kubernetes.StatusSectionAttribute.Writer.get -> System.Type!
 Evariops.Kubernetes.WatchEvent<T>
 Evariops.Kubernetes.WatchEvent<T>.IsGone.get -> bool
 Evariops.Kubernetes.WatchEvent<T>.IsInitialEventsEnd.get -> bool

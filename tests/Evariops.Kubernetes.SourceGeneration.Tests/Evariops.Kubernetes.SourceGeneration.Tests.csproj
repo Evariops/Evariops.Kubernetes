@@ -16,6 +16,8 @@
     <ProjectReference Include="..\..\src\Evariops.Kubernetes.Client.SourceGeneration\Evariops.Kubernetes.Client.SourceGeneration.csproj" />
     <ProjectReference Include="..\..\src\Evariops.Kubernetes.SourceGeneration\Evariops.Kubernetes.SourceGeneration.csproj" />
     <ProjectReference Include="..\..\src\Evariops.Kubernetes\Evariops.Kubernetes.csproj" />
+    <!-- For the operator analyzers' tests: ILeaderScopedService. -->
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes.Hosting\Evariops.Kubernetes.Hosting.csproj" />
     <!-- For Evariops.Kubernetes.Client.dll and Evariops.Formats.SimdJson.dll, which the test compilations reference. -->
     <ProjectReference Include="..\..\src\Evariops.Kubernetes.Client\Evariops.Kubernetes.Client.csproj" />
   </ItemGroup>

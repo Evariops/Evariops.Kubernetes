@@ -19,6 +19,7 @@ public sealed class LeaderGatedServiceTests
         protected override async Task RunLeadingAsync(LeaderScope scope, CancellationToken leading)
         {
             Terms.Enqueue(scope.Term);
+            scope.Beat();
             try
             {
                 if (!returnAtOnce)

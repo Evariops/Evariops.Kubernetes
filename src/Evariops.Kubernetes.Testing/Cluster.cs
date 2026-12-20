@@ -474,8 +474,10 @@ public sealed class ArgoCdSyncGuard : IAsyncDisposable
         {
             return;
         }
-        await _api.PatchAsync<ArgoCdApplication>(Namespace, Application,
-            KubernetesPatch.FromJson(PatchType.Merge, """{"spec":{"syncPolicy":{"automated":""" + saved + "}}}"), cancellationToken: cancellationToken).ConfigureAwait(false);
+        // The suspension took /automated alone out of syncPolicy, which stays: an add puts it back as it was.
+        using var patch = new JsonPatchBuilder();
+        patch.Add("/spec/syncPolicy/automated", saved);
+        await _api.PatchAsync<ArgoCdApplication>(Namespace, Application, patch.Build(), cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>

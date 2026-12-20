@@ -49,7 +49,7 @@ foreach (ContractCase contractCase in ContractSuite.All)
         await contractCase.Run(new ContractContext(api, ns, IsReal: true, ct));
         Console.WriteLine($"ok    {contractCase.Name} ({Stopwatch.GetElapsedTime(caseStarted).TotalMilliseconds:0} ms)");
     }
-    catch (Exception exception)
+    catch (Exception exception) when (!ct.IsCancellationRequested)
     {
         failed++;
         Console.WriteLine($"FAIL  {contractCase.Name}: {exception.GetType().FullName}: {exception.Message}");

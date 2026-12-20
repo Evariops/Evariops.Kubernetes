@@ -167,6 +167,12 @@
       "evariops.kubernetes.client.sourcegeneration": {
         "type": "Project"
       },
+      "evariops.kubernetes.hosting": {
+        "type": "Project",
+        "dependencies": {
+          "Evariops.Kubernetes": "[1.0.0, )"
+        }
+      },
       "evariops.kubernetes.sourcegeneration": {
         "type": "Project"
       },

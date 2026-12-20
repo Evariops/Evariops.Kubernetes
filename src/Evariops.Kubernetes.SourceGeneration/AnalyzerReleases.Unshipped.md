@@ -13,3 +13,9 @@ EVKUBE105 | Evariops.Kubernetes.Schema | Warning | A type is kept without a sche
 EVKUBE106 | Evariops.Kubernetes.Schema | Error | The versions of a CRD disagree
 EVKUBE107 | Evariops.Kubernetes.Schema | Error | The naming policy is not supported
 EVKUBE199 | Evariops.Kubernetes.Schema | Error | The CRD generator failed
+EVKUBE201 | Evariops.Kubernetes.Operators | Warning | Decide is not a function of its observation
+EVKUBE202 | Evariops.Kubernetes.Operators | Warning | A switch on an action or a blocker does not name each one
+EVKUBE203 | Evariops.Kubernetes.Operators | Warning | Reconciliation code reads the wall clock
+EVKUBE204 | Evariops.Kubernetes.Operators | Warning | A controller keeps a collection in a field
+EVKUBE205 | Evariops.Kubernetes.Operators | Warning | A finalizer identifier is not a constant
+EVKUBE206 | Evariops.Kubernetes.Operators | Warning | A leader service never beats

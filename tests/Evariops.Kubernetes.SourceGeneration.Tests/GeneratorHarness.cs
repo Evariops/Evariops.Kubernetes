@@ -3,6 +3,7 @@ using Evariops.Formats.SimdJson;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Evariops.Kubernetes.SourceGeneration.Tests;
 
@@ -56,6 +57,23 @@ internal static class GeneratorHarness
     public static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(Compilation compilation)
         => await compilation.WithAnalyzers([new CustomResourceAnalyzer()]).GetAnalyzerDiagnosticsAsync();
 
+    /// <summary>
+    /// Runs the resource generator, checks that the sources compile with its output, then runs <paramref name="analyzer"/>:
+    /// its diagnostics, as "ID line:column", in order.
+    /// </summary>
+    public static async Task<string[]> AnalyzeAsync(DiagnosticAnalyzer analyzer, params string[] sources)
+    {
+        (_, _, Compilation output) = Run(sources);
+        Diagnostic[] errors = [.. output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)];
+        Assert.True(errors.Length == 0, "The test's sources do not compile: " + string.Join("; ", errors.Select(e => e.ToString())));
+        ImmutableArray<Diagnostic> found = await output.WithAnalyzers([analyzer]).GetAnalyzerDiagnosticsAsync();
+        return [.. found.OrderBy(d => d.Location.SourceSpan.Start).Select(d =>
+        {
+            LinePosition start = d.Location.GetLineSpan().StartLinePosition;
+            return $"{d.Id} {start.Line + 1}:{start.Character + 1}";
+        })];
+    }
+
     /// <summary>The errors and warnings of a compilation (hidden and info diagnostics left out).</summary>
     public static Diagnostic[] Problems(Compilation compilation) =>
         [.. compilation.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning)];
@@ -69,6 +87,8 @@ internal static class GeneratorHarness
             .ToList();
         references.Add(MetadataReference.CreateFromFile(typeof(SimdJsonParser).Assembly.Location));
         references.Add(MetadataReference.CreateFromFile(typeof(KubernetesApi).Assembly.Location));
+        references.Add(MetadataReference.CreateFromFile(typeof(global::Evariops.Kubernetes.Operators.Finalizers).Assembly.Location));
+        references.Add(MetadataReference.CreateFromFile(typeof(global::Evariops.Kubernetes.Hosting.ILeaderScopedService).Assembly.Location));
         return [.. references];
     }
 }
