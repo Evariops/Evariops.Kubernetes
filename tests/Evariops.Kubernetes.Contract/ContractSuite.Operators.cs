@@ -253,4 +253,50 @@ public static partial class ContractSuite
         Check.Equal(2, stored.Spec!.Versions![0].AdditionalPrinterColumns?.Count, "the printer columns");
         Check.Equal("spk", stored.Spec.Names!.ShortNames?.Single(), "the short name");
     }
+
+    private static async Task GeneratedManifestsCase(ContractContext c)
+    {
+        string name = "op-" + c.Namespace;
+        var options = new Manifests.OperatorManifestOptions
+        {
+            Name = name,
+            Namespace = c.Namespace,
+            Image = "registry.example.com/contract-operator:0.1.0",
+            ClusterWide = false,
+            Rbac = new Manifests.RbacRules().Reconciles<Sprocket>().Owns<V1ConfigMap>().Leases().Events().InstallsCrds(),
+            CustomResourceDefinitions = [Sprocket.CustomResourceDefinition()],
+        };
+        IReadOnlyDictionary<string, string> files = Manifests.OperatorManifests.Files(options);
+        foreach (byte[] json in Manifests.YamlManifests.ToJson(files["rbac.yaml"]))
+        {
+            V1PartialObjectMetadata document = Formats.SimdJson.SimdJsonSerializer.Deserialize<V1PartialObjectMetadata>(json)!;
+            switch (document.Kind)
+            {
+                case "ServiceAccount":
+                    await c.Api.CreateAsync(Formats.SimdJson.SimdJsonSerializer.Deserialize<V1ServiceAccount>(json)!, cancellationToken: c.CancellationToken);
+                    break;
+                case "Role":
+                    await c.Api.CreateAsync(Formats.SimdJson.SimdJsonSerializer.Deserialize<V1Role>(json)!, cancellationToken: c.CancellationToken);
+                    break;
+                case "RoleBinding":
+                    await c.Api.CreateAsync(Formats.SimdJson.SimdJsonSerializer.Deserialize<V1RoleBinding>(json)!, cancellationToken: c.CancellationToken);
+                    break;
+                case "ClusterRole":
+                    await c.Api.CreateAsync(Formats.SimdJson.SimdJsonSerializer.Deserialize<V1ClusterRole>(json)!, cancellationToken: c.CancellationToken);
+                    break;
+                case "ClusterRoleBinding":
+                    await c.Api.CreateAsync(Formats.SimdJson.SimdJsonSerializer.Deserialize<V1ClusterRoleBinding>(json)!, cancellationToken: c.CancellationToken);
+                    break;
+                default:
+                    throw new ContractException($"An unexpected {document.Kind} in rbac.yaml");
+            }
+        }
+        V1Deployment deployment = Manifests.YamlManifests.Read<V1Deployment>(files["deployment.yaml"]).Single();
+        V1Deployment stored = await c.Api.CreateAsync(deployment, cancellationToken: c.CancellationToken);
+        Check.Equal(true, stored.Spec?.Template?.Spec?.Containers?[0].SecurityContext?.ReadOnlyRootFilesystem, "the hardened container accepted");
+        V1Role role = (await c.Api.GetAsync<V1Role>(c.Namespace, name, c.CancellationToken))!;
+        Check.True(role.Rules!.Any(r => r.Resources!.Contains("sprockets/status")), "the role's rules accepted");
+        await c.Api.DeleteAsync<V1ClusterRole>(null, name + "-cluster", cancellationToken: c.CancellationToken);
+        await c.Api.DeleteAsync<V1ClusterRoleBinding>(null, name + "-cluster", cancellationToken: c.CancellationToken);
+    }
 }
