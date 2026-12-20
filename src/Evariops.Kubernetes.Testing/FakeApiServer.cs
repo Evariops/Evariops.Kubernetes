@@ -188,6 +188,11 @@ public sealed partial class FakeApiServer : HttpMessageHandler
             }
         }
 
+        if (request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath is "/readyz" or "/livez" or "/healthz")
+        {
+            // The API server's own health endpoints, which any identity may read.
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok"), RequestMessage = request };
+        }
         FakeResult result;
         lock (_lock)
         {

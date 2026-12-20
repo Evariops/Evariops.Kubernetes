@@ -54,6 +54,9 @@ public sealed record EntityRuntimeOptions
 
     /// <summary>The pacing of the queue.</summary>
     public WorkQueueOptions Queue { get; init; } = WorkQueueOptions.Default;
+
+    /// <summary>The failpoints the passes see (<see cref="ReconcileContext.Failpoints"/>); none by default.</summary>
+    public IFailpoints Failpoints { get; init; } = Operators.Failpoints.None;
 }
 
 /// <summary>
@@ -69,7 +72,7 @@ public sealed record EntityRuntimeOptions
 /// warm cache.</para>
 /// </remarks>
 /// <typeparam name="T">The resource.</typeparam>
-public sealed class EntityRuntime<T> : IAsyncDisposable
+public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
     where T : class, IKubernetesResource<T>
 {
     private readonly KubernetesApi _api;
@@ -127,6 +130,32 @@ public sealed class EntityRuntime<T> : IAsyncDisposable
     /// <summary>The informer, once <see cref="RunAsync"/> started it.</summary>
     public ResourceInformer<T>? Informer => _informer;
 
+    /// <summary>
+    /// The liveness probe of this runtime: unhealthy when a pass stays in flight a minute past its timeout
+    /// (<see cref="EntityRuntimeOptions.PassTimeout"/>), a worker that only a restart frees.
+    /// </summary>
+    /// <param name="backlogAfter">How long a key may wait before the probe says it, degraded; 5 minutes by default.</param>
+    /// <returns>The probe, named after the kind: <c>gadget-queue</c>.</returns>
+    public IProbe LivenessProbe(TimeSpan? backlogAfter = null)
+        => Probes.Queue(_kind.ToLowerInvariant() + "-queue", Queue, Options.PassTimeout + TimeSpan.FromMinutes(1), backlogAfter);
+
+    /// <summary>
+    /// The readiness probe of this runtime: its informer started, synced, its resource served, and heard from within
+    /// <paramref name="staleAfter"/>. A follower is ready too: its cache is warm for the takeover.
+    /// </summary>
+    /// <param name="staleAfter">How long the watch may stay silent; 5 minutes by default.</param>
+    /// <returns>The probe, named after the kind: <c>gadget-informer</c>.</returns>
+    public IProbe ReadinessProbe(TimeSpan? staleAfter = null)
+        => Probes.Informer(_kind.ToLowerInvariant() + "-informer", () => _informer, staleAfter, _time);
+
+    string IQueueGauge.Kind => _kind;
+
+    int IQueueGauge.Depth => Queue.Depth;
+
+    int IQueueGauge.InFlight => Queue.InFlight;
+
+    TimeSpan IQueueGauge.OldestWaiting => Queue.OldestWaiting;
+
     /// <summary>Queues a resource from outside its watch: a child's change routed to its parent.</summary>
     /// <param name="key">The resource's key.</param>
     /// <param name="urgent">Whether it goes in the urgent lane.</param>
@@ -170,6 +199,7 @@ public sealed class EntityRuntime<T> : IAsyncDisposable
         {
             throw new InvalidOperationException("A runtime runs once.");
         }
+        OperatorTelemetry.Track(this);
         try
         {
             if (Options.SchemaGate is { } gate)
@@ -209,6 +239,7 @@ public sealed class EntityRuntime<T> : IAsyncDisposable
         }
         finally
         {
+            OperatorTelemetry.Untrack(this);
             foreach (IOwnedWatch owned in _owned)
             {
                 await owned.DisposeAsync().ConfigureAwait(false);
@@ -258,7 +289,7 @@ public sealed class EntityRuntime<T> : IAsyncDisposable
     }
 
     /// <summary>A new context for a pass run by hand.</summary>
-    internal ReconcileContext NewContext() => new(_api, _leadership, _log);
+    internal ReconcileContext NewContext() => new(_api, _leadership, _log) { Failpoints = Options.Failpoints };
 
     /// <summary>The next pass number.</summary>
     internal long NextPass() => Interlocked.Increment(ref _passes);
@@ -530,6 +561,45 @@ internal static class OperatorTelemetry
     internal static readonly System.Diagnostics.Metrics.Histogram<double> PassDuration = KubernetesTelemetry.Meter.CreateHistogram<double>(
         "k8s.operator.reconcile.duration", "s", "Duration of the reconcile passes, by kind and outcome.");
 
+    // The runtimes that run, for the queue gauges.
+    private static readonly ConcurrentDictionary<IQueueGauge, byte> s_queues = new();
+
+    internal static readonly System.Diagnostics.Metrics.ObservableGauge<int> QueueDepth = KubernetesTelemetry.Meter.CreateObservableGauge(
+        "k8s.operator.queue.depth", () => Measure(static q => q.Depth), "{key}", "Keys waiting in each runtime's queue, by kind.");
+
+    internal static readonly System.Diagnostics.Metrics.ObservableGauge<int> QueueInFlight = KubernetesTelemetry.Meter.CreateObservableGauge(
+        "k8s.operator.queue.in_flight", () => Measure(static q => q.InFlight), "{key}", "Passes in flight in each runtime, by kind.");
+
+    internal static readonly System.Diagnostics.Metrics.ObservableGauge<double> QueueOldest = KubernetesTelemetry.Meter.CreateObservableGauge(
+        "k8s.operator.queue.oldest", () => Measure(static q => q.OldestWaiting.TotalSeconds), "s", "Age of the oldest key waiting in each runtime's queue, by kind.");
+
+    internal static void Track(IQueueGauge queue) => s_queues.TryAdd(queue, 0);
+
+    internal static void Untrack(IQueueGauge queue) => s_queues.TryRemove(queue, out _);
+
+    private static List<System.Diagnostics.Metrics.Measurement<TValue>> Measure<TValue>(Func<IQueueGauge, TValue> read)
+        where TValue : struct
+    {
+        var measurements = new List<System.Diagnostics.Metrics.Measurement<TValue>>(s_queues.Count);
+        foreach (KeyValuePair<IQueueGauge, byte> pair in s_queues)
+        {
+            measurements.Add(new System.Diagnostics.Metrics.Measurement<TValue>(read(pair.Key), new KeyValuePair<string, object?>("k8s.kind", pair.Key.Kind)));
+        }
+        return measurements;
+    }
+
     internal static readonly System.Diagnostics.Metrics.Counter<long> EventsDropped = KubernetesTelemetry.Meter.CreateCounter<long>(
         "k8s.events.dropped", "{event}", "Events dropped: queue full, memory full, or refused by the API server.");
+}
+
+/// <summary>What the queue gauges read of a runtime.</summary>
+internal interface IQueueGauge
+{
+    string Kind { get; }
+
+    int Depth { get; }
+
+    int InFlight { get; }
+
+    TimeSpan OldestWaiting { get; }
 }

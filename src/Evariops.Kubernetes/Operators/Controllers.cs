@@ -108,6 +108,9 @@ public sealed class ReconcileContext
     /// <summary>Cancelled by the runtime's stop, the pass's deadline or the end of the leadership.</summary>
     public CancellationToken CancellationToken { get; internal set; }
 
+    /// <summary>The failpoints of the runtime (<see cref="EntityRuntimeOptions.Failpoints"/>): none by default.</summary>
+    public IFailpoints Failpoints { get; internal init; } = Operators.Failpoints.None;
+
     /// <summary>The term of the leadership; <see langword="null"/> without election.</summary>
     public LeadershipTerm? Term => Leadership?.Term;
 
