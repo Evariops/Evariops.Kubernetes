@@ -657,7 +657,6 @@ Evariops.Kubernetes.Manifests.ManifestDrift
 Evariops.Kubernetes.Manifests.NotOwnedAttribute
 Evariops.Kubernetes.Manifests.NotOwnedAttribute.NotOwnedAttribute() -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions
-Evariops.Kubernetes.Manifests.OperatorManifestOptions.<Clone>$() -> Evariops.Kubernetes.Manifests.OperatorManifestOptions!
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.ApiPriority.get -> Evariops.Kubernetes.Manifests.ApiPriority?
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.ApiPriority.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Arguments.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -672,7 +671,6 @@ Evariops.Kubernetes.Manifests.OperatorManifestOptions.CustomResourceDefinitions.
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.CustomResourceDefinitions.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Environment.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1EnvVar!>!
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Environment.init -> void
-Evariops.Kubernetes.Manifests.OperatorManifestOptions.Equals(Evariops.Kubernetes.Manifests.OperatorManifestOptions? other) -> bool
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Executable.get -> string?
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Executable.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.ExternalCustomResourceDefinitions.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1CustomResourceDefinition!>!
@@ -683,6 +681,8 @@ Evariops.Kubernetes.Manifests.OperatorManifestOptions.Image.get -> string!
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Image.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.ImagePullPolicy.get -> string!
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.ImagePullPolicy.init -> void
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.ImagePullSecrets.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.ImagePullSecrets.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.InjectCaFrom.get -> string?
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.InjectCaFrom.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.KeepCustomResourceDefinitions.get -> bool
@@ -1361,9 +1361,6 @@ override Evariops.Kubernetes.Manifests.ManifestComparisonOptions.ToString() -> s
 override Evariops.Kubernetes.Manifests.ManifestDifference.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Manifests.ManifestDifference.GetHashCode() -> int
 override Evariops.Kubernetes.Manifests.ManifestDifference.ToString() -> string!
-override Evariops.Kubernetes.Manifests.OperatorManifestOptions.Equals(object? obj) -> bool
-override Evariops.Kubernetes.Manifests.OperatorManifestOptions.GetHashCode() -> int
-override Evariops.Kubernetes.Manifests.OperatorManifestOptions.ToString() -> string!
 override Evariops.Kubernetes.Manifests.WebhookManifest.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Manifests.WebhookManifest.GetHashCode() -> int
 override Evariops.Kubernetes.Manifests.WebhookManifest.ToString() -> string!
@@ -1500,8 +1497,6 @@ static Evariops.Kubernetes.Manifests.ManifestDifference.operator !=(Evariops.Kub
 static Evariops.Kubernetes.Manifests.ManifestDifference.operator ==(Evariops.Kubernetes.Manifests.ManifestDifference? left, Evariops.Kubernetes.Manifests.ManifestDifference? right) -> bool
 static Evariops.Kubernetes.Manifests.ManifestDrift.Compare(string! directory, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! generated, bool accept = false, Evariops.Kubernetes.Manifests.ManifestComparisonOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!
 static Evariops.Kubernetes.Manifests.ManifestDrift.CompareYaml(string! name, string! versioned, string! generated, Evariops.Kubernetes.Manifests.ManifestComparisonOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!
-static Evariops.Kubernetes.Manifests.OperatorManifestOptions.operator !=(Evariops.Kubernetes.Manifests.OperatorManifestOptions? left, Evariops.Kubernetes.Manifests.OperatorManifestOptions? right) -> bool
-static Evariops.Kubernetes.Manifests.OperatorManifestOptions.operator ==(Evariops.Kubernetes.Manifests.OperatorManifestOptions? left, Evariops.Kubernetes.Manifests.OperatorManifestOptions? right) -> bool
 static Evariops.Kubernetes.Manifests.OperatorManifests.Files(Evariops.Kubernetes.Manifests.OperatorManifestOptions! options) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 static Evariops.Kubernetes.Manifests.OperatorManifests.Generate(string![]! args, Evariops.Kubernetes.Manifests.OperatorManifestOptions! options) -> int?
 static Evariops.Kubernetes.Manifests.OperatorManifests.HelmChart(Evariops.Kubernetes.Manifests.OperatorManifestOptions! options, string! chartVersion = "0.1.0", string? appVersion = null) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
@@ -1634,3 +1629,10 @@ virtual Evariops.Kubernetes.Operators.Wake<TKey>.Invoke(TKey key, Evariops.Kuber
 ~override Evariops.Kubernetes.Pods.CpuQuota.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Pods.CpuQuota.ToString() -> string
 ~override Evariops.Kubernetes.Pods.StatefulSetOrdinal.Equals(object obj) -> bool
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.<Clone>$() -> Evariops.Kubernetes.Manifests.OperatorManifestOptions!
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.Equals(Evariops.Kubernetes.Manifests.OperatorManifestOptions? other) -> bool
+override Evariops.Kubernetes.Manifests.OperatorManifestOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Manifests.OperatorManifestOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Manifests.OperatorManifestOptions.ToString() -> string!
+static Evariops.Kubernetes.Manifests.OperatorManifestOptions.operator !=(Evariops.Kubernetes.Manifests.OperatorManifestOptions? left, Evariops.Kubernetes.Manifests.OperatorManifestOptions? right) -> bool
+static Evariops.Kubernetes.Manifests.OperatorManifestOptions.operator ==(Evariops.Kubernetes.Manifests.OperatorManifestOptions? left, Evariops.Kubernetes.Manifests.OperatorManifestOptions? right) -> bool
