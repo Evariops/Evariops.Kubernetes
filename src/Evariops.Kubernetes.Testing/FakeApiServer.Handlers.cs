@@ -473,6 +473,7 @@ public sealed partial class FakeApiServer
         {
             _objects.Remove(key);
             Emit("DELETED", descriptor, key, stored, next);
+            CollectLocked(next, orphan: false);
             return new FakeResult(HttpStatusCode.OK, next);
         }
         if (request.Subresource is null)
@@ -535,6 +536,92 @@ public sealed partial class FakeApiServer
         };
     }
 
+    /// <summary>The garbage collector's work for an object removed: its dependents deleted, or orphaned.</summary>
+    private void CollectLocked(JsonObject removed, bool orphan)
+    {
+        if (!GarbageCollection || (string?)removed["metadata"]?["uid"] is not { } uid)
+        {
+            return;
+        }
+        var alive = new HashSet<string>(StringComparer.Ordinal);
+        foreach (JsonObject candidate in _objects.Values)
+        {
+            if ((string?)candidate["metadata"]?["uid"] is { } live)
+            {
+                alive.Add(live);
+            }
+        }
+        var dependents = new List<StoreKey>();
+        foreach (KeyValuePair<StoreKey, JsonObject> pair in _objects)
+        {
+            if (pair.Value["metadata"]?["ownerReferences"] is JsonArray owners && OwnedBy(owners, uid, alive: null))
+            {
+                dependents.Add(pair.Key);
+            }
+        }
+        foreach (StoreKey key in dependents)
+        {
+            if (!_objects.TryGetValue(key, out JsonObject? dependent) || !_resources.TryGetValue(key.Resource, out ResourceDescriptor? descriptor))
+            {
+                continue;
+            }
+            var metadata = (JsonObject)dependent["metadata"]!;
+            var owners = (JsonArray)metadata["ownerReferences"]!;
+            JsonObject previous = (JsonObject)dependent.DeepClone();
+            if (orphan)
+            {
+                for (int i = owners.Count - 1; i >= 0; i--)
+                {
+                    if ((string?)owners[i]?["uid"] == uid)
+                    {
+                        owners.RemoveAt(i);
+                    }
+                }
+                metadata["resourceVersion"] = NextResourceVersion();
+                Emit("MODIFIED", descriptor, key, previous, dependent);
+                continue;
+            }
+            // Another owner still there keeps it.
+            if (OwnedBy(owners, uid, alive))
+            {
+                continue;
+            }
+            Record("delete", descriptor, null, key.Namespace, key.Name, "garbage-collector");
+            if (Finalizers(metadata).Count > 0)
+            {
+                if (metadata["deletionTimestamp"] is null)
+                {
+                    metadata["deletionTimestamp"] = Now();
+                    metadata["deletionGracePeriodSeconds"] = 0;
+                    metadata["resourceVersion"] = NextResourceVersion();
+                    Emit("MODIFIED", descriptor, key, previous, dependent);
+                }
+                continue;
+            }
+            _objects.Remove(key);
+            metadata["resourceVersion"] = NextResourceVersion();
+            Emit("DELETED", descriptor, key, dependent, dependent);
+            CollectLocked(dependent, orphan: false);
+        }
+    }
+
+    /// <summary>Whether the references name <paramref name="uid"/>; with <paramref name="alive"/>, whether they name another owner still there.</summary>
+    private static bool OwnedBy(JsonArray owners, string uid, HashSet<string>? alive)
+    {
+        foreach (JsonNode? owner in owners)
+        {
+            if ((string?)owner?["uid"] is not { } other)
+            {
+                continue;
+            }
+            if (alive is null ? other == uid : other != uid && alive.Contains(other))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private FakeResult Delete(ResourceDescriptor descriptor, FakeRequest request, string name)
     {
         var key = new StoreKey(ResourceId(descriptor), request.Namespace, name);
@@ -585,6 +672,7 @@ public sealed partial class FakeApiServer
         // The deletion is a change of its own, at a version of its own, as etcd records it.
         metadata["resourceVersion"] = NextResourceVersion();
         Emit("DELETED", descriptor, key, stored, stored);
+        CollectLocked(stored, orphan: request.Body.Length > 0 && JsonNode.Parse(request.Body) is JsonObject deletion && (string?)deletion["propagationPolicy"] == "Orphan");
         return new FakeResult(HttpStatusCode.OK, new JsonObject
         {
             ["kind"] = "Status",

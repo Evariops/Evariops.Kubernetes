@@ -26,10 +26,14 @@ Evariops.Kubernetes.Testing.FakeApiServer.Compact() -> void
 Evariops.Kubernetes.Testing.FakeApiServer.Count<T>() -> int
 Evariops.Kubernetes.Testing.FakeApiServer.CreateClient(System.Func<Evariops.Kubernetes.KubernetesApiOptions!, Evariops.Kubernetes.KubernetesApiOptions!>? configure = null) -> Evariops.Kubernetes.KubernetesApi!
 Evariops.Kubernetes.Testing.FakeApiServer.FakeApiServer(System.TimeProvider? time = null) -> void
+Evariops.Kubernetes.Testing.FakeApiServer.GarbageCollection.get -> bool
+Evariops.Kubernetes.Testing.FakeApiServer.GarbageCollection.set -> void
 Evariops.Kubernetes.Testing.FakeApiServer.Get<T>(string? ns, string! name) -> T?
 Evariops.Kubernetes.Testing.FakeApiServer.Inject(Evariops.Kubernetes.Testing.FakeFault! fault) -> void
 Evariops.Kubernetes.Testing.FakeApiServer.Register(Evariops.Kubernetes.ResourceDescriptor! descriptor) -> void
 Evariops.Kubernetes.Testing.FakeApiServer.Register<T>() -> void
+Evariops.Kubernetes.Testing.FakeApiServer.RegisterCustomResourceDefinitions(string! directory) -> int
+Evariops.Kubernetes.Testing.FakeApiServer.RegisterCustomResourceDefinitions(System.Collections.Generic.IEnumerable<Evariops.Kubernetes.Models.V1CustomResourceDefinition!>! definitions) -> void
 Evariops.Kubernetes.Testing.FakeApiServer.ResourceVersion.get -> long
 Evariops.Kubernetes.Testing.FakeApiServer.Seed<T>(T! resource) -> T!
 Evariops.Kubernetes.Testing.FakeApiServer.SendBookmarks() -> void

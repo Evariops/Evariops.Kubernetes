@@ -113,6 +113,54 @@ public sealed partial class FakeApiServer : HttpMessageHandler
     /// <typeparam name="T">The resource.</typeparam>
     public void Register<T>() where T : class, IKubernetesResource<T> => Register(T.Descriptor);
 
+    /// <summary>
+    /// Creates CRDs, which the fake serves at once, as the API server does once they are established: the generated ones
+    /// (<c>CustomResourceDefinitions.All()</c>), or those of a manifests folder.
+    /// </summary>
+    /// <param name="definitions">The CRDs.</param>
+    public void RegisterCustomResourceDefinitions(IEnumerable<V1CustomResourceDefinition> definitions)
+    {
+        ArgumentNullException.ThrowIfNull(definitions);
+        foreach (V1CustomResourceDefinition definition in definitions)
+        {
+            Seed(definition);
+        }
+    }
+
+    /// <summary>
+    /// Creates the CRDs a folder of manifests holds, as <c>generate</c> writes them (<c>manifests/crds/*.yaml</c>), or as
+    /// an application versions them: every <c>.yaml</c> under it, the other kinds skipped.
+    /// </summary>
+    /// <param name="directory">The folder.</param>
+    /// <returns>How many CRDs were created.</returns>
+    public int RegisterCustomResourceDefinitions(string directory)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(directory);
+        int count = 0;
+        string[] files = Directory.GetFiles(directory, "*.yaml", SearchOption.AllDirectories);
+        Array.Sort(files, StringComparer.Ordinal);
+        foreach (string file in files)
+        {
+            foreach (V1CustomResourceDefinition definition in Manifests.YamlManifests.Read<V1CustomResourceDefinition>(File.ReadAllText(file)))
+            {
+                if (definition.Kind == "CustomResourceDefinition")
+                {
+                    Seed(definition);
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// Whether the fake collects garbage, as the API server's garbage collector does: an object removed takes with it
+    /// its dependents (their <c>ownerReferences</c> name its uid) that no other owner keeps, their own finalizers
+    /// honoured; a deletion with <c>propagationPolicy: Orphan</c> takes its reference off them instead. A foreground
+    /// deletion is collected as a background one. Off by default: most tests watch one object at a time.
+    /// </summary>
+    public bool GarbageCollection { get; set; }
+
     /// <summary>Queues a fault: the next request that matches it fails as described, once.</summary>
     /// <param name="fault">The fault.</param>
     public void Inject(FakeFault fault)
