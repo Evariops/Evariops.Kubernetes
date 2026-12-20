@@ -108,6 +108,25 @@ The helpers of `Testing.Cluster` are the waits and actions such suites keep rewr
 | `ArgoCdSyncGuard.SuspendAsync` | Suspends an Argo CD Application's auto-sync, and puts it back as it was on dispose. |
 | `KubernetesApi.ExecAsync`, `EvictAsync` | In the client: a command in a container (WebSocket, `v5.channel.k8s.io`), an eviction. |
 
+### This repository's end-to-end tests
+
+`samples/AotOperator` runs on a real cluster through `tools/e2e/run.sh`, against the image a pull request labelled
+`build-images` publishes (`ghcr.io/evariops/greetings-operator:pr-<number>-<commit>`, amd64 and arm64):
+
+```sh
+tools/e2e/run.sh --kubeconfig <file> --context <name> --image ghcr.io/evariops/greetings-operator:pr-<number>-<commit>
+```
+
+The kubeconfig and the context are required. The run installs the chart the sample generates (without its API Priority
+and Fairness objects, which would take seats from the cluster's other priority levels) in a namespace of its own, then
+holds nine steps: the webhooks; both models (a ConfigMap and a status, a namespace's roster); a rolling restart with
+every admission answered (the drain at preStop); cert-manager renewing the serving certificate with every admission
+answered; a CSR of a signer of the test's own; the leader frozen by `SIGSTOP`, another leading within the lease, the old
+one exiting 3 when it wakes. Outside its namespace it makes only named objects (the CRD, the ClusterRole and
+ClusterRoleBinding, the two webhook configurations, two CSRs), refuses to start if one exists already, and deletes them
+all at the end (`--keep` leaves them for a look). It found three bugs no other level could: webhooks answering 404
+behind a Service, an operator exiting 0 when its leadership was lost, and a drain ending on a stale count.
+
 ## The boundary
 
 `BoundaryAudit` checks that everything an application wrote carries only names it declared: on the fake's log of writes
