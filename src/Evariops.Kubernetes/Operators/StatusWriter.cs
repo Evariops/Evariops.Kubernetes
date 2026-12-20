@@ -237,7 +237,7 @@ public sealed class StatusWriter<T>
         }
         finally
         {
-            ReturnParser(parser, json.Length);
+            ReturnParser(parser);
         }
         writer.WriteRaw("}}"u8);
         writer.Flush();
@@ -288,7 +288,7 @@ public sealed class StatusWriter<T>
         }
         finally
         {
-            ReturnParser(parser, json.Length);
+            ReturnParser(parser);
         }
     }
 
@@ -301,9 +301,9 @@ public sealed class StatusWriter<T>
         return parser;
     }
 
-    private static void ReturnParser(SimdJsonParser parser, int length)
+    private static void ReturnParser(SimdJsonParser parser)
     {
-        if (length <= 128 * 1024)
+        if (parser.RetainedBytes <= 2L << 20)
         {
             t_parser = parser;
         }

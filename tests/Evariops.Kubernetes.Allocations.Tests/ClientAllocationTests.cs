@@ -42,6 +42,41 @@ public sealed class ClientAllocationTests
     private static long ObjectSize<T>(byte[] body) where T : Formats.SimdJson.ISimdJsonSerializable<T>
         => Measure.Bytes(() => JsonCodec.Deserialize<T>(body));
 
+    /// <summary>A LIST page of pods about <paramref name="bytes"/> long.</summary>
+    private static byte[] PodPage(int bytes)
+    {
+        string pod = Encoding.UTF8.GetString(PodJson);
+        var page = new StringBuilder("""{"apiVersion":"v1","kind":"PodList","metadata":{"resourceVersion":"999"},"items":[""");
+        for (int i = 0; page.Length < bytes; i++)
+        {
+            page.Append(i == 0 ? "" : ",").Append(pod.Replace("web-0", $"web-{i}", StringComparison.Ordinal));
+        }
+        return Encoding.UTF8.GetBytes(page.Append("]}").ToString());
+    }
+
+    [Theory]
+    [InlineData(100_000)]
+    [InlineData(1_000_000)]
+    public void A_large_list_page_costs_its_objects_not_a_new_parser(int size)
+    {
+        byte[] page = PodPage(size);
+        // A few reads warm what is kept, then each read is measured.
+        long bytes = Measure.Bytes(() => JsonCodec.Deserialize<KubernetesList<V1Pod>>(page), iterations: 20, warmup: 3);
+        double perInputByte = (double)bytes / page.Length;
+        Measure.Report($"LIST page of {page.Length} B read: {bytes} B, {perInputByte:F2} B per input byte");
+        Assert.InRange(perInputByte, 0, Budgets.ListPagePerInputByte);
+    }
+
+    [Fact]
+    public void A_page_whose_parser_exceeds_the_budget_is_not_kept()
+    {
+        // A 4 MB page needs a parser of about 41 MB: past the budget, built for each read (LP: pages bounded in bytes).
+        byte[] page = PodPage(4_000_000);
+        long bytes = Measure.Bytes(() => JsonCodec.Deserialize<KubernetesList<V1Pod>>(page), iterations: 5, warmup: 1);
+        Measure.Report($"LIST page of {page.Length} B read: {bytes} B, {(double)bytes / page.Length:F2} B per input byte (over the budget)");
+        Assert.InRange(LargeParsers.RetainedBytes, 0, LargeParsers.Budget);
+    }
+
     [Fact]
     public void A_typed_get_costs_the_floor_the_object_and_its_request()
     {
@@ -122,4 +157,5 @@ internal static class Budgets
     public const long WorkQueueKnownKey = 0;
     public const long IdlePass = 0;
     public const long StatusSkipped = 0;
+    public const double ListPagePerInputByte = 5;
 }

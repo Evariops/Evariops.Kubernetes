@@ -4,47 +4,67 @@ using Evariops.Formats.SimdJson;
 namespace Evariops.Kubernetes.Internal;
 
 /// <summary>
-/// One SimdJson parser and one serializer per thread: once warm, they allocate nothing (PLAN D9). A parser keeps its
-/// buffers at the size of the largest document it read, which the pagination of lists bounds (PLAN ALLOC-3).
+/// One SimdJson parser and one serializer per thread: once warm, they allocate nothing (PLAN D9). SimdJson's static
+/// methods keep their thread's parser while it holds at most 2 MiB, documents up to about 200 KB: a larger document, a
+/// LIST page, is read by a parser of <see cref="LargeParsers"/>, kept within a budget for the whole process (PLAN SJ-2).
 /// </summary>
 internal static class JsonCodec
 {
+    /// <summary>The largest document read by the thread's parser; above, a large parser.</summary>
+    internal const int SmallDocument = 128 * 1024;
+
     [ThreadStatic]
     private static SimdJsonSerializer? t_serializer;
 
-    // SimdJsonSerializer's static methods keep one parser per thread, and only while it holds at most 2 MiB: a page of
-    // a big LIST does not stay in every thread of a server (PLAN SJ-2).
+    /// <summary>Reads a document, in one parse: a failure names the JSON path at fault, from SimdJson's exception.</summary>
     public static T Deserialize<T>(ReadOnlySpan<byte> utf8Json) where T : ISimdJsonSerializable<T>
     {
-        SimdJsonError error = SimdJsonSerializer.TryDeserialize(utf8Json, out T? value);
-        if (error == SimdJsonError.None && value is not null)
-        {
-            return value;
-        }
-        throw Malformed<T>(utf8Json, error);
-    }
-
-    public static bool TryDeserialize<T>(ReadOnlySpan<byte> utf8Json, out T? value) where T : ISimdJsonSerializable<T>
-        => SimdJsonSerializer.TryDeserialize(utf8Json, out value) == SimdJsonError.None && value is not null;
-
-    public static void Serialize<T>(T value, IBufferWriter<byte> output) where T : ISimdJsonSerializable<T>
-        => (t_serializer ??= new SimdJsonSerializer()).Serialize(value, output);
-
-    private static KubernetesSerializationException Malformed<T>(ReadOnlySpan<byte> utf8Json, SimdJsonError error)
-        where T : ISimdJsonSerializable<T>
-    {
-        // The error path parses again to get the exception, which names the JSON path at fault.
-        string detail = error.ToString();
+        T? value;
         try
         {
-            SimdJsonSerializer.Deserialize<T>(utf8Json);
+            if (utf8Json.Length <= SmallDocument)
+            {
+                value = SimdJsonSerializer.Deserialize<T>(utf8Json);
+            }
+            else
+            {
+                SimdJsonParser parser = LargeParsers.Rent();
+                try
+                {
+                    value = parser.Deserialize<T>(utf8Json);
+                }
+                finally
+                {
+                    LargeParsers.Return(parser);
+                }
+            }
         }
         catch (SimdJsonException exception)
         {
-            detail = exception.Message;
+            throw new KubernetesSerializationException($"The API server's response does not read as {typeof(T)}: {exception.Message}", exception);
         }
-        return new KubernetesSerializationException($"The API server's response does not read as {typeof(T)}: {detail}");
+        return value ?? throw new KubernetesSerializationException($"The API server's response does not read as {typeof(T)}: it is null.");
     }
+
+    public static bool TryDeserialize<T>(ReadOnlySpan<byte> utf8Json, out T? value) where T : ISimdJsonSerializable<T>
+    {
+        if (utf8Json.Length <= SmallDocument)
+        {
+            return SimdJsonSerializer.TryDeserialize(utf8Json, out value) == SimdJsonError.None && value is not null;
+        }
+        SimdJsonParser parser = LargeParsers.Rent();
+        try
+        {
+            return parser.TryDeserialize(utf8Json, out value) == SimdJsonError.None && value is not null;
+        }
+        finally
+        {
+            LargeParsers.Return(parser);
+        }
+    }
+
+    public static void Serialize<T>(T value, IBufferWriter<byte> output) where T : ISimdJsonSerializable<T>
+        => (t_serializer ??= new SimdJsonSerializer()).Serialize(value, output);
 }
 
 /// <summary>A response of the API server that does not read as the type the client expected.</summary>

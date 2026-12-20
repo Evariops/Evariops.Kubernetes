@@ -73,6 +73,11 @@ public sealed partial class KubernetesApi
                         continue;
                     }
                     WatchEvent<T> next = Decode<T>(parser, line);
+                    if (parser.RetainedBytes > KeptWatchParserBytes)
+                    {
+                        // An event far larger than the others: its buffers do not stay for the watch's life.
+                        parser = new SimdJsonParser();
+                    }
                     if (KubernetesTelemetry.WatchEvents.Enabled)
                     {
                         TagList eventTags = tags;
@@ -97,6 +102,9 @@ public sealed partial class KubernetesApi
             await reader.CompleteAsync().ConfigureAwait(false);
         }
     }
+
+    /// <summary>The most a watch's parser keeps, events of about 1.5 MB.</summary>
+    private const long KeptWatchParserBytes = 16L << 20;
 
     private static readonly string[] EventNames = ["ADDED", "MODIFIED", "DELETED", "BOOKMARK", "ERROR"];
 
@@ -152,20 +160,12 @@ public sealed partial class KubernetesApi
     internal static WatchEvent<T> Decode<T>(SimdJsonParser parser, ReadOnlySpan<byte> line)
         where T : class, IKubernetesResource<T>
     {
-        if (parser.TryDeserialize(line, out WatchEnvelope<T> envelope) == SimdJsonError.None)
+        // One parse: the error path gets SimdJson's exception, which names the JSON path at fault, without a throw.
+        if (parser.TryDeserialize(line, out WatchEnvelope<T> envelope, out SimdJsonException? exception) == SimdJsonError.None)
         {
             return envelope.Event;
         }
-        string detail;
-        try
-        {
-            parser.Deserialize<WatchEnvelope<T>>(line);
-            detail = "unreadable";
-        }
-        catch (SimdJsonException exception)
-        {
-            detail = exception.Message;
-        }
-        throw new KubernetesSerializationException($"A watch event of {T.Descriptor} does not read: {detail}");
+        throw new KubernetesSerializationException($"A watch event of {T.Descriptor} does not read: {exception?.Message ?? "unreadable"}",
+            exception!);
     }
 }

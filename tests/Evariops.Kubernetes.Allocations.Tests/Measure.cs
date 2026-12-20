@@ -9,18 +9,18 @@ internal static class Measure
 {
     public const int Iterations = 2_000;
 
-    public static long Bytes(Action operation)
+    public static long Bytes(Action operation, int iterations = Iterations, int warmup = 200)
     {
-        for (int i = 0; i < 200; i++)
+        for (int i = 0; i < warmup; i++)
         {
             operation();
         }
         long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < Iterations; i++)
+        for (int i = 0; i < iterations; i++)
         {
             operation();
         }
-        return (GC.GetAllocatedBytesForCurrentThread() - before) / Iterations;
+        return (GC.GetAllocatedBytesForCurrentThread() - before) / iterations;
     }
 
     /// <summary>

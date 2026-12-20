@@ -21,10 +21,10 @@ public static class MergePatch
     [ThreadStatic]
     private static SimdJsonParser? t_after;
 
-    // A parser's buffers grow to about 13 bytes per input byte and stay. The thread keeps its two parsers only after
-    // inputs small enough to stay under SimdJson's own 2 MiB rule; a bigger diff leaves them to the GC. The input's
-    // length stands in for SimdJsonParser.RetainedBytes, which is internal (feature request in Evariops.Formats).
-    private const int KeptInputBytes = 128 * 1024;
+    // A parser's buffers grow to about 10 bytes per input byte and stay. The thread keeps its two parsers while they hold
+    // 2 MiB together at most (SimdJsonParser.RetainedBytes, FR-1), as SimdJson's static methods keep theirs; a bigger
+    // diff leaves them to the GC.
+    private const long KeptParserBytes = 2L << 20;
 
     private static ReadOnlySpan<byte> Metadata => "metadata"u8;
 
@@ -126,7 +126,7 @@ public static class MergePatch
         }
         finally
         {
-            if (original.Length <= KeptInputBytes && modified.Length <= KeptInputBytes)
+            if (left.RetainedBytes + right.RetainedBytes <= KeptParserBytes)
             {
                 t_before = left;
                 t_after = right;
