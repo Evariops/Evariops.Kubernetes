@@ -270,6 +270,23 @@ public sealed partial class KubernetesApi
         where T : class, IKubernetesResource<T>
         => PutAsync(resource, "status", options, cancellationToken);
 
+    /// <summary>
+    /// Replaces an object through one of its subresources (a CSR's <c>approval</c>), guarded by its
+    /// <c>metadata.resourceVersion</c>: what the subresource takes of the object is the API server's rule.
+    /// </summary>
+    /// <typeparam name="T">The resource.</typeparam>
+    /// <param name="resource">The object, with its name and version.</param>
+    /// <param name="subresource">The subresource: <c>approval</c>.</param>
+    /// <param name="options">The field manager and dry run.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The object as stored.</returns>
+    public ValueTask<T> ReplaceSubresourceAsync<T>(T resource, string subresource, WriteOptions? options = null, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+    {
+        ArgumentException.ThrowIfNullOrEmpty(subresource);
+        return PutAsync(resource, subresource, options, cancellationToken);
+    }
+
     private async ValueTask<T> PutAsync<T>(T resource, string? subresource, WriteOptions? options, CancellationToken cancellationToken)
         where T : class, IKubernetesResource<T>
     {

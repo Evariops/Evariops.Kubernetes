@@ -72,6 +72,7 @@ public static partial class ContractSuite
         new("a generated CRD is accepted, defaults and enforces each facet", ContractTarget.Both, GeneratedCrdCase),
         new("the generated RBAC and Deployment are accepted", ContractTarget.RealOnly, GeneratedManifestsCase),
         new("an impersonating client is judged as the user and the group it acts as", ContractTarget.RealOnly, ImpersonationCase),
+        new("a CSR is checked, approved and signed by the signer, a stranger's denied, its requestor stamped", ContractTarget.Both, CertificateSigningCase),
     ];
 
     private static V1ConfigMap ConfigMap(ContractContext context, string name, Dictionary<string, string>? labels = null)

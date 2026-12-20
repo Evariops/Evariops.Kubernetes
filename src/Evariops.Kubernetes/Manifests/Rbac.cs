@@ -98,6 +98,26 @@ public sealed class RbacRules
         return this;
     }
 
+    /// <summary>
+    /// What a <c>CertificateSigner</c> needs: the requests read, their approval and status written, and the
+    /// <c>approve</c> and <c>sign</c> verbs on its signer alone.
+    /// </summary>
+    /// <param name="signerName">The signer: <c>example.com/agents</c>.</param>
+    /// <returns>These rules.</returns>
+    public RbacRules SignsCertificates(string signerName)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(signerName);
+        Add(V1CertificateSigningRequest.Descriptor, null, ["get", "list", "watch"]);
+        Add(V1CertificateSigningRequest.Descriptor, "approval", ["update"]);
+        Add(V1CertificateSigningRequest.Descriptor, "status", ["update"]);
+        _added.Add((new V1PolicyRule { ApiGroups = ["certificates.k8s.io"], Resources = ["signers"], ResourceNames = [signerName], Verbs = ["approve", "sign"] }, true));
+        return this;
+    }
+
+    /// <summary>What a <c>CertificateRequester</c> needs: its requests created, read and deleted.</summary>
+    /// <returns>These rules.</returns>
+    public RbacRules RequestsCertificates() => Add(V1CertificateSigningRequest.Descriptor, null, ["create", "get", "delete"]);
+
     /// <summary>A rule the application adds by itself (PLAN F6): merged with the others when it has no names nor URLs.</summary>
     /// <param name="rule">The rule.</param>
     /// <returns>These rules.</returns>

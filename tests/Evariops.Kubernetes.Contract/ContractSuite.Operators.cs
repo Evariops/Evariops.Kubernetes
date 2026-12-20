@@ -374,4 +374,68 @@ public static partial class ContractSuite
         // The client it came from keeps its connections, and its own identity.
         Check.True(await c.Api.DeleteAsync<V1ConfigMap>(c.Namespace, "seen", cancellationToken: c.CancellationToken), "the delete as the client itself");
     }
+
+    private static async Task CertificateSigningCase(ContractContext c)
+    {
+        string signerName = "contract.evariops.io/" + c.Namespace;
+        string subject = "CN=agent-" + c.Namespace;
+        using Certificates.CertificateAuthority authority = Certificates.CertificateAuthority.Create("CN=contract agents", TimeSpan.FromDays(1), TimeProvider.System.GetUtcNow());
+        string? requestor = null;
+        await using ResourceInformer<V1CertificateSigningRequest> requests = c.Api.Informer<V1CertificateSigningRequest>();
+        await requests.WaitForSyncAsync(c.CancellationToken);
+        var signer = new Certificates.CertificateSigner(c.Api, requests, new Certificates.CertificateSignerOptions
+        {
+            SignerName = signerName,
+            SubjectOf = who =>
+            {
+                requestor = who.Username;
+                return subject;
+            },
+            NamesOf = static _ => ["agent.contract.svc"],
+            Authority = _ => new(authority),
+        }, new ReconcilerOptions { DampingBurst = 0 });
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(c.CancellationToken);
+        Task signing = signer.RunAsync(stop.Token);
+        try
+        {
+            var options = new Certificates.CertificateRequesterOptions
+            {
+                SignerName = signerName,
+                Name = "agent-" + c.Namespace,
+                Subject = subject,
+                DnsNames = ["agent.contract.svc"],
+                Lifetime = TimeSpan.FromHours(1),
+            };
+            using var requester = new Certificates.CertificateRequester(c.Api, options);
+            using System.Security.Cryptography.X509Certificates.X509Certificate2 issued = await requester.RequestAsync(c.CancellationToken);
+            Check.Equal(subject, issued.Subject, "the subject signed");
+            Check.True(issued.HasPrivateKey && authority.Issued(issued, TimeProvider.System.GetUtcNow()), "a certificate of the authority, with its key");
+            V1CertificateSigningRequest stored = (await c.Api.GetAsync<V1CertificateSigningRequest>(null, options.Name, c.CancellationToken))!;
+            Check.Equal("Verified", Certificates.CertificateSigningRequests.Condition(stored, "Approved")?.Reason, "approved through /approval");
+            if (c.IsReal)
+            {
+                // The requestor is the API server's word, not the request's.
+                Check.True(requestor is { Length: > 0 } && requestor == stored.Spec?.Username, "the requestor stamped by the API server");
+            }
+
+            // A name it may not have: denied.
+            using var greedy = new Certificates.CertificateRequester(c.Api, options with { Name = "greedy-" + c.Namespace, DnsNames = ["kubernetes.default.svc"] });
+            try
+            {
+                using var _ = await greedy.RequestAsync(c.CancellationToken);
+                throw new ContractException("a certificate for kubernetes.default.svc was signed");
+            }
+            catch (Certificates.CertificateRequestRefusedException refused)
+            {
+                Check.True(refused.Message.Contains("'kubernetes.default.svc' is not the requestor's", StringComparison.Ordinal), "the denial says why");
+            }
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await signing;
+            await c.Api.DeleteAsync<V1CertificateSigningRequest>(null, "agent-" + c.Namespace, cancellationToken: CancellationToken.None);
+            await c.Api.DeleteAsync<V1CertificateSigningRequest>(null, "greedy-" + c.Namespace, cancellationToken: CancellationToken.None);
+        }
+    }
 }

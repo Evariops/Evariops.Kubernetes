@@ -19,7 +19,8 @@ public sealed partial class FakeApiServer
         {
             return StatusResult(HttpStatusCode.NotFound, "NotFound", "the server could not find the requested resource");
         }
-        if (request.Subresource is not null and not "status" and not "scale")
+        bool approval = request.Subresource == "approval" && descriptor.Group == "certificates.k8s.io" && descriptor.Plural == "certificatesigningrequests";
+        if (request.Subresource is not null and not "status" and not "scale" && !approval)
         {
             return StatusResult(HttpStatusCode.NotFound, "NotFound", $"the server could not find the requested resource ({request.Subresource})");
         }
@@ -359,6 +360,18 @@ public sealed partial class FakeApiServer
             if (incoming["status"] is { } status)
             {
                 next["status"] = status.DeepClone();
+            }
+        }
+        else if (request.Subresource == "approval")
+        {
+            // A CSR's approval: its Approved, Denied conditions, and nothing else.
+            next = (JsonObject)stored.DeepClone();
+            JsonObject nextStatus = next["status"] as JsonObject ?? [];
+            next["status"] = nextStatus;
+            nextStatus.Remove("conditions");
+            if (incoming["status"]?["conditions"] is { } conditions)
+            {
+                nextStatus["conditions"] = conditions.DeepClone();
             }
         }
         else if (request.Subresource == "scale")

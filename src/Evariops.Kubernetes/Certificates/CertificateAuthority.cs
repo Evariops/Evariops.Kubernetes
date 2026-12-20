@@ -84,21 +84,6 @@ public sealed class CertificateAuthority : IDisposable
         ArgumentNullException.ThrowIfNull(request);
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var leaf = new CertificateRequest(request.Subject, key, HashAlgorithmName.SHA256);
-        leaf.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
-        leaf.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
-        var usages = new OidCollection();
-        if (request.Server)
-        {
-            usages.Add(new Oid("1.3.6.1.5.5.7.3.1"));
-        }
-        if (request.Client)
-        {
-            usages.Add(new Oid("1.3.6.1.5.5.7.3.2"));
-        }
-        if (usages.Count > 0)
-        {
-            leaf.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(usages, false));
-        }
         if (request.DnsNames.Count > 0 || request.IpAddresses.Count > 0)
         {
             var names = new SubjectAlternativeNameBuilder();
@@ -112,11 +97,37 @@ public sealed class CertificateAuthority : IDisposable
             }
             leaf.CertificateExtensions.Add(names.Build());
         }
+        AddLeafExtensions(leaf, request.Server, request.Client);
+        return new PemPair(Create(leaf, request.Lifetime, now), key.ExportPkcs8PrivateKeyPem());
+    }
+
+    private void AddLeafExtensions(CertificateRequest leaf, bool server, bool client)
+    {
+        leaf.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        leaf.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+        var usages = new OidCollection();
+        if (server)
+        {
+            usages.Add(new Oid("1.3.6.1.5.5.7.3.1"));
+        }
+        if (client)
+        {
+            usages.Add(new Oid("1.3.6.1.5.5.7.3.2"));
+        }
+        if (usages.Count > 0)
+        {
+            leaf.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(usages, false));
+        }
         leaf.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(leaf.PublicKey, false));
         leaf.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Certificate, includeKeyIdentifier: true, includeIssuerAndSerial: false));
+    }
+
+    /// <summary>The certificate of a request, signed by this authority, within its validity, PEM.</summary>
+    private string Create(CertificateRequest leaf, TimeSpan lifetime, DateTimeOffset now)
+    {
         byte[] serial = RandomNumberGenerator.GetBytes(16);
         serial[0] &= 0x7F;
-        DateTimeOffset until = now + request.Lifetime;
+        DateTimeOffset until = now + lifetime;
         DateTimeOffset authorityEnd = new(Certificate.NotAfter.ToUniversalTime(), TimeSpan.Zero);
         if (until > authorityEnd)
         {
@@ -130,8 +141,45 @@ public sealed class CertificateAuthority : IDisposable
             from = authorityStart;
         }
         using X509Certificate2 issued = leaf.Create(Certificate, from, until, serial);
-        return new PemPair(issued.ExportCertificatePem(), key.ExportPkcs8PrivateKeyPem());
+        return issued.ExportCertificatePem();
     }
+
+    /// <summary>
+    /// Signs a certificate signing request (PLAN L8b): its subject and its subject alternative names as asked, its key
+    /// the requester's, which never left it. The request's own signature proves the key is the requester's; this
+    /// authority decides the rest: not an authority, digital signature, the usages given. The names are signed as asked:
+    /// the caller has checked them (<c>CertificateSigner</c> does), or a requester gets a certificate for any name.
+    /// </summary>
+    /// <param name="requestPem">The request, PEM (<c>CERTIFICATE REQUEST</c>).</param>
+    /// <param name="lifetime">How long the certificate lives, at most until this authority expires.</param>
+    /// <param name="now">When it starts.</param>
+    /// <param name="server">Whether a server may present it.</param>
+    /// <param name="client">Whether a client may present it.</param>
+    /// <returns>The certificate, PEM.</returns>
+    /// <exception cref="CryptographicException">The request does not read, or its signature is not its key's.</exception>
+    public string Sign(string requestPem, TimeSpan lifetime, DateTimeOffset now, bool server = true, bool client = true)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(requestPem);
+        CertificateRequest asked = LoadRequest(requestPem);
+        var leaf = new CertificateRequest(asked.SubjectName, asked.PublicKey, HashAlgorithmName.SHA256);
+        foreach (X509Extension extension in asked.CertificateExtensions)
+        {
+            // The names are the requester's to ask; the rest is the authority's to decide.
+            if (extension.Oid?.Value == "2.5.29.17")
+            {
+                leaf.CertificateExtensions.Add(extension);
+            }
+        }
+        AddLeafExtensions(leaf, server, client);
+        return Create(leaf, lifetime, now);
+    }
+
+    /// <summary>
+    /// A signing request, its signature checked, with the extensions it asks for: .NET leaves them out unless asked, since
+    /// they are the requester's word, which the signer checks.
+    /// </summary>
+    internal static CertificateRequest LoadRequest(string requestPem)
+        => CertificateRequest.LoadSigningRequestPem(requestPem, HashAlgorithmName.SHA256, CertificateRequestLoadOptions.UnsafeLoadCertificateExtensions);
 
     /// <summary>Whether a certificate chains to this authority, at <paramref name="now"/>.</summary>
     /// <param name="certificate">The certificate.</param>
