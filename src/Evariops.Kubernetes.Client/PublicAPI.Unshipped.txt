@@ -171,6 +171,29 @@ Evariops.Kubernetes.EvictionResult
 Evariops.Kubernetes.EvictionResult.Blocked = 1 -> Evariops.Kubernetes.EvictionResult
 Evariops.Kubernetes.EvictionResult.Evicted = 0 -> Evariops.Kubernetes.EvictionResult
 Evariops.Kubernetes.EvictionResult.Gone = 2 -> Evariops.Kubernetes.EvictionResult
+Evariops.Kubernetes.ExecOptions
+Evariops.Kubernetes.ExecOptions.<Clone>$() -> Evariops.Kubernetes.ExecOptions!
+Evariops.Kubernetes.ExecOptions.Container.get -> string?
+Evariops.Kubernetes.ExecOptions.Container.init -> void
+Evariops.Kubernetes.ExecOptions.Equals(Evariops.Kubernetes.ExecOptions? other) -> bool
+Evariops.Kubernetes.ExecOptions.ExecOptions() -> void
+Evariops.Kubernetes.ExecOptions.StandardError.get -> System.IO.Stream?
+Evariops.Kubernetes.ExecOptions.StandardError.init -> void
+Evariops.Kubernetes.ExecOptions.StandardInput.get -> System.IO.Stream?
+Evariops.Kubernetes.ExecOptions.StandardInput.init -> void
+Evariops.Kubernetes.ExecOptions.StandardOutput.get -> System.IO.Stream?
+Evariops.Kubernetes.ExecOptions.StandardOutput.init -> void
+Evariops.Kubernetes.ExecResult
+Evariops.Kubernetes.ExecResult.<Clone>$() -> Evariops.Kubernetes.ExecResult!
+Evariops.Kubernetes.ExecResult.Deconstruct(out int ExitCode, out string! StandardOutput, out string! StandardError) -> void
+Evariops.Kubernetes.ExecResult.Equals(Evariops.Kubernetes.ExecResult? other) -> bool
+Evariops.Kubernetes.ExecResult.ExecResult(int ExitCode, string! StandardOutput, string! StandardError) -> void
+Evariops.Kubernetes.ExecResult.ExitCode.get -> int
+Evariops.Kubernetes.ExecResult.ExitCode.init -> void
+Evariops.Kubernetes.ExecResult.StandardError.get -> string!
+Evariops.Kubernetes.ExecResult.StandardError.init -> void
+Evariops.Kubernetes.ExecResult.StandardOutput.get -> string!
+Evariops.Kubernetes.ExecResult.StandardOutput.init -> void
 Evariops.Kubernetes.IKubernetesObject
 Evariops.Kubernetes.IKubernetesObject.ApiVersion.get -> string?
 Evariops.Kubernetes.IKubernetesObject.ApiVersion.set -> void
@@ -251,6 +274,8 @@ Evariops.Kubernetes.KubernetesApi.DeleteAsync<T>(string? ns, string! name, Evari
 Evariops.Kubernetes.KubernetesApi.Dispose() -> void
 Evariops.Kubernetes.KubernetesApi.EnumerateAsync<T>(string? ns = null, Evariops.Kubernetes.ListOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<T!>!
 Evariops.Kubernetes.KubernetesApi.EvictAsync(string! ns, string! name, long? gracePeriodSeconds = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.EvictionResult>
+Evariops.Kubernetes.KubernetesApi.ExecAsync(string! ns, string! pod, System.Collections.Generic.IReadOnlyList<string!>! command, string? container = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Evariops.Kubernetes.ExecResult!>!
+Evariops.Kubernetes.KubernetesApi.ExecStreamAsync(string! ns, string! pod, System.Collections.Generic.IReadOnlyList<string!>! command, Evariops.Kubernetes.ExecOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
 Evariops.Kubernetes.KubernetesApi.GetAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
 Evariops.Kubernetes.KubernetesApi.GetMetadataAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1PartialObjectMetadata?>
 Evariops.Kubernetes.KubernetesApi.GetScaleAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1Scale?>
@@ -4453,6 +4478,12 @@ override Evariops.Kubernetes.ClientRateLimit.ToString() -> string!
 override Evariops.Kubernetes.DeleteOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.DeleteOptions.GetHashCode() -> int
 override Evariops.Kubernetes.DeleteOptions.ToString() -> string!
+override Evariops.Kubernetes.ExecOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.ExecOptions.GetHashCode() -> int
+override Evariops.Kubernetes.ExecOptions.ToString() -> string!
+override Evariops.Kubernetes.ExecResult.Equals(object? obj) -> bool
+override Evariops.Kubernetes.ExecResult.GetHashCode() -> int
+override Evariops.Kubernetes.ExecResult.ToString() -> string!
 override Evariops.Kubernetes.InformerOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.InformerOptions.GetHashCode() -> int
 override Evariops.Kubernetes.InformerOptions.ToString() -> string!
@@ -4506,6 +4537,10 @@ static Evariops.Kubernetes.DeleteOptions.operator ==(Evariops.Kubernetes.DeleteO
 static Evariops.Kubernetes.Diagnostics.KubernetesTelemetry.ActivitySource.get -> System.Diagnostics.ActivitySource!
 static Evariops.Kubernetes.Diagnostics.KubernetesTelemetry.Meter.get -> System.Diagnostics.Metrics.Meter!
 static Evariops.Kubernetes.Diagnostics.NullKubernetesLog.Instance.get -> Evariops.Kubernetes.Diagnostics.NullKubernetesLog!
+static Evariops.Kubernetes.ExecOptions.operator !=(Evariops.Kubernetes.ExecOptions? left, Evariops.Kubernetes.ExecOptions? right) -> bool
+static Evariops.Kubernetes.ExecOptions.operator ==(Evariops.Kubernetes.ExecOptions? left, Evariops.Kubernetes.ExecOptions? right) -> bool
+static Evariops.Kubernetes.ExecResult.operator !=(Evariops.Kubernetes.ExecResult? left, Evariops.Kubernetes.ExecResult? right) -> bool
+static Evariops.Kubernetes.ExecResult.operator ==(Evariops.Kubernetes.ExecResult? left, Evariops.Kubernetes.ExecResult? right) -> bool
 static Evariops.Kubernetes.InformerOptions.Default.get -> Evariops.Kubernetes.InformerOptions!
 static Evariops.Kubernetes.InformerOptions.operator !=(Evariops.Kubernetes.InformerOptions? left, Evariops.Kubernetes.InformerOptions? right) -> bool
 static Evariops.Kubernetes.InformerOptions.operator ==(Evariops.Kubernetes.InformerOptions? left, Evariops.Kubernetes.InformerOptions? right) -> bool

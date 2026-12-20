@@ -47,6 +47,8 @@ Evariops.Kubernetes.Testing.FakeApiServer.CloseWatches() -> void
 Evariops.Kubernetes.Testing.FakeApiServer.Compact() -> void
 Evariops.Kubernetes.Testing.FakeApiServer.Count<T>() -> int
 Evariops.Kubernetes.Testing.FakeApiServer.CreateClient(System.Func<Evariops.Kubernetes.KubernetesApiOptions!, Evariops.Kubernetes.KubernetesApiOptions!>? configure = null) -> Evariops.Kubernetes.KubernetesApi!
+Evariops.Kubernetes.Testing.FakeApiServer.Exec.get -> System.Func<Evariops.Kubernetes.Testing.FakeExecution!, System.Threading.CancellationToken, System.Threading.Tasks.Task<int>!>?
+Evariops.Kubernetes.Testing.FakeApiServer.Exec.set -> void
 Evariops.Kubernetes.Testing.FakeApiServer.FakeApiServer(System.TimeProvider? time = null) -> void
 Evariops.Kubernetes.Testing.FakeApiServer.GarbageCollection.get -> bool
 Evariops.Kubernetes.Testing.FakeApiServer.GarbageCollection.set -> void
@@ -62,6 +64,14 @@ Evariops.Kubernetes.Testing.FakeApiServer.SendBookmarks() -> void
 Evariops.Kubernetes.Testing.FakeApiServer.SendWatchError(System.Net.HttpStatusCode code = System.Net.HttpStatusCode.Gone) -> void
 Evariops.Kubernetes.Testing.FakeApiServer.Time.get -> System.TimeProvider!
 Evariops.Kubernetes.Testing.FakeApiServer.Writes.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Testing.FakeWrite!>!
+Evariops.Kubernetes.Testing.FakeExecution
+Evariops.Kubernetes.Testing.FakeExecution.Command.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Evariops.Kubernetes.Testing.FakeExecution.Container.get -> string?
+Evariops.Kubernetes.Testing.FakeExecution.Namespace.get -> string!
+Evariops.Kubernetes.Testing.FakeExecution.Pod.get -> string!
+Evariops.Kubernetes.Testing.FakeExecution.StandardError.get -> System.IO.Stream!
+Evariops.Kubernetes.Testing.FakeExecution.StandardInput.get -> System.IO.Stream!
+Evariops.Kubernetes.Testing.FakeExecution.StandardOutput.get -> System.IO.Stream!
 Evariops.Kubernetes.Testing.FakeFault
 Evariops.Kubernetes.Testing.FakeFault.Kind.get -> Evariops.Kubernetes.Testing.FakeFaultKind
 Evariops.Kubernetes.Testing.FakeFault.Method.get -> string?

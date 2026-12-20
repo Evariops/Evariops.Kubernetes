@@ -253,7 +253,7 @@ public sealed partial class KubernetesApi : IDisposable
     /// in metrics and in its span, <c>k8s patch widgets/status</c> (PLAN §4.6): bounded sets, never a name or a path.
     /// </summary>
     internal async ValueTask<Response> SendAsync(HttpMethod method, string uri, HttpContent? content, RequestKind kind, string verb,
-        string resource, CancellationToken cancellationToken, string? accept = null)
+        string resource, CancellationToken cancellationToken, string? accept = null, WebSocketUpgrade? upgrade = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         // One span for the call, retries included; HttpClient adds a span of its own under it for each attempt. No
@@ -270,7 +270,7 @@ public sealed partial class KubernetesApi : IDisposable
         }
         try
         {
-            Response response = await SendCoreAsync(method, uri, content, kind, resource, accept, activity, cancellationToken).ConfigureAwait(false);
+            Response response = await SendCoreAsync(method, uri, content, kind, resource, accept, upgrade, activity, cancellationToken).ConfigureAwait(false);
             activity?.SetTag("http.response.status_code", (int)response.StatusCode);
             if (activity is not null && (int)response.StatusCode >= 400)
             {
@@ -289,7 +289,7 @@ public sealed partial class KubernetesApi : IDisposable
     }
 
     private async ValueTask<Response> SendCoreAsync(HttpMethod method, string uri, HttpContent? content, RequestKind kind, string resource,
-        string? accept, Activity? activity, CancellationToken cancellationToken)
+        string? accept, WebSocketUpgrade? upgrade, Activity? activity, CancellationToken cancellationToken)
     {
         int attempt = 0;
         bool tokenRefreshed = false;
@@ -321,10 +321,11 @@ public sealed partial class KubernetesApi : IDisposable
                 token = deadline.Token;
             }
 
+            // An upgrade to a WebSocket is an HTTP/1.1 request: HTTP/2 has no Upgrade header.
             var request = new HttpRequestMessage(method, uri)
             {
-                Version = HttpVersion.Version20,
-                VersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+                Version = upgrade is null ? HttpVersion.Version20 : HttpVersion.Version11,
+                VersionPolicy = upgrade is null ? HttpVersionPolicy.RequestVersionOrLower : HttpVersionPolicy.RequestVersionExact,
                 Content = content,
             };
             long started = Stopwatch.GetTimestamp();
@@ -333,6 +334,7 @@ public sealed partial class KubernetesApi : IDisposable
             {
                 await AuthorizeAsync(request, token).ConfigureAwait(false);
                 AddHeaders(request, accept);
+                upgrade?.AddHeaders(request.Headers);
                 message = await _http.SendAsync(request, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && deadline is not null)

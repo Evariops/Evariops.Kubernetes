@@ -73,6 +73,7 @@ public static partial class ContractSuite
         new("the generated RBAC and Deployment are accepted", ContractTarget.RealOnly, GeneratedManifestsCase),
         new("an impersonating client is judged as the user and the group it acts as", ContractTarget.RealOnly, ImpersonationCase),
         new("a CSR is checked, approved and signed by the signer, a stranger's denied, its requestor stamped", ContractTarget.Both, CertificateSigningCase),
+        new("an exec upgrades over HTTP/1.1 to the exec handler, whose refusals are statuses", ContractTarget.Both, ExecRefusals),
     ];
 
     private static V1ConfigMap ConfigMap(ContractContext context, string name, Dictionary<string, string>? labels = null)
@@ -571,6 +572,23 @@ public static partial class ContractSuite
         await c.Api.CreateAsync(Pod(c, "p3", "node-1"), cancellationToken: c.CancellationToken);
         await Eventually(() => informer.TryGet(c.Namespace, "p3", out V1Pod? p3) ? p3 : null, "a new pod of node-1");
         Check.Equal(2, informer.Count, "still node-1 alone");
+    }
+
+    // No kubelet here, so no command runs: what the API server answers before it would call one. The protocol itself is
+    // played by the fake (Client.Tests ExecTests).
+    private static async Task ExecRefusals(ContractContext c)
+    {
+        await c.Api.CreateIfAbsentAsync(new V1ServiceAccount { Metadata = new V1ObjectMeta { Name = "default", Namespace = c.Namespace } }, cancellationToken: c.CancellationToken);
+        await Check.RefusedAsync(() => c.Api.ExecAsync(c.Namespace, "nobody", ["true"], cancellationToken: c.CancellationToken),
+            e => e.StatusCode == HttpStatusCode.NotFound && e.Reason == "NotFound", "404 NotFound for a pod that does not exist");
+        await c.Api.CreateAsync(new V1Pod
+        {
+            Metadata = new V1ObjectMeta { Name = "unbound", Namespace = c.Namespace },
+            Spec = new V1PodSpec { Containers = [new V1Container { Name = "main", Image = "registry.example/app:1" }] },
+        }, cancellationToken: c.CancellationToken);
+        KubernetesApiException unbound = await Check.RefusedAsync(() => c.Api.ExecAsync(c.Namespace, "unbound", ["true"], cancellationToken: c.CancellationToken),
+            e => e.StatusCode == HttpStatusCode.BadRequest, "400 for a pod on no node");
+        Check.True(unbound.Message.Contains("does not have a host assigned", StringComparison.Ordinal), "the reason given: " + unbound.Message);
     }
 
     private static async Task LabelSelectors(ContractContext c)

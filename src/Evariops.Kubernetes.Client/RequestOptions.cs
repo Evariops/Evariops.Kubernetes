@@ -85,3 +85,28 @@ public enum EvictionResult
     /// <summary>The pod was gone already.</summary>
     Gone,
 }
+
+/// <summary>Where a command run in a container (<see cref="KubernetesApi.ExecStreamAsync"/>) reads and writes.</summary>
+public sealed record ExecOptions
+{
+    /// <summary>The container; the pod's only one, or its default container, when <see langword="null"/>.</summary>
+    public string? Container { get; init; }
+
+    /// <summary>
+    /// What the command reads, to its end, which then closes the command's standard input; none when
+    /// <see langword="null"/>.
+    /// </summary>
+    public Stream? StandardInput { get; init; }
+
+    /// <summary>Where its standard output goes; discarded when <see langword="null"/>.</summary>
+    public Stream? StandardOutput { get; init; }
+
+    /// <summary>Where its standard error goes; discarded when <see langword="null"/>.</summary>
+    public Stream? StandardError { get; init; }
+}
+
+/// <summary>How a command run in a container ended, and what it wrote.</summary>
+/// <param name="ExitCode">Its exit code.</param>
+/// <param name="StandardOutput">Its standard output, as UTF-8.</param>
+/// <param name="StandardError">Its standard error, as UTF-8.</param>
+public sealed record ExecResult(int ExitCode, string StandardOutput, string StandardError);

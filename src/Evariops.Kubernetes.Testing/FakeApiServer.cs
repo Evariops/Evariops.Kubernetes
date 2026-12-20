@@ -82,6 +82,8 @@ public sealed partial class FakeApiServer : HttpMessageHandler
     {
         string verb = request.Method switch
         {
+            // A WebSocket upgrade is a GET, which RBAC authorizes as create for these (1.35 on).
+            "GET" when request.Subresource is "exec" or "attach" or "portforward" => "create",
             "GET" when request.Name is not null => "get",
             "GET" when request.QueryValue("watch") is "true" or "1" => "watch",
             "GET" => "list",
@@ -280,6 +282,10 @@ public sealed partial class FakeApiServer : HttpMessageHandler
             }
         }
 
+        if (parsed is { Group: "", Plural: "pods", Subresource: "exec", Namespace: not null, Name: not null })
+        {
+            return ExecUpgrade(request, parsed);
+        }
         if (request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath is "/readyz" or "/livez" or "/healthz")
         {
             // The API server's own health endpoints, which any identity may read.
