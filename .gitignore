@@ -11,6 +11,7 @@ TestResults/
 # The local NuGet feed (tools/simdjson/pack-local.sh) keeps its README only.
 /local-feed/*
 !/local-feed/README.md
-# evprof's runs and the downloaded API server binaries.
+# evprof's runs and the downloaded API server and kind binaries.
 .evprof/
 /tools/apiserver/bin/
+/tools/kind/bin/
