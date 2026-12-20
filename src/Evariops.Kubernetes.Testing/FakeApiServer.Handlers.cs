@@ -228,6 +228,7 @@ public sealed partial class FakeApiServer
             return new FakeResult(HttpStatusCode.Created, json);
         }
         metadata["resourceVersion"] = NextResourceVersion();
+        EstablishLocked(descriptor, json);
         _objects[key] = json;
         Emit("ADDED", descriptor, key, null, json);
         return new FakeResult(HttpStatusCode.Created, (JsonObject)json.DeepClone());
@@ -461,9 +462,64 @@ public sealed partial class FakeApiServer
             Emit("DELETED", descriptor, key, stored, next);
             return new FakeResult(HttpStatusCode.OK, next);
         }
+        if (request.Subresource is null)
+        {
+            EstablishLocked(descriptor, next);
+        }
         _objects[key] = next;
         Emit("MODIFIED", descriptor, key, stored, next);
         return new FakeResult(HttpStatusCode.OK, (JsonObject)next.DeepClone());
+    }
+
+    /// <summary>
+    /// A CRD written is served at once, as the API server's controller does it: its served versions are registered, and
+    /// its status says its names accepted and itself established. A CRD that lacks what it needs is left as it is.
+    /// </summary>
+    private void EstablishLocked(ResourceDescriptor descriptor, JsonObject crd)
+    {
+        if (descriptor.Group != "apiextensions.k8s.io" || descriptor.Plural != "customresourcedefinitions"
+            || crd["spec"] is not JsonObject spec || (string?)spec["group"] is not { Length: > 0 } group
+            || spec["names"] is not JsonObject names || (string?)names["kind"] is not { Length: > 0 } kind
+            || (string?)names["plural"] is not { Length: > 0 } plural || spec["versions"] is not JsonArray versions)
+        {
+            return;
+        }
+        ResourceScope scope = (string?)spec["scope"] == "Cluster" ? ResourceScope.Cluster : ResourceScope.Namespaced;
+        string? storage = null;
+        foreach (JsonNode? node in versions)
+        {
+            if (node is not JsonObject version || (string?)version["name"] is not { Length: > 0 } name)
+            {
+                continue;
+            }
+            if (version["storage"]?.GetValue<bool>() == true)
+            {
+                storage = name;
+            }
+            if (version["served"]?.GetValue<bool>() != true)
+            {
+                continue;
+            }
+            ResourceSubresources subresources = ResourceSubresources.None;
+            if (version["subresources"]?["status"] is not null)
+            {
+                subresources |= ResourceSubresources.Status;
+            }
+            if (version["subresources"]?["scale"] is not null)
+            {
+                subresources |= ResourceSubresources.Scale;
+            }
+            _resources[ResourceId(group, name, plural)] = new ResourceDescriptor(group, name, kind, plural, scope, subresources);
+        }
+        string now = Time.GetUtcNow().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+        crd["status"] = new JsonObject
+        {
+            ["acceptedNames"] = names.DeepClone(),
+            ["storedVersions"] = storage is null ? new JsonArray() : new JsonArray(storage),
+            ["conditions"] = new JsonArray(
+                new JsonObject { ["type"] = "NamesAccepted", ["status"] = "True", ["reason"] = "NoConflicts", ["lastTransitionTime"] = now },
+                new JsonObject { ["type"] = "Established", ["status"] = "True", ["reason"] = "InitialNamesAccepted", ["lastTransitionTime"] = now }),
+        };
     }
 
     private FakeResult Delete(ResourceDescriptor descriptor, FakeRequest request, string name)

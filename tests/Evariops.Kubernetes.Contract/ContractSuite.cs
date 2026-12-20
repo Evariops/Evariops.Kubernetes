@@ -68,6 +68,7 @@ public static partial class ContractSuite
         new("a status writer skips, writes over an annotation, and reports another writer", ContractTarget.Both, StatusWriterMergeCase),
         new("a status writer applies, and not to an object recreated under its name", ContractTarget.Both, StatusWriterApplyCase),
         new("replace-or-create creates then replaces; a Secret's key read, a missing one null", ContractTarget.Both, ReplaceOrCreateCase),
+        new("a CRD installer applies, waits for Established, opens its gate, and leaves another owner alone", ContractTarget.Both, CrdInstallerCase),
     ];
 
     private static V1ConfigMap ConfigMap(ContractContext context, string name, Dictionary<string, string>? labels = null)

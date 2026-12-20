@@ -145,4 +145,45 @@ public static partial class ContractSuite
         Check.Equal<byte?>(2, password?[0], "the replaced value read back");
         Check.True(await reader.ReadAsync(c.Namespace, "absent", "password", c.CancellationToken) is null, "a missing Secret read as null");
     }
+
+    private static V1CustomResourceDefinition GizmoDefinition(string version) => Formats.SimdJson.SimdJsonSerializer.Deserialize<V1CustomResourceDefinition>(
+        System.Text.Encoding.UTF8.GetBytes($$"""
+        {
+          "apiVersion": "apiextensions.k8s.io/v1",
+          "kind": "CustomResourceDefinition",
+          "metadata": { "name": "gizmos.contract.evariops.io", "labels": { "app.kubernetes.io/version": "{{version}}" } },
+          "spec": {
+            "group": "contract.evariops.io",
+            "scope": "Namespaced",
+            "names": { "kind": "Gizmo", "plural": "gizmos", "singular": "gizmo", "listKind": "GizmoList" },
+            "versions": [ {
+              "name": "v1", "served": true, "storage": true,
+              "schema": { "openAPIV3Schema": { "type": "object", "x-kubernetes-preserve-unknown-fields": true } }
+            } ]
+          }
+        }
+        """))!;
+
+    private static async Task CrdInstallerCase(ContractContext c)
+    {
+        var installer = new CrdInstaller(c.Api, [GizmoDefinition("1")], new CrdInstallerOptions { FieldManager = "contract-operator" });
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(c.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        await installer.RunAsync(timeout.Token);
+        Check.True(installer.Gate.IsOpen, "the gate open once the CRD is served");
+        V1CustomResourceDefinition stored = (await c.Api.GetAsync<V1CustomResourceDefinition>(null, "gizmos.contract.evariops.io", c.CancellationToken))!;
+        Check.True(stored.Metadata?.ManagedFields?.Any(f => f.Manager == "contract-operator" && f.Operation == "Apply") == true, "applied under the field manager");
+
+        if (c.IsReal)
+        {
+            // Another owner (a GitOps tool) sets the version label: without force, the installer leaves it to it.
+            await c.Api.ApplyAsync(GizmoDefinition("0"), "gitops", force: true, cancellationToken: c.CancellationToken);
+            var polite = new CrdInstaller(c.Api, [GizmoDefinition("1")], new CrdInstallerOptions { FieldManager = "contract-operator" });
+            await polite.RunAsync(timeout.Token);
+            Check.True(polite.Gate.IsOpen, "the gate open, the CRD left to its other owner");
+            V1CustomResourceDefinition kept = (await c.Api.GetAsync<V1CustomResourceDefinition>(null, "gizmos.contract.evariops.io", c.CancellationToken))!;
+            Check.Equal("0", kept.Metadata?.Labels?["app.kubernetes.io/version"], "the other owner's label kept");
+            await c.Api.ApplyAsync(GizmoDefinition("1"), "contract-operator", force: true, cancellationToken: c.CancellationToken);
+        }
+    }
 }

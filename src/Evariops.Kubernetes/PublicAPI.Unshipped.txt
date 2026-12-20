@@ -342,6 +342,23 @@ Evariops.Kubernetes.Operators.Adoption.Free = 1 -> Evariops.Kubernetes.Operators
 Evariops.Kubernetes.Operators.Adoption.Owned = 0 -> Evariops.Kubernetes.Operators.Adoption
 Evariops.Kubernetes.Operators.Children
 Evariops.Kubernetes.Operators.Conditions
+Evariops.Kubernetes.Operators.CrdInstaller
+Evariops.Kubernetes.Operators.CrdInstaller.CrdInstaller(Evariops.Kubernetes.KubernetesApi! api, System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1CustomResourceDefinition!>! definitions, Evariops.Kubernetes.Operators.CrdInstallerOptions! options, Evariops.Kubernetes.Coordination.ILeadership? leadership = null) -> void
+Evariops.Kubernetes.Operators.CrdInstaller.Gate.get -> Evariops.Kubernetes.Operators.SchemaGate!
+Evariops.Kubernetes.Operators.CrdInstaller.Options.get -> Evariops.Kubernetes.Operators.CrdInstallerOptions!
+Evariops.Kubernetes.Operators.CrdInstaller.RunAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Operators.CrdInstallerOptions
+Evariops.Kubernetes.Operators.CrdInstallerOptions.<Clone>$() -> Evariops.Kubernetes.Operators.CrdInstallerOptions!
+Evariops.Kubernetes.Operators.CrdInstallerOptions.CrdInstallerOptions() -> void
+Evariops.Kubernetes.Operators.CrdInstallerOptions.Equals(Evariops.Kubernetes.Operators.CrdInstallerOptions? other) -> bool
+Evariops.Kubernetes.Operators.CrdInstallerOptions.FieldManager.get -> string!
+Evariops.Kubernetes.Operators.CrdInstallerOptions.FieldManager.init -> void
+Evariops.Kubernetes.Operators.CrdInstallerOptions.Force.get -> bool
+Evariops.Kubernetes.Operators.CrdInstallerOptions.Force.init -> void
+Evariops.Kubernetes.Operators.CrdInstallerOptions.MaxRetryDelay.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.CrdInstallerOptions.MaxRetryDelay.init -> void
+Evariops.Kubernetes.Operators.CrdInstallerOptions.RetryDelay.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.CrdInstallerOptions.RetryDelay.init -> void
 Evariops.Kubernetes.Operators.EntityRuntime<T>
 Evariops.Kubernetes.Operators.EntityRuntime<T>.DisposeAsync() -> System.Threading.Tasks.ValueTask
 Evariops.Kubernetes.Operators.EntityRuntime<T>.Enqueue(Evariops.Kubernetes.ResourceKey key, bool urgent = false) -> void
@@ -658,6 +675,9 @@ override Evariops.Kubernetes.Coordination.OperationLockOptions.Equals(object? ob
 override Evariops.Kubernetes.Coordination.OperationLockOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Coordination.OperationLockOptions.ToString() -> string!
 override Evariops.Kubernetes.Coordination.OperationLockResult<T>.GetHashCode() -> int
+override Evariops.Kubernetes.Operators.CrdInstallerOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Operators.CrdInstallerOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Operators.CrdInstallerOptions.ToString() -> string!
 override Evariops.Kubernetes.Operators.EntityRuntimeOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Operators.EntityRuntimeOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.EntityRuntimeOptions.ToString() -> string!
@@ -737,6 +757,8 @@ static Evariops.Kubernetes.Operators.Conditions.Find(System.Collections.Generic.
 static Evariops.Kubernetes.Operators.Conditions.IsTrue(System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1Condition!>? conditions, string! type) -> bool
 static Evariops.Kubernetes.Operators.Conditions.Remove(System.Collections.Generic.List<Evariops.Kubernetes.Models.V1Condition!>! conditions, string! type) -> bool
 static Evariops.Kubernetes.Operators.Conditions.Set(System.Collections.Generic.List<Evariops.Kubernetes.Models.V1Condition!>! conditions, string! type, string! status, string! reason, string? message, long? observedGeneration, System.DateTimeOffset now) -> bool
+static Evariops.Kubernetes.Operators.CrdInstallerOptions.operator !=(Evariops.Kubernetes.Operators.CrdInstallerOptions? left, Evariops.Kubernetes.Operators.CrdInstallerOptions? right) -> bool
+static Evariops.Kubernetes.Operators.CrdInstallerOptions.operator ==(Evariops.Kubernetes.Operators.CrdInstallerOptions? left, Evariops.Kubernetes.Operators.CrdInstallerOptions? right) -> bool
 static Evariops.Kubernetes.Operators.EntityRuntimeOptions.Default.get -> Evariops.Kubernetes.Operators.EntityRuntimeOptions!
 static Evariops.Kubernetes.Operators.EntityRuntimeOptions.operator !=(Evariops.Kubernetes.Operators.EntityRuntimeOptions? left, Evariops.Kubernetes.Operators.EntityRuntimeOptions? right) -> bool
 static Evariops.Kubernetes.Operators.EntityRuntimeOptions.operator ==(Evariops.Kubernetes.Operators.EntityRuntimeOptions? left, Evariops.Kubernetes.Operators.EntityRuntimeOptions? right) -> bool
