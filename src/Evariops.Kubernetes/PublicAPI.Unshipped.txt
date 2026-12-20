@@ -3,6 +3,102 @@ const Evariops.Kubernetes.Coordination.LeadershipTerm.TransitionBits = 20 -> int
 const Evariops.Kubernetes.Operators.Conditions.False = "False" -> string!
 const Evariops.Kubernetes.Operators.Conditions.True = "True" -> string!
 const Evariops.Kubernetes.Operators.Conditions.Unknown = "Unknown" -> string!
+Evariops.Kubernetes.Admission.AdmissionContext<T>
+Evariops.Kubernetes.Admission.AdmissionContext<T>.DryRun.get -> bool
+Evariops.Kubernetes.Admission.AdmissionContext<T>.Object.get -> T?
+Evariops.Kubernetes.Admission.AdmissionContext<T>.OldObject.get -> T?
+Evariops.Kubernetes.Admission.AdmissionContext<T>.Operation.get -> Evariops.Kubernetes.Admission.AdmissionOperation
+Evariops.Kubernetes.Admission.AdmissionContext<T>.Request.get -> Evariops.Kubernetes.Admission.AdmissionRequest!
+Evariops.Kubernetes.Admission.AdmissionContext<T>.User.get -> Evariops.Kubernetes.Models.V1UserInfo?
+Evariops.Kubernetes.Admission.AdmissionHandler
+Evariops.Kubernetes.Admission.AdmissionKind
+Evariops.Kubernetes.Admission.AdmissionKind.AdmissionKind() -> void
+Evariops.Kubernetes.Admission.AdmissionKind.Group.get -> string?
+Evariops.Kubernetes.Admission.AdmissionKind.Group.set -> void
+Evariops.Kubernetes.Admission.AdmissionKind.Kind.get -> string?
+Evariops.Kubernetes.Admission.AdmissionKind.Kind.set -> void
+Evariops.Kubernetes.Admission.AdmissionKind.Version.get -> string?
+Evariops.Kubernetes.Admission.AdmissionKind.Version.set -> void
+Evariops.Kubernetes.Admission.AdmissionMutator<T>
+Evariops.Kubernetes.Admission.AdmissionOperation
+Evariops.Kubernetes.Admission.AdmissionOperation.Connect = 3 -> Evariops.Kubernetes.Admission.AdmissionOperation
+Evariops.Kubernetes.Admission.AdmissionOperation.Create = 0 -> Evariops.Kubernetes.Admission.AdmissionOperation
+Evariops.Kubernetes.Admission.AdmissionOperation.Delete = 2 -> Evariops.Kubernetes.Admission.AdmissionOperation
+Evariops.Kubernetes.Admission.AdmissionOperation.Update = 1 -> Evariops.Kubernetes.Admission.AdmissionOperation
+Evariops.Kubernetes.Admission.AdmissionRequest
+Evariops.Kubernetes.Admission.AdmissionRequest.AdmissionRequest() -> void
+Evariops.Kubernetes.Admission.AdmissionRequest.DryRun.get -> bool?
+Evariops.Kubernetes.Admission.AdmissionRequest.DryRun.set -> void
+Evariops.Kubernetes.Admission.AdmissionRequest.Kind.get -> Evariops.Kubernetes.Admission.AdmissionKind?
+Evariops.Kubernetes.Admission.AdmissionRequest.Kind.set -> void
+Evariops.Kubernetes.Admission.AdmissionRequest.Name.get -> string?
+Evariops.Kubernetes.Admission.AdmissionRequest.Name.set -> void
+Evariops.Kubernetes.Admission.AdmissionRequest.Namespace.get -> string?
+Evariops.Kubernetes.Admission.AdmissionRequest.Namespace.set -> void
+Evariops.Kubernetes.Admission.AdmissionRequest.Object.get -> Evariops.Kubernetes.Models.RawJson?
+Evariops.Kubernetes.Admission.AdmissionRequest.Object.set -> void
+Evariops.Kubernetes.Admission.AdmissionRequest.OldObject.get -> Evariops.Kubernetes.Models.RawJson?
+Evariops.Kubernetes.Admission.AdmissionRequest.OldObject.set -> void
+Evariops.Kubernetes.Admission.AdmissionRequest.Operation.get -> string?
+Evariops.Kubernetes.Admission.AdmissionRequest.Operation.set -> void
+Evariops.Kubernetes.Admission.AdmissionRequest.Resource.get -> Evariops.Kubernetes.Admission.AdmissionResource?
+Evariops.Kubernetes.Admission.AdmissionRequest.Resource.set -> void
+Evariops.Kubernetes.Admission.AdmissionRequest.SubResource.get -> string?
+Evariops.Kubernetes.Admission.AdmissionRequest.SubResource.set -> void
+Evariops.Kubernetes.Admission.AdmissionRequest.Uid.get -> string?
+Evariops.Kubernetes.Admission.AdmissionRequest.Uid.set -> void
+Evariops.Kubernetes.Admission.AdmissionRequest.UserInfo.get -> Evariops.Kubernetes.Models.V1UserInfo?
+Evariops.Kubernetes.Admission.AdmissionRequest.UserInfo.set -> void
+Evariops.Kubernetes.Admission.AdmissionResource
+Evariops.Kubernetes.Admission.AdmissionResource.AdmissionResource() -> void
+Evariops.Kubernetes.Admission.AdmissionResource.Group.get -> string?
+Evariops.Kubernetes.Admission.AdmissionResource.Group.set -> void
+Evariops.Kubernetes.Admission.AdmissionResource.Resource.get -> string?
+Evariops.Kubernetes.Admission.AdmissionResource.Resource.set -> void
+Evariops.Kubernetes.Admission.AdmissionResource.Version.get -> string?
+Evariops.Kubernetes.Admission.AdmissionResource.Version.set -> void
+Evariops.Kubernetes.Admission.AdmissionResponse
+Evariops.Kubernetes.Admission.AdmissionResponse.AdmissionResponse() -> void
+Evariops.Kubernetes.Admission.AdmissionResponse.Allowed.get -> bool
+Evariops.Kubernetes.Admission.AdmissionResponse.Allowed.set -> void
+Evariops.Kubernetes.Admission.AdmissionResponse.Patch.get -> byte[]?
+Evariops.Kubernetes.Admission.AdmissionResponse.Patch.set -> void
+Evariops.Kubernetes.Admission.AdmissionResponse.PatchType.get -> string?
+Evariops.Kubernetes.Admission.AdmissionResponse.PatchType.set -> void
+Evariops.Kubernetes.Admission.AdmissionResponse.Status.get -> Evariops.Kubernetes.Models.V1Status?
+Evariops.Kubernetes.Admission.AdmissionResponse.Status.set -> void
+Evariops.Kubernetes.Admission.AdmissionResponse.Uid.get -> string?
+Evariops.Kubernetes.Admission.AdmissionResponse.Uid.set -> void
+Evariops.Kubernetes.Admission.AdmissionResponse.Warnings.get -> System.Collections.Generic.List<string!>?
+Evariops.Kubernetes.Admission.AdmissionResponse.Warnings.set -> void
+Evariops.Kubernetes.Admission.AdmissionReview
+Evariops.Kubernetes.Admission.AdmissionReview.AdmissionReview() -> void
+Evariops.Kubernetes.Admission.AdmissionReview.ApiVersion.get -> string?
+Evariops.Kubernetes.Admission.AdmissionReview.ApiVersion.set -> void
+Evariops.Kubernetes.Admission.AdmissionReview.Kind.get -> string?
+Evariops.Kubernetes.Admission.AdmissionReview.Kind.set -> void
+Evariops.Kubernetes.Admission.AdmissionReview.Request.get -> Evariops.Kubernetes.Admission.AdmissionRequest?
+Evariops.Kubernetes.Admission.AdmissionReview.Request.set -> void
+Evariops.Kubernetes.Admission.AdmissionReview.Response.get -> Evariops.Kubernetes.Admission.AdmissionResponse?
+Evariops.Kubernetes.Admission.AdmissionReview.Response.set -> void
+Evariops.Kubernetes.Admission.AdmissionReviewException
+Evariops.Kubernetes.Admission.AdmissionReviewException.AdmissionReviewException() -> void
+Evariops.Kubernetes.Admission.AdmissionReviewException.AdmissionReviewException(string! message) -> void
+Evariops.Kubernetes.Admission.AdmissionReviewException.AdmissionReviewException(string! message, System.Exception! innerException) -> void
+Evariops.Kubernetes.Admission.AdmissionValidator<T>
+Evariops.Kubernetes.Admission.AdmissionVerdict
+Evariops.Kubernetes.Admission.AdmissionVerdict.AdmissionVerdict() -> void
+Evariops.Kubernetes.Admission.AdmissionVerdict.AdmissionVerdict(bool Allowed, string? Message = null, int Code = 403, System.Collections.Generic.IReadOnlyList<string!>? Warnings = null) -> void
+Evariops.Kubernetes.Admission.AdmissionVerdict.Allowed.get -> bool
+Evariops.Kubernetes.Admission.AdmissionVerdict.Allowed.init -> void
+Evariops.Kubernetes.Admission.AdmissionVerdict.Code.get -> int
+Evariops.Kubernetes.Admission.AdmissionVerdict.Code.init -> void
+Evariops.Kubernetes.Admission.AdmissionVerdict.Deconstruct(out bool Allowed, out string? Message, out int Code, out System.Collections.Generic.IReadOnlyList<string!>? Warnings) -> void
+Evariops.Kubernetes.Admission.AdmissionVerdict.Equals(Evariops.Kubernetes.Admission.AdmissionVerdict other) -> bool
+Evariops.Kubernetes.Admission.AdmissionVerdict.Message.get -> string?
+Evariops.Kubernetes.Admission.AdmissionVerdict.Message.init -> void
+Evariops.Kubernetes.Admission.AdmissionVerdict.Warnings.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Evariops.Kubernetes.Admission.AdmissionVerdict.Warnings.init -> void
 Evariops.Kubernetes.Certificates.CertificateAuthority
 Evariops.Kubernetes.Certificates.CertificateAuthority.Certificate.get -> System.Security.Cryptography.X509Certificates.X509Certificate2!
 Evariops.Kubernetes.Certificates.CertificateAuthority.Dispose() -> void
@@ -838,6 +934,7 @@ Evariops.Kubernetes.Pods.StatefulSetOrdinal.SetName.get -> string!
 Evariops.Kubernetes.Pods.StatefulSetOrdinal.SetName.init -> void
 Evariops.Kubernetes.Pods.StatefulSetOrdinal.StatefulSetOrdinal() -> void
 Evariops.Kubernetes.Pods.StatefulSetOrdinal.StatefulSetOrdinal(string! SetName, int Ordinal) -> void
+override Evariops.Kubernetes.Admission.AdmissionVerdict.GetHashCode() -> int
 override Evariops.Kubernetes.Certificates.LeafRequest.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Certificates.LeafRequest.GetHashCode() -> int
 override Evariops.Kubernetes.Certificates.LeafRequest.ToString() -> string!
@@ -921,6 +1018,12 @@ override Evariops.Kubernetes.Pods.PodIdentityVariables.GetHashCode() -> int
 override Evariops.Kubernetes.Pods.PodIdentityVariables.ToString() -> string!
 override Evariops.Kubernetes.Pods.StatefulSetOrdinal.GetHashCode() -> int
 override Evariops.Kubernetes.Pods.StatefulSetOrdinal.ToString() -> string!
+static Evariops.Kubernetes.Admission.AdmissionHandler.MutateAsync<T>(System.ReadOnlyMemory<byte> review, Evariops.Kubernetes.Admission.AdmissionMutator<T!>! mutator, Evariops.Kubernetes.Diagnostics.IKubernetesLog? log = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<byte[]!>
+static Evariops.Kubernetes.Admission.AdmissionHandler.ValidateAsync<T>(System.ReadOnlyMemory<byte> review, Evariops.Kubernetes.Admission.AdmissionValidator<T!>! validator, Evariops.Kubernetes.Diagnostics.IKubernetesLog? log = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<byte[]!>
+static Evariops.Kubernetes.Admission.AdmissionVerdict.Allow(params string![]! warnings) -> Evariops.Kubernetes.Admission.AdmissionVerdict
+static Evariops.Kubernetes.Admission.AdmissionVerdict.Deny(string! message, int code = 403) -> Evariops.Kubernetes.Admission.AdmissionVerdict
+static Evariops.Kubernetes.Admission.AdmissionVerdict.operator !=(Evariops.Kubernetes.Admission.AdmissionVerdict left, Evariops.Kubernetes.Admission.AdmissionVerdict right) -> bool
+static Evariops.Kubernetes.Admission.AdmissionVerdict.operator ==(Evariops.Kubernetes.Admission.AdmissionVerdict left, Evariops.Kubernetes.Admission.AdmissionVerdict right) -> bool
 static Evariops.Kubernetes.Certificates.CertificateAuthority.Create(string! subject, System.TimeSpan lifetime, System.DateTimeOffset now) -> Evariops.Kubernetes.Certificates.CertificateAuthority!
 static Evariops.Kubernetes.Certificates.CertificateAuthority.FromPem(Evariops.Kubernetes.Certificates.PemPair! pem) -> Evariops.Kubernetes.Certificates.CertificateAuthority!
 static Evariops.Kubernetes.Certificates.LeafRequest.operator !=(Evariops.Kubernetes.Certificates.LeafRequest? left, Evariops.Kubernetes.Certificates.LeafRequest? right) -> bool
@@ -1056,7 +1159,11 @@ static Evariops.Kubernetes.Pods.StatefulSetOrdinal.operator !=(Evariops.Kubernet
 static Evariops.Kubernetes.Pods.StatefulSetOrdinal.operator ==(Evariops.Kubernetes.Pods.StatefulSetOrdinal left, Evariops.Kubernetes.Pods.StatefulSetOrdinal right) -> bool
 static Evariops.Kubernetes.Pods.StatefulSetOrdinal.TryParse(string? podName, out Evariops.Kubernetes.Pods.StatefulSetOrdinal ordinal) -> bool
 static readonly Evariops.Kubernetes.Operators.WorkQueue<TKey>.MaxDelay -> System.TimeSpan
+virtual Evariops.Kubernetes.Admission.AdmissionMutator<T>.Invoke(Evariops.Kubernetes.Admission.AdmissionContext<T!>! request, T! mutable, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Admission.AdmissionVerdict>
+virtual Evariops.Kubernetes.Admission.AdmissionValidator<T>.Invoke(Evariops.Kubernetes.Admission.AdmissionContext<T!>! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Admission.AdmissionVerdict>
 virtual Evariops.Kubernetes.Operators.ResourceChangeFilter<T>.Invoke(in Evariops.Kubernetes.ResourceChange<T!> change) -> bool
+~override Evariops.Kubernetes.Admission.AdmissionVerdict.Equals(object obj) -> bool
+~override Evariops.Kubernetes.Admission.AdmissionVerdict.ToString() -> string
 ~override Evariops.Kubernetes.Coordination.CasResult<TValue>.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Coordination.CasResult<TValue>.ToString() -> string
 ~override Evariops.Kubernetes.Coordination.OperationLockHolder.Equals(object obj) -> bool
