@@ -104,9 +104,11 @@ Evariops.Kubernetes.DesiredStateCache<T>.SaveAsync(T state, System.Threading.Can
 Evariops.Kubernetes.DesiredStateCache<T>.SchemaVersion.get -> int
 Evariops.Kubernetes.DesiredStateCache<T>.TryLoad(out T? state, out System.DateTimeOffset savedAt) -> bool
 Evariops.Kubernetes.Diagnostics.IKubernetesLog
+Evariops.Kubernetes.Diagnostics.IKubernetesLog.BeginObjectScope(string! kind, string? namespace, string! name) -> System.IDisposable?
 Evariops.Kubernetes.Diagnostics.IKubernetesLog.IsEnabled(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level) -> bool
 Evariops.Kubernetes.Diagnostics.IKubernetesLog.Write(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, string! category, string! message, System.Exception? exception) -> void
 Evariops.Kubernetes.Diagnostics.KubernetesLog
+Evariops.Kubernetes.Diagnostics.KubernetesLog.BeginObjectScope(string! kind, string? namespace, string! name) -> System.IDisposable?
 Evariops.Kubernetes.Diagnostics.KubernetesLog.Category.get -> string!
 Evariops.Kubernetes.Diagnostics.KubernetesLog.Debug(ref Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Debug message) -> void
 Evariops.Kubernetes.Diagnostics.KubernetesLog.Error(ref Evariops.Kubernetes.Diagnostics.KubernetesLogMessage.Error message, System.Exception? exception = null) -> void

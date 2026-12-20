@@ -345,6 +345,8 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
             }
             context.Key = key;
             context.PassId = Interlocked.Increment(ref _passes);
+            // The pass's logs, the application's included, carry the object.
+            using IDisposable? scope = _log.BeginObjectScope(_kind, key.Namespace, key.Name);
             context.CancellationToken = deadline.Start(cancellationToken);
             long started = Stopwatch.GetTimestamp();
             bool success = false;

@@ -18,6 +18,13 @@ public readonly struct KubernetesLog(IKubernetesLog log, string category)
     /// <returns>Whether messages of this level reach the log.</returns>
     public bool IsEnabled(KubernetesLogLevel level) => Log.IsEnabled(level);
 
+    /// <summary>Opens the scope of work on one object (<see cref="IKubernetesLog.BeginObjectScope"/>).</summary>
+    /// <param name="kind">The object's kind.</param>
+    /// <param name="namespace">Its namespace; <see langword="null"/> when cluster-scoped.</param>
+    /// <param name="name">Its name.</param>
+    /// <returns>The scope, or <see langword="null"/>.</returns>
+    public IDisposable? BeginObjectScope(string kind, string? @namespace, string name) => Log.BeginObjectScope(kind, @namespace, name);
+
     /// <summary>Writes a message, formatted only if its level is enabled.</summary>
     /// <param name="level">The level.</param>
     /// <param name="message">The message.</param>

@@ -41,6 +41,17 @@ public interface IKubernetesLog
     /// <param name="message">The message.</param>
     /// <param name="exception">The exception the message is about, if any.</param>
     void Write(KubernetesLogLevel level, string category, string message, Exception? exception);
+
+    /// <summary>
+    /// Opens the scope of work on one object (a reconcile pass): what is logged in it, by the packages or by the
+    /// application, carries the object, as <c>k8s.kind</c>, <c>k8s.namespace</c> and <c>k8s.name</c>. Dispose it when the
+    /// work ends. A log without scopes returns <see langword="null"/>, and nothing is allocated.
+    /// </summary>
+    /// <param name="kind">The object's kind.</param>
+    /// <param name="namespace">Its namespace; <see langword="null"/> when cluster-scoped.</param>
+    /// <param name="name">Its name.</param>
+    /// <returns>The scope, or <see langword="null"/>.</returns>
+    IDisposable? BeginObjectScope(string kind, string? @namespace, string name) => null;
 }
 
 /// <summary>A log that writes nothing.</summary>

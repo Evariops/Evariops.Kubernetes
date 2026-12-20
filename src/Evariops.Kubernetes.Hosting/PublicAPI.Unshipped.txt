@@ -9,6 +9,7 @@ Evariops.Kubernetes.Hosting.LeaderScope
 Evariops.Kubernetes.Hosting.LeaderScope.Beat() -> void
 Evariops.Kubernetes.Hosting.LeaderScope.Term.get -> Evariops.Kubernetes.Coordination.LeadershipTerm?
 Evariops.Kubernetes.Hosting.LoggerKubernetesLog
+Evariops.Kubernetes.Hosting.LoggerKubernetesLog.BeginObjectScope(string! kind, string? namespace, string! name) -> System.IDisposable?
 Evariops.Kubernetes.Hosting.LoggerKubernetesLog.IsEnabled(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level) -> bool
 Evariops.Kubernetes.Hosting.LoggerKubernetesLog.LoggerKubernetesLog(Microsoft.Extensions.Logging.ILoggerFactory! factory) -> void
 Evariops.Kubernetes.Hosting.LoggerKubernetesLog.Write(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, string! category, string! message, System.Exception? exception) -> void
