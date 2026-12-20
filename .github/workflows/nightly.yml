@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read
 
+# One nightly at a time: a manual run waits for the scheduled one instead of racing it for the cache it writes.
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
 env:
   DOTNET_NOLOGO: "1"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
