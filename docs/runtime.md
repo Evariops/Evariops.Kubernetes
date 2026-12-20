@@ -111,8 +111,9 @@ informer is shared per resource, scope and selectors, per client; the last holde
 - **One lease, one scope.** The runtimes, the reconcilers, the owned-resource watches and the leader-scoped services start
   when the lease is taken and stop together when it is lost.
 - **Fail-stop on loss.** A process that loses its lease never campaigns again in-process: readiness falls first, then the
-  application stops, then the process exits after `ForcedExitAfter` if the stop stalls. Kubernetes restarts the pod, which
-  campaigns with a clean slate. The window between the API server's view of the lease and the process's is documented,
+  application stops, then the process exits after `ForcedExitAfter` if the stop stalls. It exits with code 3 (1 when a
+  part of the operator ended on its own, 0 when it was asked to stop), so the pod shows why. Kubernetes restarts the
+  container, which campaigns with a clean slate. The window between the API server's view of the lease and the process's is documented,
   not denied: writes to the API are guarded by their preconditions (`resourceVersion`, `uid`), not by the term.
 - **The leader stops leading on its own clock**: `RenewDeadline` after the instant it took before its last successful
   renewal, between two renewals too.

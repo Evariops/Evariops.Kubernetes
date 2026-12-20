@@ -31,6 +31,16 @@ internal sealed class OperatorState(OperatorOptions options)
     /// <summary>How the process exits by force; replaced in tests.</summary>
     public Action<int> Exit { get; set; } = Environment.Exit;
 
+    /// <summary>
+    /// The exit code of the process (<c>RunOperatorAsync</c>): 0 when it was asked to stop, 1 when a part ended on its own,
+    /// 3 when the leadership was lost. The pod shows why its container stopped: Completed, or Error and its code.
+    /// </summary>
+    public int ExitCode { get; set; }
+
+    public const int PartEndedCode = 1;
+
+    public const int LeadershipLostCode = 3;
+
     public bool InstalledCrd(ResourceDescriptor descriptor)
     {
         foreach (Models.V1CustomResourceDefinition crd in Options.Crds ?? [])
@@ -313,6 +323,7 @@ internal sealed class OperatorHost(IServiceProvider services, OperatorState stat
             return;
         }
         state.Stopping = true;
+        state.ExitCode = OperatorState.PartEndedCode;
         HostLog.PartEnded(logger, part.Name, exception);
         lifetime.StopApplication();
     }
@@ -324,6 +335,7 @@ internal sealed class OperatorHost(IServiceProvider services, OperatorState stat
             return;
         }
         state.Stopping = true;
+        state.ExitCode = OperatorState.LeadershipLostCode;
         TimeSpan delay = state.Options.ExitDelay;
         HostLog.LeadershipLost(logger, delay);
         lifetime.StopApplication();
@@ -336,7 +348,7 @@ internal sealed class OperatorHost(IServiceProvider services, OperatorState stat
         if (!_stopped)
         {
             HostLog.ForcedExit(logger, delay);
-            state.Exit(1);
+            state.Exit(OperatorState.LeadershipLostCode);
         }
     }
 

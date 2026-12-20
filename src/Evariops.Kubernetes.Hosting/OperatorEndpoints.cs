@@ -129,7 +129,10 @@ public static class OperatorApplication
     /// </summary>
     /// <param name="host">The built host.</param>
     /// <param name="args">The program's arguments.</param>
-    /// <returns>The exit code.</returns>
+    /// <returns>
+    /// The exit code: 0 when the host was asked to stop (SIGTERM), 1 when a part of the operator ended on its own, 3 when
+    /// the leadership was lost; for <c>generate</c> and <c>drain</c>, theirs.
+    /// </returns>
     public static async Task<int> RunOperatorAsync(this IHost host, string[] args)
     {
         ArgumentNullException.ThrowIfNull(host);
@@ -152,8 +155,10 @@ public static class OperatorApplication
             };
             return OperatorManifests.Generate(args, manifests) ?? 2;
         }
+        // Read before the run: RunAsync disposes the host as it returns.
+        OperatorState? operatorState = host.Services.GetService<OperatorState>();
         await host.RunAsync().ConfigureAwait(false);
-        return 0;
+        return operatorState?.ExitCode ?? 0;
     }
 
     private static List<WebhookManifest> Webhooks(OperatorState state)
