@@ -1,8 +1,8 @@
 # The operator engine: what is carried over
 
-The engine of `Evariops.Kubernetes.Operators` (PLAN L4) replaces the runtimes that mssql-operator and Garnet.Operator
-share: 28 files with the same names, forked from one origin and patched apart since. This document lists, file by
-file, the behaviors kept from each side. What is carried over is their union. Markers are the projects' own: `PLAN F`
+The engine of `Evariops.Kubernetes.Operators` (PLAN L4, L5) replaces the runtimes that mssql-operator and Garnet.Operator
+share (28 files with the same names, forked from one origin and patched apart since) and spdk-csi's Observe → Decide →
+Act host. This document lists, file by file, the behaviors kept from each side. What is carried over is their union. Markers are the projects' own: `PLAN F`
 and `PLAN E` in mssql-operator (Garnet carries the same markers for the parts it took from mssql), `O-xx` and
 `spec 06 Mx` in Garnet.Operator, `SPEC-xx` in spdk-csi.
 
@@ -93,6 +93,34 @@ Added by the plan:
 - The leadership is checked again before the action and before the publication (spdk-csi), not only when the workers
   start.
 - A schema gate per runtime instance (F7): a runtime waits for its CRD only if the application asks it to.
+
+## Reconciler (Observe → Decide → Act)
+
+From spdk-csi's `ReconcilerHost`, the second model of the engine, for logic that decides from several objects:
+
+- A pass observes (the only reads), decides (a pure function of the observation), acts at most once, then publishes.
+- The leadership is checked again before the action and before the publication, not only when the workers start.
+- Only the transitions of a key's verdict are logged, and a blockage that lasts is logged once, as a warning.
+- A pass that throws comes back after its backoff, capped at 10 s, under any resync.
+- Keys idle for 6 h are forgotten: their trace, their budget, their failures.
+- The span of a pass continues the trace of the change that caused it (`TraceStamp`).
+
+Changed on the way:
+
+- The blockers are the application's type (`TBlocker`), and `IsSettled(TBlocker)` says which ones are a stable state,
+  in place of spdk's domain enumeration and its `IsStuckWorthy(string)`.
+- `Verdict` is a struct; each key's trace is a ring allocated once. A pass that does nothing allocates nothing.
+- Two verdicts are the same transition when they say the same thing: a different `RequeueAfter` is not a transition.
+- Everything runs on the work queue above (damping, backoff, urgent lane) instead of a channel and dictionaries of its
+  own.
+- A follower's workers wait for the leadership before they take a key, and a key taken just before a loss is given
+  back. spdk parked each key on a timer instead.
+- `LeaderGatedService`, the loop that runs only while leading, did not exist under that name in spdk-csi, where some
+  thirty loops checked the leadership by hand. It is the core of the hosting's leader-scoped services.
+- `CacheEdgeSource` wakes the keys of an object's state before and after a change: an object that changes owner wakes
+  both. `ChangeRelay` serves a cache's changes from a task of its own (spdk's RT-5), so that a slow subscriber does not
+  delay the others; `FutileActionBreaker` stops an action that keeps failing, or keeps having no effect, on the same
+  target.
 
 ## Hosting under the leadership
 

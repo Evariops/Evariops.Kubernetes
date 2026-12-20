@@ -1,25 +1,37 @@
 # Evariops.Kubernetes
 
 Building blocks for Kubernetes operators, agents and data planes on .NET 10 and 11, written for Native AOT: a typed
-client with no reflection, the models of the Kubernetes API, custom resources described by attributes, and a fake API
-server to test against. No dependency outside the Evariops libraries: JSON goes through
-[Evariops.Formats.SimdJson](https://github.com/Evariops/Evariops.Formats).
+client with no reflection, the models of the Kubernetes API, custom resources described by attributes, informers, an
+operator engine in two models, coordination, hosting, and a fake API server to test against. No dependency outside the
+Evariops libraries: JSON goes through [Evariops.Formats.SimdJson](https://github.com/Evariops/Evariops.Formats).
 
-> **Status: under construction.** The road to 0.1.0 goes through previews (`0.1.0-preview.N`). Until 0.1.0 the API
-> can change between previews. The client and the testing package below are usable today. Watches, informers and the
-> operator engine are next.
+> **Status: preview.** The road to 0.1.0 goes through previews (`0.1.0-preview.N`). Until 0.1.0 the API can change
+> between previews.
 
 ## Packages
 
 | Package | What it holds |
 |---|---|
-| `Evariops.Kubernetes.Client` | Connection (in-cluster, kubeconfig, `exec` credential plugins), the typed verbs, patches, server-side apply, optimistic updates, the models, `CustomResource<TSpec, TStatus>` and its generator, errors, rate limiting, logging, traces and metrics. |
-| `Evariops.Kubernetes` | The operator's building blocks, on top of the client (under construction). |
-| `Evariops.Kubernetes.Hosting` | Integration with the .NET generic host and ASP.NET Core (under construction). |
-| `Evariops.Kubernetes.Testing` | `FakeApiServer` under the real client, `ManualTimeProvider`, `KubeApiErrors`, `FakeServiceAccount`, `TargetGuard`. Independent of the test framework. |
+| `Evariops.Kubernetes.Client` | Connection (in-cluster, kubeconfig, `exec` credential plugins, impersonation), the typed verbs, patches, server-side apply, optimistic updates, exec and eviction, watches and informers, the models, `CustomResource<TSpec, TStatus>` and its generator, errors, rate limiting, logging, traces and metrics. |
+| `Evariops.Kubernetes` | The operator engine (per entity, and Observe → Decide → Act), the work queue, status writing, finalizers, conditions, Events, owned resources; leader election, leases, fencing, compare-and-swap; admission; certificates and CSRs; pod helpers and drain; the CRD schema generator and the manifests. |
+| `Evariops.Kubernetes.Hosting` | The .NET host and ASP.NET Core: `AddOperator`, health endpoints, webhooks, drain at `preStop`, the serving certificate, the `generate` verb. |
+| `Evariops.Kubernetes.Testing` | `FakeApiServer` under the real client, `ManualTimeProvider`, `ReconcileDriver`, `FakeLeadership`, `TargetGuard`, the helpers of a suite against a real cluster, the boundary audit. Independent of the test framework. |
 
 The library imposes nothing on the cluster. It creates no CRD, no namespace, no label and no annotation of its own:
-every name written to the cluster is the application's.
+every name written to the cluster is the application's ([boundary](docs/boundary.md)).
+
+## Documentation
+
+| Document | For |
+|---|---|
+| [Guide](docs/guide.md) | Building a client, custom resources, an operator in either model, and what surrounds it |
+| [Runtime guarantees](docs/runtime.md) | What the library promises while it runs: watches, queues, leases, status writes |
+| [Testing](docs/testing.md) | The fake API server, driving passes, suites against a real cluster |
+| [Analyzers](docs/analyzers.md) | The rules that come with the packages, and how to say a risk is meant |
+| [Boundary](docs/boundary.md) | What the library decides and what your application decides |
+| [Migrating from KubernetesClient](docs/migration.md) | Calls, types and behaviors, side by side |
+| [Performance](docs/performance.md) | Allocation budgets, binary sizes, latencies, measured |
+| [Design](docs/design.md) | What the engine carries over from the operators it replaces |
 
 ## The client
 
