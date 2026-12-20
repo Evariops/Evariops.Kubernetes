@@ -113,6 +113,12 @@ public sealed record OperatorManifestOptions
 
     /// <summary>API Priority and Fairness for the operator's requests (<c>apf.yaml</c>); <see langword="null"/> for none.</summary>
     public ApiPriority? ApiPriority { get; init; }
+
+    /// <summary>
+    /// The Secrets the kubelet pulls the image with, by name, in the operator's namespace: an image in a private registry.
+    /// The chart's <c>imagePullSecrets</c> value, which defaults to these.
+    /// </summary>
+    public IReadOnlyList<string> ImagePullSecrets { get; init; } = [];
 }
 
 /// <summary>
@@ -206,7 +212,7 @@ public static class OperatorManifests
 
     /// <summary>
     /// A Helm chart of the same: <c>Chart.yaml</c>, typed <c>values.yaml</c> (image, replicas, resources, nodeSelector,
-    /// tolerations), the CRDs under <c>crds/</c>, the rest under <c>templates/</c>, in the release's namespace.
+    /// tolerations, imagePullSecrets), the CRDs under <c>crds/</c>, the rest under <c>templates/</c>, in the release's namespace.
     /// </summary>
     /// <param name="options">The operator.</param>
     /// <param name="chartVersion">The chart's version.</param>
@@ -227,6 +233,18 @@ public static class OperatorManifests
         values.Append("replicas: ").Append(options.Replicas.ToString(CultureInfo.InvariantCulture)).Append('\n');
         values.Append("resources:\n").Append(Indent(YamlWriter.Write(options.Resources), 2));
         values.Append("nodeSelector: {}\ntolerations: []\n");
+        if (options.ImagePullSecrets.Count == 0)
+        {
+            values.Append("imagePullSecrets: []\n");
+        }
+        else
+        {
+            values.Append("imagePullSecrets:\n");
+            foreach (string secret in options.ImagePullSecrets)
+            {
+                values.Append("  - name: ").Append(YamlWriter.Scalar(secret)).Append('\n');
+            }
+        }
         files["values.yaml"] = values.ToString();
         foreach (V1CustomResourceDefinition crd in Crds(options))
         {
@@ -542,6 +560,7 @@ public static class OperatorManifests
     private const string ResourcesSentinel = "evk-chart-block-resources";
     private const string NodeSelectorSentinel = "evk-chart-block-nodeSelector";
     private const string TolerationsSentinel = "evk-chart-block-tolerations";
+    private const string PullSecretsSentinel = "evk-chart-block-imagePullSecrets";
 
     /// <summary>
     /// A Deployment hardened by default: not root, no privilege escalation, every capability dropped, a read-only root
@@ -605,9 +624,11 @@ public static class OperatorManifests
             SecurityContext = new V1PodSecurityContext { RunAsNonRoot = true, SeccompProfile = new V1SeccompProfile { Type = "RuntimeDefault" } },
             Containers = [container],
             Volumes = WebhookSecret(options) is { } secret ? [new V1Volume { Name = "webhook-certs", Secret = new V1SecretVolumeSource { SecretName = secret } }] : null,
-            // The chart's nodeSelector and tolerations come from its values, written in place of these sentinels.
+            ImagePullSecrets = !chart && options.ImagePullSecrets.Count > 0 ? PullSecrets(options.ImagePullSecrets) : null,
+            // The chart's nodeSelector, tolerations and pull secrets come from its values, written in place of these sentinels.
             Hostname = chart ? NodeSelectorSentinel : null,
             Subdomain = chart ? TolerationsSentinel : null,
+            SchedulerName = chart ? PullSecretsSentinel : null,
         };
         return new V1Deployment
         {
@@ -619,6 +640,16 @@ public static class OperatorManifests
                 Template = new V1PodTemplateSpec { Metadata = new V1ObjectMeta { Labels = labels }, Spec = pod },
             },
         };
+    }
+
+    private static List<V1LocalObjectReference> PullSecrets(IReadOnlyList<string> names)
+    {
+        var references = new List<V1LocalObjectReference>(names.Count);
+        foreach (string name in names)
+        {
+            references.Add(new V1LocalObjectReference { Name = name });
+        }
+        return references;
     }
 
     private static V1EnvVar FieldRef(string name, string path)
@@ -665,6 +696,12 @@ public static class OperatorManifests
             if (line.EndsWith(": " + TolerationsSentinel, StringComparison.Ordinal))
             {
                 text.Append(' ', indent).Append("{{- with .Values.tolerations }}\n").Append(' ', indent).Append("tolerations:\n")
+                    .Append(' ', indent + 2).Append("{{- toYaml . | nindent ").Append(indent + 2).Append(" }}\n").Append(' ', indent).Append("{{- end }}\n");
+                continue;
+            }
+            if (line.EndsWith(": " + PullSecretsSentinel, StringComparison.Ordinal))
+            {
+                text.Append(' ', indent).Append("{{- with .Values.imagePullSecrets }}\n").Append(' ', indent).Append("imagePullSecrets:\n")
                     .Append(' ', indent + 2).Append("{{- toYaml . | nindent ").Append(indent + 2).Append(" }}\n").Append(' ', indent).Append("{{- end }}\n");
                 continue;
             }

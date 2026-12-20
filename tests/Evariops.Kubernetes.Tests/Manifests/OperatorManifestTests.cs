@@ -191,7 +191,13 @@ public sealed class OperatorManifestTests : IDisposable
         {
             Assert.Skip("helm is not installed");
         }
-        OperatorManifestOptions options = Options(clusterWide) with { Webhooks = [GadgetWebhook], CertManager = new CertManagerCertificate(), ApiPriority = new ApiPriority() };
+        OperatorManifestOptions options = Options(clusterWide) with
+        {
+            Webhooks = [GadgetWebhook],
+            CertManager = new CertManagerCertificate(),
+            ApiPriority = new ApiPriority(),
+            ImagePullSecrets = ["registry-credentials"],
+        };
         foreach (KeyValuePair<string, string> file in OperatorManifests.HelmChart(options))
         {
             string path = Path.Combine(_directory, file.Key);
@@ -204,11 +210,14 @@ public sealed class OperatorManifestTests : IDisposable
         IReadOnlyDictionary<string, string> files = OperatorManifests.Files(options);
         Assert.Empty(ManifestDrift.CompareYaml("chart", files["deployment.yaml"] + files["rbac.yaml"] + files["webhooks.yaml"] + files["certificates.yaml"] + files["apf.yaml"], rendered));
 
-        string custom = Helm($"template gadgets {_directory} --namespace other --set replicas=3 --set image.tag=2.0.0 --set nodeSelector.disk=ssd");
+        // The default pull secret is the manifests' (the comparison above); a value replaces it.
+        Assert.Equal("registry-credentials", YamlManifests.Read<V1Deployment>(rendered).Single(d => d.Kind == "Deployment").Spec!.Template!.Spec!.ImagePullSecrets!.Single().Name);
+        string custom = Helm($"template gadgets {_directory} --namespace other --set replicas=3 --set image.tag=2.0.0 --set nodeSelector.disk=ssd --set imagePullSecrets[0].name=mirror");
         V1Deployment deployment = YamlManifests.Read<V1Deployment>(custom).Single(d => d.Kind == "Deployment");
         Assert.Equal((3, "other"), (deployment.Spec!.Replicas, deployment.Metadata!.Namespace));
         Assert.Equal("registry.example.com/gadgets-operator:2.0.0", deployment.Spec.Template!.Spec!.Containers![0].Image);
         Assert.Equal("ssd", deployment.Spec.Template.Spec.NodeSelector!["disk"]);
+        Assert.Equal("mirror", deployment.Spec.Template.Spec.ImagePullSecrets!.Single().Name);
         V1ValidatingWebhookConfiguration configuration = YamlManifests.Read<V1ValidatingWebhookConfiguration>(custom).Single(d => d.Kind == "ValidatingWebhookConfiguration");
         Assert.Equal(clusterWide ? "gadgets-operator" : "gadgets-operator-other", configuration.Metadata!.Name);
         Assert.Equal("other", configuration.Webhooks![0].ClientConfig!.Service!.Namespace);
