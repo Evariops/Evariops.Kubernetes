@@ -72,3 +72,16 @@ public sealed record DeleteOptions
     /// <summary>Validates the delete without performing it.</summary>
     public bool DryRun { get; init; }
 }
+
+/// <summary>What an eviction did.</summary>
+public enum EvictionResult
+{
+    /// <summary>The pod is being deleted.</summary>
+    Evicted,
+
+    /// <summary>A PodDisruptionBudget does not allow it now (429): try again later.</summary>
+    Blocked,
+
+    /// <summary>The pod was gone already.</summary>
+    Gone,
+}

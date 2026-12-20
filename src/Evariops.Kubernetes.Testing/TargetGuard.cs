@@ -40,6 +40,33 @@ public static class TargetGuard
         /// <summary>Whether the suite has a target.</summary>
         public bool HasTarget => Verdict is Verdict.InCluster or Verdict.ExplicitContext;
 
+        /// <summary>
+        /// The arguments that pin a <c>kubectl</c> started by the suite (a port-forward, a debug) to the same target: a
+        /// subprocess left to itself follows the active context, which may be another cluster. None in a pod.
+        /// </summary>
+        /// <returns>The arguments: <c>--kubeconfig</c> when <c>KUBECONFIG</c> names one, and <c>--context</c>.</returns>
+        /// <exception cref="InvalidOperationException">The decision has no target; the message says why.</exception>
+        public IReadOnlyList<string> KubectlArguments()
+        {
+            switch (Verdict)
+            {
+                case Verdict.InCluster:
+                    return [];
+                case Verdict.ExplicitContext:
+                    var arguments = new List<string>();
+                    if (Environment.GetEnvironmentVariable("KUBECONFIG") is { Length: > 0 } kubeconfig)
+                    {
+                        arguments.Add("--kubeconfig");
+                        arguments.Add(kubeconfig);
+                    }
+                    arguments.Add("--context");
+                    arguments.Add(Context!);
+                    return arguments;
+                default:
+                    throw new InvalidOperationException(Message);
+            }
+        }
+
         /// <summary>The connection to the target.</summary>
         /// <returns>The options.</returns>
         /// <exception cref="InvalidOperationException">The decision has no target; the message says why.</exception>

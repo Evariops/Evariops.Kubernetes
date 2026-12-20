@@ -18,6 +18,9 @@
   <ItemGroup>
     <ProjectReference Include="..\Evariops.Kubernetes.Client\Evariops.Kubernetes.Client.csproj" />
     <ProjectReference Include="..\Evariops.Kubernetes\Evariops.Kubernetes.csproj" />
+    <!-- The resource generator, for the views of the resources the helpers read (Argo CD's Application). -->
+    <ProjectReference Include="..\Evariops.Kubernetes.Client.SourceGeneration\Evariops.Kubernetes.Client.SourceGeneration.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>

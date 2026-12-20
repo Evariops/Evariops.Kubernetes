@@ -167,6 +167,10 @@ Evariops.Kubernetes.Diagnostics.KubernetesTelemetry
 Evariops.Kubernetes.Diagnostics.NullKubernetesLog
 Evariops.Kubernetes.Diagnostics.NullKubernetesLog.IsEnabled(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level) -> bool
 Evariops.Kubernetes.Diagnostics.NullKubernetesLog.Write(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, string! category, string! message, System.Exception? exception) -> void
+Evariops.Kubernetes.EvictionResult
+Evariops.Kubernetes.EvictionResult.Blocked = 1 -> Evariops.Kubernetes.EvictionResult
+Evariops.Kubernetes.EvictionResult.Evicted = 0 -> Evariops.Kubernetes.EvictionResult
+Evariops.Kubernetes.EvictionResult.Gone = 2 -> Evariops.Kubernetes.EvictionResult
 Evariops.Kubernetes.IKubernetesObject
 Evariops.Kubernetes.IKubernetesObject.ApiVersion.get -> string?
 Evariops.Kubernetes.IKubernetesObject.ApiVersion.set -> void
@@ -246,6 +250,7 @@ Evariops.Kubernetes.KubernetesApi.CreateIfAbsentAsync<T>(T! resource, Evariops.K
 Evariops.Kubernetes.KubernetesApi.DeleteAsync<T>(string? ns, string! name, Evariops.Kubernetes.DeleteOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Evariops.Kubernetes.KubernetesApi.Dispose() -> void
 Evariops.Kubernetes.KubernetesApi.EnumerateAsync<T>(string? ns = null, Evariops.Kubernetes.ListOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<T!>!
+Evariops.Kubernetes.KubernetesApi.EvictAsync(string! ns, string! name, long? gracePeriodSeconds = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.EvictionResult>
 Evariops.Kubernetes.KubernetesApi.GetAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
 Evariops.Kubernetes.KubernetesApi.GetMetadataAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1PartialObjectMetadata?>
 Evariops.Kubernetes.KubernetesApi.GetScaleAsync<T>(string? ns, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1Scale?>

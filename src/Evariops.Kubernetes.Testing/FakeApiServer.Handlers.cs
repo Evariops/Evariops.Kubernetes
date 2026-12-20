@@ -20,7 +20,8 @@ public sealed partial class FakeApiServer
             return StatusResult(HttpStatusCode.NotFound, "NotFound", "the server could not find the requested resource");
         }
         bool approval = request.Subresource == "approval" && descriptor.Group == "certificates.k8s.io" && descriptor.Plural == "certificatesigningrequests";
-        if (request.Subresource is not null and not "status" and not "scale" && !approval)
+        bool eviction = request.Subresource == "eviction" && descriptor.Group.Length == 0 && descriptor.Plural == "pods";
+        if (request.Subresource is not null and not "status" and not "scale" && !approval && !eviction)
         {
             return StatusResult(HttpStatusCode.NotFound, "NotFound", $"the server could not find the requested resource ({request.Subresource})");
         }
@@ -37,6 +38,7 @@ public sealed partial class FakeApiServer
                 ("GET", null) => AsMetadata(List(descriptor, request), request, list: true),
                 ("GET", { } name) => AsMetadata(Get(descriptor, request.Namespace, name, request.Subresource), request, list: false),
                 ("POST", null) => Create(descriptor, request),
+                ("POST", { } name) when eviction => Evict(descriptor, request, name),
                 ("PUT", { } name) => Update(descriptor, request, name),
                 ("PATCH", { } name) => PatchObject(descriptor, request, name),
                 ("DELETE", { } name) => Delete(descriptor, request, name),
@@ -620,6 +622,24 @@ public sealed partial class FakeApiServer
             }
         }
         return false;
+    }
+
+    /// <summary>A pod's eviction: refused (429) when a budget blocks it (<see cref="FakeApiServer.BlockEviction"/>), a deletion otherwise.</summary>
+    private FakeResult Evict(ResourceDescriptor descriptor, FakeRequest request, string name)
+    {
+        if (!_objects.ContainsKey(new StoreKey(ResourceId(descriptor), request.Namespace, name)))
+        {
+            return NotFound(descriptor, name);
+        }
+        if (BlockEviction?.Invoke(new ResourceKey(request.Namespace, name)) == true)
+        {
+            return StatusResult(HttpStatusCode.TooManyRequests, "TooManyRequests", "Cannot evict pod as it would violate the pod's disruption budget.", descriptor, name);
+        }
+        // The eviction's body has none of what a deletion reads (preconditions, propagation): it deletes as is.
+        FakeResult deleted = Delete(descriptor, request, name);
+        return deleted.Status == HttpStatusCode.OK
+            ? new FakeResult(HttpStatusCode.Created, new JsonObject { ["kind"] = "Status", ["apiVersion"] = "v1", ["status"] = "Success" })
+            : deleted;
     }
 
     private FakeResult Delete(ResourceDescriptor descriptor, FakeRequest request, string name)

@@ -161,6 +161,9 @@ public sealed partial class FakeApiServer : HttpMessageHandler
     /// </summary>
     public bool GarbageCollection { get; set; }
 
+    /// <summary>Whether a pod's eviction is refused (429), as a PodDisruptionBudget would; none is by default.</summary>
+    public Predicate<ResourceKey>? BlockEviction { get; set; }
+
     /// <summary>Queues a fault: the next request that matches it fails as described, once.</summary>
     /// <param name="fault">The fault.</param>
     public void Inject(FakeFault fault)

@@ -402,6 +402,39 @@ public sealed partial class KubernetesApi
         return await ReadAsync<T>(response).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Evicts a pod through its <c>eviction</c> subresource, as <c>kubectl drain</c> does: the API server checks its
+    /// PodDisruptionBudgets before it deletes it.
+    /// </summary>
+    /// <param name="ns">The pod's namespace.</param>
+    /// <param name="name">The pod's name.</param>
+    /// <param name="gracePeriodSeconds">The grace period; the pod's own when left out.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>Evicted; blocked by a budget (429), to try again; or gone already.</returns>
+    /// <exception cref="KubernetesApiException">The API server refused it otherwise.</exception>
+    public async ValueTask<EvictionResult> EvictAsync(string ns, string name, long? gracePeriodSeconds = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(ns);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        var eviction = new V1Eviction
+        {
+            ApiVersion = "policy/v1",
+            Kind = "Eviction",
+            Metadata = new V1ObjectMeta { Name = name, Namespace = ns },
+            DeleteOptions = gracePeriodSeconds is null ? null : new V1DeleteOptions { GracePeriodSeconds = gracePeriodSeconds },
+        };
+        using var content = JsonBodyContent.Of(eviction);
+        using Response response = await SendAsync(HttpMethod.Post, RequestUri.Of(_server, V1Pod.Descriptor, ns, name, "eviction"), content,
+            RequestKind.Write, "create", V1Pod.Descriptor.Label("eviction"), cancellationToken).ConfigureAwait(false);
+        return response.StatusCode switch
+        {
+            HttpStatusCode.NotFound => EvictionResult.Gone,
+            HttpStatusCode.TooManyRequests => EvictionResult.Blocked,
+            _ when response.Message.IsSuccessStatusCode => EvictionResult.Evicted,
+            _ => throw await ErrorAsync(response, "EVICT", Describe(V1Pod.Descriptor, ns, name)).ConfigureAwait(false),
+        };
+    }
+
     /// <summary>Deletes an object.</summary>
     /// <typeparam name="T">The resource.</typeparam>
     /// <param name="ns">The namespace; <see langword="null"/> for a cluster-scoped resource.</param>
