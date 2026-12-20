@@ -1,0 +1,23 @@
+method	name	file	line	mode	places	calls	calls_without_caller	framed	work_ns	wait_ns	own_wait_ns	bytes	observed	cpu_samples	cpu_ns	tree_work_ns	tree_bytes	tree_cpu_samples	tree_cpu_ns
+1439	Evariops.Kubernetes.Operators.Reconciler`4.Speak	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	403	counted	1	2024245	2024245	0	7061917	0	0	0	42	0	0	7061917	0	0	0
+1440	Evariops.Kubernetes.Operators.Reconciler`4.Sweep	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	448	counted	1	2024245	2024245	0	73055521	0	0	0	438	0	0	73055521	0	0	0
+1441	Evariops.Kubernetes.Operators.Reconciler`4+KeyState.Pend	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	543	counted	1	2034245	2034245	0	25548495	0	0	0	166	0	0	25548495	0	0	0
+1443	Evariops.Kubernetes.Operators.Reconciler`4.BodyAsync	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	353	async-counted	0	2024245	2024245	0	0	0	0	0	0	0	0	0	0	0	0
+1447	Evariops.Kubernetes.Operators.Reconciler`4.PassAsync	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	296	async	1	2024245	0	2024245	1970901276	0	0	63888	11891	913	1944092749	2076567209	63888	913	1944092749
+1449	Evariops.Kubernetes.Operators.Reconciler`4.RunAsync	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	223	async	1	1	0	2	25347	763914380	0	8952	0	0	0	3055482506	106376	1376	3003150624
+1450	Evariops.Kubernetes.Operators.Reconciler`4.RunAsync (await, line 244: Task.WhenAll)	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	244	framed	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+1451	Evariops.Kubernetes.Operators.Reconciler`4.WorkerAsync	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	258	async	1	4	0	11	132354289	770566	0	33536	786	463	1059057875	3055457159	97424	1376	3003150624
+1452	Evariops.Kubernetes.Operators.Reconciler`4.WorkerAsync (await, line 258: Task.Yield)	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	258	framed	1	0	0	0	0	321487	321487	0	0	0	0	0	0	0	0
+1454	Evariops.Kubernetes.Operators.Reconciler`4.WorkerAsync (await, line 269: WorkQueue.GetAsync)	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	269	framed	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+1480	Evariops.Kubernetes.Operators.WorkQueue`1.TryTake	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	290	counted	1	2024245	2024245	0	699771388	0	0	0	4431	0	0	846502078	0	0	0
+1481	Evariops.Kubernetes.Operators.WorkQueue`1.TryTakeAfterPermit	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	308	counted	0	3	3	0	0	0	0	0	0	0	0	0	0	0	0
+1482	Evariops.Kubernetes.Operators.WorkQueue`1.TakeLocked	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	333	counted	1	2024245	2024245	0	143892413	0	0	0	918	0	0	146730690	0	0	0
+1484	Evariops.Kubernetes.Operators.WorkQueue`1.DampingWait	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	440	counted	1	2024245	2024245	0	2838277	0	0	0	16	0	0	2838277	0	0	0
+1486	Evariops.Kubernetes.Operators.WorkQueue`1.GetAsync	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	212	async-counted	1	2024245	2024242	5	33583	416026	0	0	0	0	0	33583	0	0	0
+1487	Evariops.Kubernetes.Operators.WorkQueue`1.GetAsync (await, line 216: SemaphoreSlim.WaitAsync)	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	216	framed	1	0	0	0	0	416026	416026	0	0	0	0	0	0	0	0
+1770	Program.<Main>$	bench/profiles/Program.cs#b3ee59089cb5edcd	13	async	1	1	0	2	34194	725635661	0	4808	0	0	0	3094073724	35929336	1392	3035894736
+1772	Program.<Main>$ (await, line 18: Scenarios.IdlePassesAsync)	bench/profiles/Program.cs#b3ee59089cb5edcd	18	framed	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+1789	Evariops.Kubernetes.Profiles.Scenarios.IdlePassesAsync	bench/profiles/Program.cs#b3ee59089cb5edcd	122	async	1	1	0	75	38555301	725474607	0	35818152	0	16	32744112	3094039530	35924528	1392	3035894736
+1790	Evariops.Kubernetes.Profiles.Scenarios.IdlePassesAsync (await, line 132: Task.Delay)	bench/profiles/Program.cs#b3ee59089cb5edcd	132	framed	1	0	0	0	0	725465890	725465890	0	0	0	0	0	0	0	0
+1791	Evariops.Kubernetes.Profiles.Scenarios.IdlePassesAsync (await, line 134: CancellationTokenSource.CancelAsync)	bench/profiles/Program.cs#b3ee59089cb5edcd	134	framed	1	0	0	0	0	3897	3897	0	0	0	0	0	0	0	0
+1792	Evariops.Kubernetes.Profiles.Scenarios.IdlePassesAsync (await, line 135)	bench/profiles/Program.cs#b3ee59089cb5edcd	135	framed	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0

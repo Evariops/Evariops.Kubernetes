@@ -183,6 +183,7 @@ public sealed class EventRecorder
             Truncate(reason, FieldLimit), Truncate(string.IsNullOrEmpty(action) ? reason : action, FieldLimit));
         note = Truncate(note ?? "", NoteLimit);
         DateTimeOffset now = _time.GetUtcNow();
+        bool wake;
         lock (_gate)
         {
             if (_events.TryGetValue(key, out Entry? entry))
@@ -199,9 +200,14 @@ public sealed class EventRecorder
                 entry = new Entry(key, EventName(key, Options.ReportingController), ns ?? "default", note, now);
                 _events.Add(key, entry);
             }
-            Schedule(entry, now);
+            wake = Schedule(entry, now);
         }
-        Signal();
+        // A repeat already waiting for its interval changes nothing the worker waits for: an Event storm aggregated in
+        // its window wakes nothing, writes nothing, allocates nothing.
+        if (wake)
+        {
+            Signal();
+        }
     }
 
     /// <summary>
@@ -280,20 +286,23 @@ public sealed class EventRecorder
     // ---- Scheduling, under the gate. ----
 
     /// <summary>An entry with something to write goes in the queue when its interval is over, else waits for it.</summary>
-    private void Schedule(Entry entry, DateTimeOffset now)
+    // Whether the worker has to wake: an Event ready now, or a deadline before every one it knows of.
+    private bool Schedule(Entry entry, DateTimeOffset now)
     {
         if (entry.Queued || entry.InFlight || !entry.Dirty)
         {
-            return;
+            return false;
         }
         DateTimeOffset due = entry.WrittenNote is null ? now
             : entry.LastWritten + (entry.WrittenNote == entry.Note ? Options.SeriesInterval : Options.NoteInterval);
         if (due <= now)
         {
             Enqueue(entry);
+            return true;
         }
-        else if (entry.DeferredUntil is not { } deferred || due < deferred)
+        if (entry.DeferredUntil is not { } deferred || due < deferred)
         {
+            bool earliest = !_deferred.TryPeek(out _, out long first) || due.UtcTicks < first;
             // A heap entry deferred later stays, stale: it is skipped when taken.
             if (entry.DeferredUntil is null)
             {
@@ -301,7 +310,9 @@ public sealed class EventRecorder
             }
             entry.DeferredUntil = due;
             _deferred.Enqueue(entry, due.UtcTicks);
+            return earliest;
         }
+        return false;
     }
 
     private void Enqueue(Entry entry)

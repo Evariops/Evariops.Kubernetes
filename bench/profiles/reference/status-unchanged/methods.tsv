@@ -1,0 +1,6 @@
+method	name	file	line	mode	places	calls	calls_without_caller	framed	work_ns	wait_ns	own_wait_ns	bytes	observed	cpu_samples	cpu_ns	tree_work_ns	tree_bytes	tree_cpu_samples	tree_cpu_ns
+63	Evariops.Kubernetes.KubernetesApi.StopInformers	src/Evariops.Kubernetes.Client/KubernetesApi.Informers.cs#37bdd183ac8ec19d	50	framed	1	1	0	1	3496	0	0	56	0	0	0	3496	56	0	0
+1466	Evariops.Kubernetes.Operators.StatusWriter`1.Utf8	src/Evariops.Kubernetes/Operators/StatusWriter.cs#4f987e174ebd5e79	394	framed	1	2	0	2	2855	0	0	176	0	0	0	2855	176	0	0
+1467	Evariops.Kubernetes.Operators.StatusWriter`1.WriteAsync	src/Evariops.Kubernetes/Operators/StatusWriter.cs#4f987e174ebd5e79	114	async	1	500000	358010	141990	84414313	0	0	0	0	95	95727515	84414313	0	95	95727515
+1770	Program.<Main>$	bench/profiles/Program.cs#57c9fd824cf31905	13	async	1	1	0	1	35707	0	0	4712	0	0	0	626184159	280055112	511	520233696
+1798	Evariops.Kubernetes.Profiles.Scenarios.StatusWritesAsync	bench/profiles/Program.cs#57c9fd824cf31905	138	async	1	1	0	1	541727788	0	0	280050168	0	416	424506181	626148452	280050400	511	520233696

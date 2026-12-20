@@ -18,6 +18,9 @@
     <Project Path="tests/Evariops.Kubernetes.SourceGeneration.Tests/Evariops.Kubernetes.SourceGeneration.Tests.csproj" />
     <Project Path="tests/Evariops.Kubernetes.Tests/Evariops.Kubernetes.Tests.csproj" />
   </Folder>
+  <Folder Name="/bench/">
+    <Project Path="bench/profiles/Evariops.Kubernetes.Profiles.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/AotAgent/AotAgent.csproj" />
     <Project Path="samples/AotOperator/AotOperator.csproj" />
