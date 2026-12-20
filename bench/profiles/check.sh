@@ -40,6 +40,8 @@ compare() {
     for file in "$trace"/*; do
       case $(basename "$file") in alloc-sites.tsv|cpu-stacks.tsv|README.md|windows|load.log) ;; *) cp -r "$file" "$references/$name/" ;; esac
     done
+    # The repository is public: no machine's paths in what it keeps.
+    sed -i "s#$root#<repo>#g; s#$HOME#~#g" "$references/$name"/*.json "$references/$name"/*.md
     echo "$name: recorded"
   else
     dotnet evprof diff "$references/$name" "$trace" --by bytes --fail-above "${bytes_threshold[$name]:-10%}" -n 10 || { echo "$name: more bytes than its reference"; failed=1; }
