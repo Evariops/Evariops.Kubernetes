@@ -10,6 +10,11 @@ using Evariops.Kubernetes.Operators;
 using Evariops.Kubernetes.Profiles;
 
 // The scenarios of the profiling phase (PLAN LP): profiles <scenario> [operations]. README.md gives each one's command.
+// `greetings <kubeconfig> create|update <count>` is not one: it is the load that operator.sh gives samples/AotOperator.
+if (args is ["greetings", string kubeconfig, string step, string count])
+{
+    return await GreetingLoad.RunAsync(kubeconfig, step, int.Parse(count, CultureInfo.InvariantCulture));
+}
 string scenario = args.Length > 0 ? args[0] : "";
 long operations = args.Length > 1 ? long.Parse(args[1], CultureInfo.InvariantCulture) : 0;
 long started = Stopwatch.GetTimestamp();
@@ -60,6 +65,19 @@ namespace Evariops.Kubernetes.Profiles
         /// <summary>The generation it speaks of.</summary>
         [JsonPropertyName("observedGeneration")]
         public long? ObservedGeneration { get; set; }
+    }
+
+    /// <summary>samples/AotOperator's greeting, as its load sees it.</summary>
+    [KubernetesResource(Group = "samples.evariops.io", Version = "v1", Plural = "greetings")]
+    public sealed partial class Greeting : CustomResource<GreetingSpec, GadgetStatus>;
+
+    /// <summary>What to greet with.</summary>
+    [SimdJsonSerializable]
+    public sealed partial class GreetingSpec
+    {
+        /// <summary>The message.</summary>
+        [JsonPropertyName("message")]
+        public string? Message { get; set; }
     }
 
     /// <summary>The blocker of a reconciler that has nothing to do.</summary>

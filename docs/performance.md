@@ -53,8 +53,9 @@ margin; bringing them down is the work of the profiling phase.
 
 ## Profiles
 
-Eight scenarios run under evprof in Native AOT on .NET 11 (`bench/profiles`), each against a reference that the nightly
-run compares, in bytes and in CPU. Their figures, per operation, the profiler included (it costs about 15 % of CPU):
+Nine scenarios run under evprof in Native AOT on .NET 11 (`bench/profiles`), each against a reference that the nightly
+run compares, in bytes and in CPU. Eight run against handlers in the process; the ninth is samples/AotOperator against a
+real API server (`operator.sh`). Their figures, per operation, the profiler included (it costs about 15 % of CPU):
 
 | Scenario | Time | Bytes | Where the bytes go |
 |---|--:|--:|---|
@@ -66,6 +67,8 @@ run compares, in bytes and in CPU. Their figures, per operation, the profiler in
 | Whole list of 10,000 pods | 60 ms | 3.5 B per input byte | The objects; the pages' parser is reused. |
 | Event aggregated in its window | 0.25 µs | 0 B | Nothing is written and the writer does not wake. |
 | New Event | 1.9 µs | ~1,400 B | Its entry, its name and its key; the write of those the rate allows. |
+| AotOperator reconcile, real API server (500 greetings created, then changed) | ~100 µs | ~14,200 B | A pass that writes (a ConfigMap applied, a status patched): ~18,700 B, half of it HttpClient's request and response, a fifth the objects read back, 0.6 to 0.9 KB each request's URI. A pass that only applies again: ~9,700 B. |
+| AotOperator with nothing to do (15 s) | under 1 % of a core | ~0.1 MB | The lease renewals, the watches, Kestrel. No pass. |
 
 What the profiles found and changed:
 
@@ -83,6 +86,12 @@ What they explain:
   queue does not wait. An allocation-free wait (a pooled `IValueTaskSource`) would remove it.
 - **A watch event's strings** are mostly values the previous event already had. Reading them through a pool of strings
   needs SimdJson (requested: FR-3 in Evariops.Formats' `docs/simdjson/feature-requests.md`).
+- **An operator's own write comes back.** A ConfigMap the operator applies is a change of a child it owns (`Owns`), and
+  queues its parent once more: that pass applies again and changes nothing. A change of a greeting costs three requests,
+  not two, and at the client's default rate (20 requests a second) an operator reconciles about 7 changes a second, not
+  10. This is the level-triggered contract (controller-runtime does the same): a pass never assumes its write is what
+  the cluster now holds. Leaving out a child's change written by the operator's own field manager would save the
+  request, and lose a change someone else made between two events the watch merged (after a relist).
 - **A watch storm is GC work**: the cache holds 10,000 pods and every event replaces one, so the replaced objects die old
   (476 ms of pauses in a 1.5 s storm of 200,000 events).
 
