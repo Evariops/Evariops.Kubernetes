@@ -1,0 +1,215 @@
+using Evariops.Kubernetes.Models;
+using Evariops.Kubernetes.Operators;
+using Evariops.Kubernetes.Testing;
+
+namespace Evariops.Kubernetes.Tests.Operators;
+
+/// <summary>The status writer against the fake API server (PLAN L4).</summary>
+public sealed class StatusWriterTests : IDisposable
+{
+    private const string Ns = "shop";
+    private readonly ManualTimeProvider _time = new();
+    private readonly FakeApiServer _server;
+    private readonly KubernetesApi _api;
+
+    public StatusWriterTests()
+    {
+        _server = new FakeApiServer(_time);
+        _server.Register<Gadget>();
+        _api = _server.CreateClient(o => o with { ReadRetries = 0 });
+    }
+
+    public void Dispose()
+    {
+        _api.Dispose();
+        _server.Dispose();
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private int StatusWrites() => _server.Writes.Count(w => w.Subresource == "status");
+
+    private async Task<Gadget> CreateAsync() => await _api.CreateAsync(Gadget.Of(Ns, "a"), cancellationToken: Ct);
+
+    private static Gadget With(Gadget read, string phase, Action<GadgetStatus>? more = null)
+    {
+        Gadget copy = Formats.SimdJson.SimdJsonSerializer.Deserialize<Gadget>(Formats.SimdJson.SimdJsonSerializer.SerializeToUtf8Bytes(read))!;
+        copy.Status ??= new GadgetStatus();
+        copy.Status.Phase = phase;
+        more?.Invoke(copy.Status);
+        return copy;
+    }
+
+    [Fact]
+    public async Task A_new_status_is_written_and_the_same_one_is_not_sent_again()
+    {
+        var writer = new StatusWriter<Gadget>(_api);
+        Gadget read = await CreateAsync();
+
+        StatusWriteResult<Gadget> first = await writer.WriteAsync(read, With(read, "Running"), Ct);
+        Assert.Equal(StatusWrite.Written, first.Outcome);
+        Assert.Equal("Running", _server.Get<Gadget>(Ns, "a")!.Status!.Phase);
+
+        // A pass that read the cache before its own write landed: same status, nothing sent.
+        StatusWriteResult<Gadget> again = await writer.WriteAsync(read, With(read, "Running"), Ct);
+        Assert.Equal(StatusWrite.Skipped, again.Outcome);
+        Assert.Equal(1, StatusWrites());
+
+        // A status equal to the stored one is not sent either, even from a new writer.
+        Assert.Equal(StatusWrite.Skipped, (await new StatusWriter<Gadget>(_api).WriteAsync(first.Resource, With(first.Resource, "Running"), Ct)).Outcome);
+        Assert.Equal(1, StatusWrites());
+    }
+
+    [Fact]
+    public async Task A_member_excluded_from_the_hash_does_not_make_a_write()
+    {
+        var writer = new StatusWriter<Gadget>(_api, new StatusWriterOptions { ExcludedFromHash = ["lastTransitionTime"] });
+        Gadget read = await CreateAsync();
+        Gadget written = (await writer.WriteAsync(read, With(read, "Running", s => s.Conditions =
+            [new V1Condition { Type = "Ready", Status = "True", Reason = "Up", LastTransitionTime = _time.GetUtcNow() }]), Ct)).Resource;
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        StatusWriteResult<Gadget> moved = await writer.WriteAsync(written, With(written, "Running", s => s.Conditions![0].LastTransitionTime = _time.GetUtcNow()), Ct);
+
+        Assert.Equal(StatusWrite.Skipped, moved.Outcome);
+        Assert.Equal(1, StatusWrites());
+    }
+
+    [Fact]
+    public async Task A_conflict_from_a_change_outside_the_status_is_written_over_when_the_status_is_still_ours()
+    {
+        var writer = new StatusWriter<Gadget>(_api);
+        Gadget read = await CreateAsync();
+        Gadget ours = (await writer.WriteAsync(read, With(read, "Starting"), Ct)).Resource;
+        // An annotation moves the version under the next pass.
+        Gadget annotated = _server.Get<Gadget>(Ns, "a")!;
+        annotated.Metadata!.Annotations = new() { ["note"] = "x" };
+        await _api.ReplaceAsync(annotated, cancellationToken: Ct);
+
+        StatusWriteResult<Gadget> result = await writer.WriteAsync(ours, With(ours, "Running"), Ct);
+
+        Assert.Equal(StatusWrite.Written, result.Outcome);
+        Gadget stored = _server.Get<Gadget>(Ns, "a")!;
+        Assert.Equal("Running", stored.Status!.Phase);
+        Assert.Equal("x", stored.Metadata!.Annotations!["note"]);
+    }
+
+    [Fact]
+    public async Task A_conflict_from_another_status_writer_is_reported()
+    {
+        var writer = new StatusWriter<Gadget>(_api);
+        Gadget read = await CreateAsync();
+        Gadget ours = (await writer.WriteAsync(read, With(read, "Starting"), Ct)).Resource;
+        Gadget theirs = _server.Get<Gadget>(Ns, "a")!;
+        theirs.Status!.Phase = "Degraded";
+        await _api.ReplaceStatusAsync(theirs, cancellationToken: Ct);
+
+        StatusWriteResult<Gadget> result = await writer.WriteAsync(ours, With(ours, "Running"), Ct);
+
+        Assert.Equal(StatusWrite.Conflict, result.Outcome);
+        Assert.Equal("Degraded", result.Resource.Status!.Phase);
+        Assert.Equal("Degraded", _server.Get<Gadget>(Ns, "a")!.Status!.Phase);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("gadgets")]
+    public async Task Another_writers_section_is_never_written(string? fieldManager)
+    {
+        await CreateAsync();
+        Gadget agent = _server.Get<Gadget>(Ns, "a")!;
+        agent.Status = new GadgetStatus { Conditions = [new V1Condition { Type = "Probed", Status = "True", Reason = "Agent" }] };
+        agent = await _api.ReplaceStatusAsync(agent, cancellationToken: Ct);
+        var writer = new StatusWriter<Gadget>(_api, new StatusWriterOptions { OthersFields = ["conditions"], FieldManager = fieldManager });
+
+        // The controller's copy holds a stale view of the agent's section: written, it would undo the agent's.
+        StatusWriteResult<Gadget> result = await writer.WriteAsync(agent, With(agent, "Running",
+            s => s.Conditions = [new V1Condition { Type = "Probed", Status = "False", Reason = "Stale" }]), Ct);
+
+        Assert.Equal(StatusWrite.Written, result.Outcome);
+        Gadget stored = _server.Get<Gadget>(Ns, "a")!;
+        Assert.Equal("Running", stored.Status!.Phase);
+        Assert.Equal("Agent", Assert.Single(stored.Status.Conditions!).Reason);
+    }
+
+    [Fact]
+    public async Task The_other_writers_section_moving_is_not_a_conflict()
+    {
+        var writer = new StatusWriter<Gadget>(_api, new StatusWriterOptions { OthersFields = ["conditions"] });
+        Gadget read = await CreateAsync();
+        Gadget ours = (await writer.WriteAsync(read, With(read, "Starting"), Ct)).Resource;
+        Gadget agent = _server.Get<Gadget>(Ns, "a")!;
+        agent.Status!.Conditions = [new V1Condition { Type = "Probed", Status = "True", Reason = "Agent" }];
+        await _api.ReplaceStatusAsync(agent, cancellationToken: Ct);
+
+        StatusWriteResult<Gadget> result = await writer.WriteAsync(ours, With(ours, "Running"), Ct);
+
+        Assert.Equal(StatusWrite.Written, result.Outcome);
+        Gadget stored = _server.Get<Gadget>(Ns, "a")!;
+        Assert.Equal("Running", stored.Status!.Phase);
+        Assert.Equal("Agent", Assert.Single(stored.Status.Conditions!).Reason);
+    }
+
+    [Fact]
+    public async Task Server_side_apply_writes_the_status_under_the_field_manager()
+    {
+        var writer = new StatusWriter<Gadget>(_api, new StatusWriterOptions { FieldManager = "gadgets" });
+        Gadget read = await CreateAsync();
+
+        StatusWriteResult<Gadget> result = await writer.WriteAsync(read, With(read, "Running"), Ct);
+
+        Assert.Equal(StatusWrite.Written, result.Outcome);
+        FakeWrite write = Assert.Single(_server.Writes, w => w.Subresource == "status");
+        Assert.Equal(("apply", "gadgets"), (write.Verb, write.FieldManager));
+        Assert.Equal("Running", _server.Get<Gadget>(Ns, "a")!.Status!.Phase);
+        Assert.Equal(StatusWrite.Skipped, (await writer.WriteAsync(read, With(read, "Running"), Ct)).Outcome);
+    }
+
+    [Fact]
+    public async Task A_field_another_manager_owns_is_a_conflict_with_server_side_apply()
+    {
+        var writer = new StatusWriter<Gadget>(_api, new StatusWriterOptions { FieldManager = "gadgets", Force = false });
+        Gadget read = await CreateAsync();
+        _server.Inject(FakeFault.Respond(System.Net.HttpStatusCode.Conflict, "PATCH", "gadgets"));
+
+        StatusWriteResult<Gadget> result = await writer.WriteAsync(read, With(read, "Running"), Ct);
+
+        Assert.Equal(StatusWrite.Conflict, result.Outcome);
+        Assert.Null(_server.Get<Gadget>(Ns, "a")!.Status?.Phase);
+        // Not remembered as written: the next pass writes it.
+        Assert.Equal(StatusWrite.Written, (await writer.WriteAsync(read, With(read, "Running"), Ct)).Outcome);
+    }
+
+    [Fact]
+    public async Task A_resource_recreated_under_its_name_is_not_taken_for_the_one_written()
+    {
+        var writer = new StatusWriter<Gadget>(_api);
+        Gadget read = await CreateAsync();
+        await writer.WriteAsync(read, With(read, "Running"), Ct);
+        await _api.DeleteAsync<Gadget>(Ns, "a", cancellationToken: Ct);
+        Gadget again = await CreateAsync();
+
+        Assert.Equal(StatusWrite.Written, (await writer.WriteAsync(again, With(again, "Running"), Ct)).Outcome);
+        writer.Forget(new ResourceKey(Ns, "a"));
+        Gadget stored = _server.Get<Gadget>(Ns, "a")!;
+        Assert.Equal(StatusWrite.Skipped, (await writer.WriteAsync(stored, With(stored, "Running"), Ct)).Outcome);
+    }
+
+    [Fact]
+    public void A_condition_moves_its_transition_time_only_when_its_status_changes()
+    {
+        var conditions = new List<V1Condition>();
+        DateTimeOffset start = _time.GetUtcNow();
+
+        Assert.True(Conditions.Set(conditions, "Ready", Conditions.False, "Starting", "starting", 1, start));
+        Assert.False(Conditions.Set(conditions, "Ready", Conditions.False, "Starting", "starting", 1, start.AddMinutes(1)));
+        Assert.True(Conditions.Set(conditions, "Ready", Conditions.False, "Waiting", "waiting", 2, start.AddMinutes(2)));
+        Assert.Equal(start, conditions[0].LastTransitionTime!.Value.Value);
+        Assert.True(Conditions.Set(conditions, "Ready", Conditions.True, "Up", null, 2, start.AddMinutes(3)));
+        Assert.Equal(start.AddMinutes(3), conditions[0].LastTransitionTime!.Value.Value);
+        Assert.True(Conditions.IsTrue(conditions, "Ready"));
+        Assert.Equal(2, conditions[0].ObservedGeneration);
+        Assert.True(Conditions.Remove(conditions, "Ready"));
+        Assert.Empty(conditions);
+    }
+}

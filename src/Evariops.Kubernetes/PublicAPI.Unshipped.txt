@@ -426,6 +426,36 @@ Evariops.Kubernetes.Operators.SchemaGate.IsOpen.get -> bool
 Evariops.Kubernetes.Operators.SchemaGate.Open() -> void
 Evariops.Kubernetes.Operators.SchemaGate.SchemaGate(bool open = false) -> void
 Evariops.Kubernetes.Operators.SchemaGate.WaitAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Operators.StatusWrite
+Evariops.Kubernetes.Operators.StatusWrite.Conflict = 2 -> Evariops.Kubernetes.Operators.StatusWrite
+Evariops.Kubernetes.Operators.StatusWrite.Skipped = 0 -> Evariops.Kubernetes.Operators.StatusWrite
+Evariops.Kubernetes.Operators.StatusWrite.Written = 1 -> Evariops.Kubernetes.Operators.StatusWrite
+Evariops.Kubernetes.Operators.StatusWriter<T>
+Evariops.Kubernetes.Operators.StatusWriter<T>.Forget(Evariops.Kubernetes.ResourceKey key) -> void
+Evariops.Kubernetes.Operators.StatusWriter<T>.Options.get -> Evariops.Kubernetes.Operators.StatusWriterOptions!
+Evariops.Kubernetes.Operators.StatusWriter<T>.StatusWriter(Evariops.Kubernetes.KubernetesApi! api, Evariops.Kubernetes.Operators.StatusWriterOptions? options = null) -> void
+Evariops.Kubernetes.Operators.StatusWriter<T>.WriteAsync(T! original, T! modified, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Operators.StatusWriteResult<T!>>
+Evariops.Kubernetes.Operators.StatusWriteResult<T>
+Evariops.Kubernetes.Operators.StatusWriteResult<T>.Deconstruct(out Evariops.Kubernetes.Operators.StatusWrite Outcome, out T Resource) -> void
+Evariops.Kubernetes.Operators.StatusWriteResult<T>.Equals(Evariops.Kubernetes.Operators.StatusWriteResult<T> other) -> bool
+Evariops.Kubernetes.Operators.StatusWriteResult<T>.Outcome.get -> Evariops.Kubernetes.Operators.StatusWrite
+Evariops.Kubernetes.Operators.StatusWriteResult<T>.Outcome.init -> void
+Evariops.Kubernetes.Operators.StatusWriteResult<T>.Resource.get -> T
+Evariops.Kubernetes.Operators.StatusWriteResult<T>.Resource.init -> void
+Evariops.Kubernetes.Operators.StatusWriteResult<T>.StatusWriteResult() -> void
+Evariops.Kubernetes.Operators.StatusWriteResult<T>.StatusWriteResult(Evariops.Kubernetes.Operators.StatusWrite Outcome, T Resource) -> void
+Evariops.Kubernetes.Operators.StatusWriterOptions
+Evariops.Kubernetes.Operators.StatusWriterOptions.<Clone>$() -> Evariops.Kubernetes.Operators.StatusWriterOptions!
+Evariops.Kubernetes.Operators.StatusWriterOptions.Equals(Evariops.Kubernetes.Operators.StatusWriterOptions? other) -> bool
+Evariops.Kubernetes.Operators.StatusWriterOptions.ExcludedFromHash.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Evariops.Kubernetes.Operators.StatusWriterOptions.ExcludedFromHash.init -> void
+Evariops.Kubernetes.Operators.StatusWriterOptions.FieldManager.get -> string?
+Evariops.Kubernetes.Operators.StatusWriterOptions.FieldManager.init -> void
+Evariops.Kubernetes.Operators.StatusWriterOptions.Force.get -> bool
+Evariops.Kubernetes.Operators.StatusWriterOptions.Force.init -> void
+Evariops.Kubernetes.Operators.StatusWriterOptions.OthersFields.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Evariops.Kubernetes.Operators.StatusWriterOptions.OthersFields.init -> void
+Evariops.Kubernetes.Operators.StatusWriterOptions.StatusWriterOptions() -> void
 Evariops.Kubernetes.Operators.WorkQueue<TKey>
 Evariops.Kubernetes.Operators.WorkQueue<TKey>.Add(TKey key, bool urgent = false) -> void
 Evariops.Kubernetes.Operators.WorkQueue<TKey>.AddAfter(TKey key, System.TimeSpan delay, bool urgent = false) -> void
@@ -593,6 +623,10 @@ override Evariops.Kubernetes.Operators.OwnsOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Operators.OwnsOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.OwnsOptions.ToString() -> string!
 override Evariops.Kubernetes.Operators.ReconcileResult.GetHashCode() -> int
+override Evariops.Kubernetes.Operators.StatusWriteResult<T>.GetHashCode() -> int
+override Evariops.Kubernetes.Operators.StatusWriterOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Operators.StatusWriterOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Operators.StatusWriterOptions.ToString() -> string!
 override Evariops.Kubernetes.Operators.WorkQueueOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Operators.WorkQueueOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.WorkQueueOptions.ToString() -> string!
@@ -680,6 +714,11 @@ static Evariops.Kubernetes.Operators.ReconcileResult.Failure(string! error) -> E
 static Evariops.Kubernetes.Operators.ReconcileResult.operator !=(Evariops.Kubernetes.Operators.ReconcileResult left, Evariops.Kubernetes.Operators.ReconcileResult right) -> bool
 static Evariops.Kubernetes.Operators.ReconcileResult.operator ==(Evariops.Kubernetes.Operators.ReconcileResult left, Evariops.Kubernetes.Operators.ReconcileResult right) -> bool
 static Evariops.Kubernetes.Operators.ReconcileResult.Success(System.TimeSpan? requeueAfter = null, bool urgent = false) -> Evariops.Kubernetes.Operators.ReconcileResult
+static Evariops.Kubernetes.Operators.StatusWriteResult<T>.operator !=(Evariops.Kubernetes.Operators.StatusWriteResult<T> left, Evariops.Kubernetes.Operators.StatusWriteResult<T> right) -> bool
+static Evariops.Kubernetes.Operators.StatusWriteResult<T>.operator ==(Evariops.Kubernetes.Operators.StatusWriteResult<T> left, Evariops.Kubernetes.Operators.StatusWriteResult<T> right) -> bool
+static Evariops.Kubernetes.Operators.StatusWriterOptions.Default.get -> Evariops.Kubernetes.Operators.StatusWriterOptions!
+static Evariops.Kubernetes.Operators.StatusWriterOptions.operator !=(Evariops.Kubernetes.Operators.StatusWriterOptions? left, Evariops.Kubernetes.Operators.StatusWriterOptions? right) -> bool
+static Evariops.Kubernetes.Operators.StatusWriterOptions.operator ==(Evariops.Kubernetes.Operators.StatusWriterOptions? left, Evariops.Kubernetes.Operators.StatusWriterOptions? right) -> bool
 static Evariops.Kubernetes.Operators.WorkQueueOptions.Default.get -> Evariops.Kubernetes.Operators.WorkQueueOptions!
 static Evariops.Kubernetes.Operators.WorkQueueOptions.operator !=(Evariops.Kubernetes.Operators.WorkQueueOptions? left, Evariops.Kubernetes.Operators.WorkQueueOptions? right) -> bool
 static Evariops.Kubernetes.Operators.WorkQueueOptions.operator ==(Evariops.Kubernetes.Operators.WorkQueueOptions? left, Evariops.Kubernetes.Operators.WorkQueueOptions? right) -> bool
@@ -714,6 +753,8 @@ virtual Evariops.Kubernetes.Operators.ResourceChangeFilter<T>.Invoke(in Evariops
 ~override Evariops.Kubernetes.Coordination.OperationLockResult<T>.ToString() -> string
 ~override Evariops.Kubernetes.Operators.ReconcileResult.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Operators.ReconcileResult.ToString() -> string
+~override Evariops.Kubernetes.Operators.StatusWriteResult<T>.Equals(object obj) -> bool
+~override Evariops.Kubernetes.Operators.StatusWriteResult<T>.ToString() -> string
 ~override Evariops.Kubernetes.Pods.CpuQuota.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Pods.CpuQuota.ToString() -> string
 ~override Evariops.Kubernetes.Pods.StatefulSetOrdinal.Equals(object obj) -> bool

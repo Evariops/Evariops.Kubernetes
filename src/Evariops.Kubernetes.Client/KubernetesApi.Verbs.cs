@@ -279,6 +279,12 @@ public sealed partial class KubernetesApi
         where T : class, IKubernetesResource<T>
         => PatchCoreAsync<T>(ns, name, "status", patch, options, false, cancellationToken);
 
+    /// <summary>A server-side apply already written, on <c>/status</c>, taking over the fields when <paramref name="force"/>.</summary>
+    internal ValueTask<T> ApplyStatusPatchAsync<T>(string? ns, string name, KubernetesPatch apply, string fieldManager, bool force,
+        CancellationToken cancellationToken)
+        where T : class, IKubernetesResource<T>
+        => PatchCoreAsync<T>(ns, name, "status", apply, new WriteOptions { FieldManager = fieldManager }, force, cancellationToken);
+
     /// <summary>
     /// Applies an object with server-side apply: the API server merges the fields this field manager owns, and records
     /// them as its own. The object names itself and carries its <c>apiVersion</c> and <c>kind</c>.

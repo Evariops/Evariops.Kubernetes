@@ -80,3 +80,39 @@ public sealed class IdlePassAllocationTests
         Assert.Equal(Budgets.IdlePass, bytes);
     }
 }
+
+/// <summary>The status writer's pass with nothing to write: the status computed again, the same as the one written.</summary>
+public sealed class StatusWriterAllocationTests
+{
+    private static Models.V1Deployment Deployment() => new()
+    {
+        Metadata = new Models.V1ObjectMeta { Name = "web", Namespace = "shop", Uid = "u-1", ResourceVersion = "42", Generation = 3 },
+        Spec = new Models.V1DeploymentSpec { Replicas = 3 },
+        Status = new Models.V1DeploymentStatus
+        {
+            Replicas = 3,
+            ReadyReplicas = 3,
+            ObservedGeneration = 3,
+            Conditions =
+            [
+                new Models.V1DeploymentCondition { Type = "Available", Status = "True", Reason = "MinimumReplicasAvailable" },
+                new Models.V1DeploymentCondition { Type = "Progressing", Status = "True", Reason = "NewReplicaSetAvailable" },
+            ],
+        },
+    };
+
+    [Fact]
+    public void An_unchanged_status_is_skipped_without_allocating()
+    {
+        using var server = new Testing.FakeApiServer { BookmarkInterval = null };
+        using KubernetesApi api = server.CreateClient(o => o with { TimeProvider = TimeProvider.System });
+        var writer = new StatusWriter<Models.V1Deployment>(api);
+        Models.V1Deployment original = Deployment();
+        Models.V1Deployment modified = Deployment();
+
+        long bytes = Measure.Bytes(() => Measure.Synchronously(writer.WriteAsync(original, modified)));
+
+        Measure.Report($"StatusWriter, unchanged status skipped: {bytes} B");
+        Assert.Equal(Budgets.StatusSkipped, bytes);
+    }
+}

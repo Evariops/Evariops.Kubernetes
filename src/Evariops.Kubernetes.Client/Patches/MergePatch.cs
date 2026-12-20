@@ -74,6 +74,27 @@ public static class MergePatch
         return Diff(before.WrittenSpan, after.WrittenSpan, scope, resourceVersion);
     }
 
+    // The members of status another writer owns, skipped on both sides by the diff in progress on this thread.
+    [ThreadStatic]
+    private static byte[][]? t_othersStatus;
+
+    /// <summary>
+    /// The diff of two serialized states, the members of <c>status</c> named in <paramref name="othersStatus"/> left out
+    /// on both sides: another writer owns them (spdk-csi's <c>WithoutOthersFields</c>).
+    /// </summary>
+    internal static KubernetesPatch? Diff(ReadOnlySpan<byte> original, ReadOnlySpan<byte> modified, MergeScope scope, string? resourceVersion, byte[][] othersStatus)
+    {
+        t_othersStatus = othersStatus.Length == 0 ? null : othersStatus;
+        try
+        {
+            return Diff(original, modified, scope, resourceVersion);
+        }
+        finally
+        {
+            t_othersStatus = null;
+        }
+    }
+
     /// <summary>The diff of two serialized states; <paramref name="original"/> is usually captured before a change.</summary>
     internal static KubernetesPatch? Diff(ReadOnlySpan<byte> original, ReadOnlySpan<byte> modified, MergeScope scope, string? resourceVersion)
     {
@@ -119,17 +140,29 @@ public static class MergePatch
     {
         Root,
         Metadata,
+        Status,
         Other,
     }
 
     private static Level Child(Level level, ReadOnlySpan<byte> name)
-        => level == Level.Root && name.SequenceEqual(Metadata) ? Level.Metadata : Level.Other;
+        => level != Level.Root ? Level.Other : name.SequenceEqual(Metadata) ? Level.Metadata : name.SequenceEqual(Status) ? Level.Status : Level.Other;
 
     private static bool Skip(Level level, MergeScope scope, ReadOnlySpan<byte> name)
     {
         if (level == Level.Metadata)
         {
             return name.SequenceEqual("managedFields"u8) || name.SequenceEqual("resourceVersion"u8);
+        }
+        if (level == Level.Status && t_othersStatus is { } others)
+        {
+            foreach (byte[] other in others)
+            {
+                if (name.SequenceEqual(other))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
         if (level == Level.Root)
         {
