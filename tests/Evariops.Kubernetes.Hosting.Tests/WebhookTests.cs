@@ -104,10 +104,26 @@ public sealed class WebhookTests : IAsyncDisposable
             app.MapGet("/drain", static context => context.Response.WriteAsync("drained")).FromThisHostOnly();
         });
 
-        Assert.Equal(HttpStatusCode.NotFound, (await PostAsync("/on-8443", "", "localhost:8080")).Status);
-        Assert.Equal(HttpStatusCode.OK, (await PostAsync("/on-8443", "", "localhost:8443")).Status);
-
         TestServer server = _app!.GetTestServer();
+        // The port the connection came in on, not the Host header's: behind a Service, the API server names port 443 and
+        // the pod listens on 8443 (found on a real cluster: every admission answered 404).
+        HttpContext throughService = await server.SendAsync(context =>
+        {
+            context.Request.Method = "POST";
+            context.Request.Path = "/on-8443";
+            context.Request.Host = new HostString("things-webhooks.ops.svc", 443);
+            context.Connection.LocalPort = 8443;
+        }, Ct);
+        Assert.Equal(StatusCodes.Status200OK, throughService.Response.StatusCode);
+        HttpContext otherPort = await server.SendAsync(context =>
+        {
+            context.Request.Method = "POST";
+            context.Request.Path = "/on-8443";
+            context.Request.Host = new HostString("localhost", 8443);
+            context.Connection.LocalPort = 8080;
+        }, Ct);
+        Assert.Equal(StatusCodes.Status404NotFound, otherPort.Response.StatusCode);
+
         HttpContext remote = await server.SendAsync(context =>
         {
             context.Request.Path = "/drain";
@@ -219,6 +235,17 @@ public sealed class WebhookTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, await PostAsync());
         string? first = seen;
         Assert.NotNull(first);
+        // As the API server calls it behind a Service: the Service's host and port in the Host header, the pod's port on
+        // the connection.
+        using (var throughService = new HttpRequestMessage(HttpMethod.Post, $"https://localhost:{port}/validate/hosting.evariops.io/v1/things")
+        {
+            Content = new StringContent(Review("CREATE", 1), Encoding.UTF8, "application/json"),
+        })
+        {
+            throughService.Headers.Host = "things-webhooks.ops.svc:443";
+            using HttpResponseMessage response = await client.SendAsync(throughService, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
         // The health is plain HTTP on its own port; the webhook is not served there.
         using (HttpResponseMessage healthz = await new HttpClient().GetAsync($"http://localhost:{health}/healthz", Ct))
         {
