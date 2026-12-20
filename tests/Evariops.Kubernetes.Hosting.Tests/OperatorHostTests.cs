@@ -19,10 +19,15 @@ namespace Evariops.Kubernetes.Hosting.Tests;
 public sealed class OperatorHostTests : IAsyncDisposable
 {
     private readonly FakeApiServer _server = new() { BookmarkInterval = null };
+    private readonly List<WebApplication> _extra = [];
     private WebApplication? _app;
 
     public async ValueTask DisposeAsync()
     {
+        foreach (WebApplication app in _extra)
+        {
+            await app.DisposeAsync();
+        }
         if (_app is not null)
         {
             await _app.DisposeAsync();
@@ -81,6 +86,13 @@ public sealed class OperatorHostTests : IAsyncDisposable
 
     private async Task<WebApplication> StartAsync(Action<WebApplicationBuilder> configure, Action<OperatorBuilder>? register = null, Action<OperatorOptions>? options = null)
     {
+        Build(configure, register, options);
+        await _app!.StartAsync(Ct);
+        return _app;
+    }
+
+    private WebApplication Build(Action<WebApplicationBuilder> configure, Action<OperatorBuilder>? register = null, Action<OperatorOptions>? options = null)
+    {
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
@@ -92,10 +104,15 @@ public sealed class OperatorHostTests : IAsyncDisposable
             options?.Invoke(o);
         });
         register?.Invoke(op);
+        if (_app is not null)
+        {
+            _extra.Add(_app);
+        }
         _app = builder.Build();
         _app.MapOperatorEndpoints();
         _app.MapGet("/act", static context => context.Response.WriteAsync("acted")).RequireLeader();
-        await _app.StartAsync(Ct);
+        // A test's process is not exited.
+        _app.Services.GetRequiredService<OperatorState>().Exit = static _ => { };
         return _app;
     }
 
@@ -162,7 +179,23 @@ public sealed class OperatorHostTests : IAsyncDisposable
         {
             await Task.Delay(10, Ct);
         }
-        Assert.Equal(1, exitCode);
+        Assert.Equal(3, exitCode);
+    }
+
+    // Found on a real cluster: a leader frozen past its lease woke, stopped, and exited 0; its pod said Completed.
+    [Fact]
+    public async Task The_process_exits_3_when_the_leadership_is_lost_and_1_when_a_part_ends()
+    {
+        var leadership = new FakeLeadership();
+        WebApplication lost = Build(builder => builder.Services.AddSingleton<ILeadership>(leadership), op => op.AddLeaderScoped<Sweeper>("sweeper"));
+        Task<int> running = lost.RunOperatorAsync([]);
+        leadership.Grant();
+        await lost.Services.GetRequiredService<Sweeper>().Started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        leadership.Revoke();
+        Assert.Equal(3, await running.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+
+        WebApplication failing = Build(_ => { }, op => op.AddLeaderScoped<Failing>("failing"));
+        Assert.Equal(1, await failing.RunOperatorAsync([]).WaitAsync(TimeSpan.FromSeconds(10), Ct));
     }
 
     [Fact]

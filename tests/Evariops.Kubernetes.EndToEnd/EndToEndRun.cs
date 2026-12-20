@@ -200,13 +200,16 @@ public sealed class EndToEndRun(KubernetesApi api, EndToEndSettings settings)
 
     // A rolling restart: each old pod's preStop drains it (its readiness falls, the endpoints follow, it stops), and the
     // API server's calls to the webhooks find a pod that answers all along. The restart is the change the freeze needs: the
-    // pod shares its process namespace, so that the operator is not its PID 1, which a signal from within ignores.
+    // pod shares its process namespace, so that the operator is not its PID 1, which a signal from within ignores; and its
+    // liveness waits two minutes instead of thirty seconds, so that the kubelet does not kill the frozen leader before it
+    // wakes (it does otherwise: exit code 137, the other ending of a hung leader).
     private async Task RolloutAsync()
     {
         string before = (await LeaderAsync())!;
         await using var prober = AdmissionProber.Start(api, _namespace);
-        await api.PatchAsync<V1Deployment>(_namespace, Operator,
-            KubernetesPatch.FromJson(PatchType.Merge, """{"spec":{"template":{"spec":{"shareProcessNamespace":true}}}}"""), cancellationToken: Ct);
+        await api.PatchAsync<V1Deployment>(_namespace, Operator, KubernetesPatch.FromJson(PatchType.StrategicMerge,
+            """{"spec":{"template":{"spec":{"shareProcessNamespace":true,"containers":[{"name":"greetings-operator","livenessProbe":{"failureThreshold":12}}]}}}}"""),
+            cancellationToken: Ct);
         await RolloutDoneAsync(TimeSpan.FromMinutes(4));
         await UntilAsync("a leader among the new pods", TimeSpan.FromMinutes(1), async () =>
             await LeaderAsync() is { } now && now != before && (await PodsAsync()).Exists(p => p.Metadata!.Name == now));
@@ -342,7 +345,25 @@ public sealed class EndToEndRun(KubernetesApi api, EndToEndSettings settings)
         string? next = null;
         await UntilAsync("another leader", TimeSpan.FromSeconds(60), async () => (next = await LeaderAsync()) is { } now && now != leader);
         Console.WriteLine($"  {next} leads {Stopwatch.GetElapsedTime(frozen).TotalSeconds:0.0} s after {leader} was frozen");
-        await api.CreateAsync(NewGreeting("during-freeze", "hello"), cancellationToken: Ct);
+        // The frozen pod stays an endpoint of the webhooks' Service until its readiness fails, and the API server keeps its
+        // connection to it: an admission may wait out its 10 s there. What this step holds is the new leader reconciling;
+        // the admissions lost on the way are counted, not failed on.
+        int lost = 0;
+        long creating = Stopwatch.GetTimestamp();
+        await UntilAsync("a greeting admitted during the freeze", TimeSpan.FromSeconds(90), async () =>
+        {
+            try
+            {
+                await api.CreateAsync(NewGreeting("during-freeze", "hello"), cancellationToken: Ct);
+                return true;
+            }
+            catch (KubernetesApiException e) when (e.StatusCode == HttpStatusCode.InternalServerError)
+            {
+                lost++;
+                return false;
+            }
+        });
+        Console.WriteLine($"  admitted after {Stopwatch.GetElapsedTime(creating).TotalSeconds:0.0} s, {lost} admission(s) lost to the frozen pod");
         await WrittenAsync("during-freeze", "hello", 1);
         int exitCode = -1;
         await UntilAsync($"{leader} to stop once woken", TimeSpan.FromSeconds(150), async () =>
