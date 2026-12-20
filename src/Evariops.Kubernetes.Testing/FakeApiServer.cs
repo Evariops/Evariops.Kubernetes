@@ -61,6 +61,40 @@ public sealed partial class FakeApiServer : HttpMessageHandler
         }
     }
 
+    /// <summary>
+    /// Every access to a resource, as RBAC sees it, refused ones included: compare them with the application's rules
+    /// (<c>RbacRules.Refused</c>) to check that its role covers what its tests did (PLAN L6).
+    /// </summary>
+    public IReadOnlyList<Manifests.ApiAccess> Accesses
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _accesses];
+            }
+        }
+    }
+
+    private readonly List<Manifests.ApiAccess> _accesses = [];
+
+    private static Manifests.ApiAccess Access(FakeRequest request)
+    {
+        string verb = request.Method switch
+        {
+            "GET" when request.Name is not null => "get",
+            "GET" when request.QueryValue("watch") is "true" or "1" => "watch",
+            "GET" => "list",
+            "POST" => "create",
+            "PUT" => "update",
+            "PATCH" => "patch",
+            "DELETE" when request.Name is null => "deletecollection",
+            "DELETE" => "delete",
+            _ => request.Method.ToLowerInvariant(),
+        };
+        return new Manifests.ApiAccess(verb, request.Group, request.Plural!, request.Subresource, request.Name);
+    }
+
     /// <summary>The current resource version of the store.</summary>
     public long ResourceVersion => Interlocked.Read(ref _resourceVersion);
 
@@ -169,6 +203,13 @@ public sealed partial class FakeApiServer : HttpMessageHandler
         string? accept = request.Headers.TryGetValues("Accept", out IEnumerable<string>? values) ? string.Join(",", values) : null;
         var parsed = FakeRequest.Parse(request.Method, request.RequestUri!, request.Content?.Headers.ContentType?.MediaType, body, accept);
 
+        if (parsed.Plural is not null)
+        {
+            lock (_lock)
+            {
+                _accesses.Add(Access(parsed));
+            }
+        }
         FakeFault? fault = null;
         if (_faults.TryPeek(out FakeFault? candidate) && candidate.Matches(request.Method.Method, parsed.Plural))
         {

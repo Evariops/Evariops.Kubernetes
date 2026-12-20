@@ -336,6 +336,21 @@ Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Admitted = 0 -> Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Missing = 2 -> Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Stale = 1 -> Evariops.Kubernetes.Coordination.TermVerdict
+Evariops.Kubernetes.Manifests.ApiAccess
+Evariops.Kubernetes.Manifests.ApiAccess.ApiAccess() -> void
+Evariops.Kubernetes.Manifests.ApiAccess.ApiAccess(string! Verb, string! Group, string! Resource, string? Subresource = null, string? Name = null) -> void
+Evariops.Kubernetes.Manifests.ApiAccess.Deconstruct(out string! Verb, out string! Group, out string! Resource, out string? Subresource, out string? Name) -> void
+Evariops.Kubernetes.Manifests.ApiAccess.Equals(Evariops.Kubernetes.Manifests.ApiAccess other) -> bool
+Evariops.Kubernetes.Manifests.ApiAccess.Group.get -> string!
+Evariops.Kubernetes.Manifests.ApiAccess.Group.init -> void
+Evariops.Kubernetes.Manifests.ApiAccess.Name.get -> string?
+Evariops.Kubernetes.Manifests.ApiAccess.Name.init -> void
+Evariops.Kubernetes.Manifests.ApiAccess.Resource.get -> string!
+Evariops.Kubernetes.Manifests.ApiAccess.Resource.init -> void
+Evariops.Kubernetes.Manifests.ApiAccess.Subresource.get -> string?
+Evariops.Kubernetes.Manifests.ApiAccess.Subresource.init -> void
+Evariops.Kubernetes.Manifests.ApiAccess.Verb.get -> string!
+Evariops.Kubernetes.Manifests.ApiAccess.Verb.init -> void
 Evariops.Kubernetes.Manifests.CategoriesAttribute
 Evariops.Kubernetes.Manifests.CategoriesAttribute.Categories.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Evariops.Kubernetes.Manifests.CategoriesAttribute.CategoriesAttribute(params string![]! categories) -> void
@@ -425,6 +440,17 @@ Evariops.Kubernetes.Manifests.RangeAttribute.ExclusiveMinimum.set -> void
 Evariops.Kubernetes.Manifests.RangeAttribute.Maximum.get -> double
 Evariops.Kubernetes.Manifests.RangeAttribute.Minimum.get -> double
 Evariops.Kubernetes.Manifests.RangeAttribute.RangeAttribute(double minimum, double maximum) -> void
+Evariops.Kubernetes.Manifests.RbacRules
+Evariops.Kubernetes.Manifests.RbacRules.Add(Evariops.Kubernetes.Models.V1PolicyRule! rule) -> Evariops.Kubernetes.Manifests.RbacRules!
+Evariops.Kubernetes.Manifests.RbacRules.Allows<T>(string? subresource, params string![]! verbs) -> Evariops.Kubernetes.Manifests.RbacRules!
+Evariops.Kubernetes.Manifests.RbacRules.Build(bool clusterScopedOnly = false, bool namespacedOnly = false) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1PolicyRule!>!
+Evariops.Kubernetes.Manifests.RbacRules.Events() -> Evariops.Kubernetes.Manifests.RbacRules!
+Evariops.Kubernetes.Manifests.RbacRules.InstallsCrds() -> Evariops.Kubernetes.Manifests.RbacRules!
+Evariops.Kubernetes.Manifests.RbacRules.Leases() -> Evariops.Kubernetes.Manifests.RbacRules!
+Evariops.Kubernetes.Manifests.RbacRules.Owns<T>() -> Evariops.Kubernetes.Manifests.RbacRules!
+Evariops.Kubernetes.Manifests.RbacRules.RbacRules() -> void
+Evariops.Kubernetes.Manifests.RbacRules.Reconciles<T>() -> Evariops.Kubernetes.Manifests.RbacRules!
+Evariops.Kubernetes.Manifests.RbacRules.Watches<T>() -> Evariops.Kubernetes.Manifests.RbacRules!
 Evariops.Kubernetes.Manifests.ShortNamesAttribute
 Evariops.Kubernetes.Manifests.ShortNamesAttribute.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Evariops.Kubernetes.Manifests.ShortNamesAttribute.ShortNamesAttribute(params string![]! names) -> void
@@ -805,6 +831,8 @@ override Evariops.Kubernetes.Coordination.OperationLockOptions.Equals(object? ob
 override Evariops.Kubernetes.Coordination.OperationLockOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Coordination.OperationLockOptions.ToString() -> string!
 override Evariops.Kubernetes.Coordination.OperationLockResult<T>.GetHashCode() -> int
+override Evariops.Kubernetes.Manifests.ApiAccess.GetHashCode() -> int
+override Evariops.Kubernetes.Manifests.ApiAccess.ToString() -> string!
 override Evariops.Kubernetes.Manifests.ManifestComparisonOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Manifests.ManifestComparisonOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Manifests.ManifestComparisonOptions.ToString() -> string!
@@ -889,6 +917,8 @@ static Evariops.Kubernetes.Coordination.OperationLockOptions.operator !=(Evariop
 static Evariops.Kubernetes.Coordination.OperationLockOptions.operator ==(Evariops.Kubernetes.Coordination.OperationLockOptions? left, Evariops.Kubernetes.Coordination.OperationLockOptions? right) -> bool
 static Evariops.Kubernetes.Coordination.OperationLockResult<T>.operator !=(Evariops.Kubernetes.Coordination.OperationLockResult<T> left, Evariops.Kubernetes.Coordination.OperationLockResult<T> right) -> bool
 static Evariops.Kubernetes.Coordination.OperationLockResult<T>.operator ==(Evariops.Kubernetes.Coordination.OperationLockResult<T> left, Evariops.Kubernetes.Coordination.OperationLockResult<T> right) -> bool
+static Evariops.Kubernetes.Manifests.ApiAccess.operator !=(Evariops.Kubernetes.Manifests.ApiAccess left, Evariops.Kubernetes.Manifests.ApiAccess right) -> bool
+static Evariops.Kubernetes.Manifests.ApiAccess.operator ==(Evariops.Kubernetes.Manifests.ApiAccess left, Evariops.Kubernetes.Manifests.ApiAccess right) -> bool
 static Evariops.Kubernetes.Manifests.CrdComparison.Breaking(Evariops.Kubernetes.Models.V1CustomResourceDefinition! before, Evariops.Kubernetes.Models.V1CustomResourceDefinition! after) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!
 static Evariops.Kubernetes.Manifests.CrdComparison.Compare(Evariops.Kubernetes.Models.V1CustomResourceDefinition! expected, Evariops.Kubernetes.Models.V1CustomResourceDefinition! actual, Evariops.Kubernetes.Manifests.ManifestComparisonOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!
 static Evariops.Kubernetes.Manifests.CrdComparison.CompareJson(System.ReadOnlySpan<byte> expected, System.ReadOnlySpan<byte> actual, Evariops.Kubernetes.Manifests.ManifestComparisonOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!
@@ -899,6 +929,9 @@ static Evariops.Kubernetes.Manifests.ManifestDifference.operator !=(Evariops.Kub
 static Evariops.Kubernetes.Manifests.ManifestDifference.operator ==(Evariops.Kubernetes.Manifests.ManifestDifference? left, Evariops.Kubernetes.Manifests.ManifestDifference? right) -> bool
 static Evariops.Kubernetes.Manifests.ManifestDrift.Compare(string! directory, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! generated, bool accept = false, Evariops.Kubernetes.Manifests.ManifestComparisonOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!
 static Evariops.Kubernetes.Manifests.ManifestDrift.CompareYaml(string! name, string! versioned, string! generated, Evariops.Kubernetes.Manifests.ManifestComparisonOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!
+static Evariops.Kubernetes.Manifests.RbacRules.Allow(System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1PolicyRule!>! rules, Evariops.Kubernetes.Manifests.ApiAccess access) -> bool
+static Evariops.Kubernetes.Manifests.RbacRules.Escalations(System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1PolicyRule!>! held, System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1PolicyRule!>! granted) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ApiAccess>!
+static Evariops.Kubernetes.Manifests.RbacRules.Refused(System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1PolicyRule!>! rules, System.Collections.Generic.IEnumerable<Evariops.Kubernetes.Manifests.ApiAccess>! accesses) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ApiAccess>!
 static Evariops.Kubernetes.Manifests.YamlManifests.Read<T>(string! yaml) -> System.Collections.Generic.IReadOnlyList<T>!
 static Evariops.Kubernetes.Manifests.YamlManifests.ToJson(string! yaml) -> System.Collections.Generic.IReadOnlyList<byte[]!>!
 static Evariops.Kubernetes.Manifests.YamlWriter.Documents(System.Collections.Generic.IEnumerable<string!>! documents) -> string!
@@ -979,6 +1012,7 @@ virtual Evariops.Kubernetes.Operators.ResourceChangeFilter<T>.Invoke(in Evariops
 ~override Evariops.Kubernetes.Coordination.OperationLockHolder.ToString() -> string
 ~override Evariops.Kubernetes.Coordination.OperationLockResult<T>.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Coordination.OperationLockResult<T>.ToString() -> string
+~override Evariops.Kubernetes.Manifests.ApiAccess.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Operators.ProbeResult.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Operators.ProbeResult.ToString() -> string
 ~override Evariops.Kubernetes.Operators.ReconcileResult.Equals(object obj) -> bool

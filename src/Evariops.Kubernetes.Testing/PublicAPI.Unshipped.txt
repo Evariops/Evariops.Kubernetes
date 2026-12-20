@@ -11,6 +11,7 @@ Evariops.Kubernetes.Testing.DrivenPass.Key.init -> void
 Evariops.Kubernetes.Testing.DrivenPass.Success.get -> bool
 Evariops.Kubernetes.Testing.DrivenPass.Success.init -> void
 Evariops.Kubernetes.Testing.FakeApiServer
+Evariops.Kubernetes.Testing.FakeApiServer.Accesses.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ApiAccess>!
 Evariops.Kubernetes.Testing.FakeApiServer.ActiveWatches.get -> int
 Evariops.Kubernetes.Testing.FakeApiServer.AfterList.get -> System.Action<Evariops.Kubernetes.Testing.FakeApiServer!, Evariops.Kubernetes.ResourceDescriptor!>?
 Evariops.Kubernetes.Testing.FakeApiServer.AfterList.set -> void
