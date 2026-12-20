@@ -265,6 +265,7 @@ public static partial class ContractSuite
             ClusterWide = false,
             Rbac = new Manifests.RbacRules().Reconciles<Sprocket>().Owns<V1ConfigMap>().Leases().Events().InstallsCrds(),
             CustomResourceDefinitions = [Sprocket.CustomResourceDefinition()],
+            Executable = "/app/contract-operator",
         };
         IReadOnlyDictionary<string, string> files = Manifests.OperatorManifests.Files(options);
         foreach (byte[] json in Manifests.YamlManifests.ToJson(files["rbac.yaml"]))
@@ -294,6 +295,7 @@ public static partial class ContractSuite
         V1Deployment deployment = Manifests.YamlManifests.Read<V1Deployment>(files["deployment.yaml"]).Single();
         V1Deployment stored = await c.Api.CreateAsync(deployment, cancellationToken: c.CancellationToken);
         Check.Equal(true, stored.Spec?.Template?.Spec?.Containers?[0].SecurityContext?.ReadOnlyRootFilesystem, "the hardened container accepted");
+        Check.Equal("drain", stored.Spec?.Template?.Spec?.Containers?[0].Lifecycle?.PreStop?.Exec?.Command?[1], "the preStop hook accepted");
         V1Role role = (await c.Api.GetAsync<V1Role>(c.Namespace, name, c.CancellationToken))!;
         Check.True(role.Rules!.Any(r => r.Resources!.Contains("sprockets/status")), "the role's rules accepted");
         await c.Api.DeleteAsync<V1ClusterRole>(null, name + "-" + c.Namespace, cancellationToken: c.CancellationToken);

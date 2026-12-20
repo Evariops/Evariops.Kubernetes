@@ -1,4 +1,6 @@
 #nullable enable
+const Evariops.Kubernetes.Hosting.OperatorDrain.DefaultPath = "/prestop" -> string!
+Evariops.Kubernetes.Hosting.DrainExemptMetadata
 Evariops.Kubernetes.Hosting.ILeaderScopedService
 Evariops.Kubernetes.Hosting.ILeaderScopedService.RunAsync(Evariops.Kubernetes.Hosting.LeaderScope! scope, System.Threading.CancellationToken leading) -> System.Threading.Tasks.Task!
 Evariops.Kubernetes.Hosting.KubernetesServiceCollectionExtensions
@@ -19,6 +21,7 @@ Evariops.Kubernetes.Hosting.OperatorBuilder.AddValidatingWebhook<T>(System.Func<
 Evariops.Kubernetes.Hosting.OperatorBuilder.Owns<TChild>(Evariops.Kubernetes.Operators.OwnsOptions? options = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
 Evariops.Kubernetes.Hosting.OperatorBuilder.Rbac(System.Action<Evariops.Kubernetes.Manifests.RbacRules!>! configure) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
 Evariops.Kubernetes.Hosting.OperatorBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Evariops.Kubernetes.Hosting.OperatorDrain
 Evariops.Kubernetes.Hosting.OperatorEndpoints
 Evariops.Kubernetes.Hosting.OperatorOptions
 Evariops.Kubernetes.Hosting.OperatorOptions.Events(string! reportingController, System.Func<Evariops.Kubernetes.Operators.EventRecorderOptions!, Evariops.Kubernetes.Operators.EventRecorderOptions!>? configure = null) -> Evariops.Kubernetes.Hosting.OperatorOptions!
@@ -44,9 +47,14 @@ Evariops.Kubernetes.Hosting.WebhookOptions.WebhookOptions() -> void
 override Evariops.Kubernetes.Hosting.WebhookOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Hosting.WebhookOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Hosting.WebhookOptions.ToString() -> string!
+static Evariops.Kubernetes.Hosting.DrainExemptMetadata.Instance.get -> Evariops.Kubernetes.Hosting.DrainExemptMetadata!
 static Evariops.Kubernetes.Hosting.KubernetesServiceCollectionExtensions.AddKubernetes(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.IServiceProvider!, Evariops.Kubernetes.KubernetesApiOptions!>? options = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Evariops.Kubernetes.Hosting.KubernetesServiceCollectionExtensions.AddOperator(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Evariops.Kubernetes.Hosting.OperatorOptions!>! configure) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
 static Evariops.Kubernetes.Hosting.OperatorApplication.RunOperatorAsync(this Microsoft.Extensions.Hosting.IHost! host, string![]! args) -> System.Threading.Tasks.Task<int>!
+static Evariops.Kubernetes.Hosting.OperatorDrain.AddDrain(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Evariops.Kubernetes.Pods.DrainOptions? options = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Evariops.Kubernetes.Hosting.OperatorDrain.ExemptFromDrain<TBuilder>(this TBuilder builder) -> TBuilder
+static Evariops.Kubernetes.Hosting.OperatorDrain.MapDrainEndpoint(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! path = "/prestop") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Evariops.Kubernetes.Hosting.OperatorDrain.UseDrain(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app) -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
 static Evariops.Kubernetes.Hosting.OperatorEndpoints.MapOperatorEndpoints(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, int? healthPort = null, int? webhookPort = null) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
 static Evariops.Kubernetes.Hosting.OperatorEndpoints.RequireLeader<TBuilder>(this TBuilder builder) -> TBuilder
 static Evariops.Kubernetes.Hosting.OperatorWebhooks.DefaultPath(bool mutating, Evariops.Kubernetes.ResourceDescriptor! descriptor) -> string!

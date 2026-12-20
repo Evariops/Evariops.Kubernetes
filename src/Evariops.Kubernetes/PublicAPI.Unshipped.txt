@@ -524,6 +524,8 @@ Evariops.Kubernetes.Manifests.OperatorManifestOptions.CustomResourceDefinitions.
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Environment.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1EnvVar!>!
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Environment.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Equals(Evariops.Kubernetes.Manifests.OperatorManifestOptions? other) -> bool
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.Executable.get -> string?
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.Executable.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.ExternalCustomResourceDefinitions.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1CustomResourceDefinition!>!
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.ExternalCustomResourceDefinitions.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.HealthPort.get -> int
@@ -557,6 +559,8 @@ Evariops.Kubernetes.Manifests.OperatorManifestOptions.Replicas.get -> int
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Replicas.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Resources.get -> Evariops.Kubernetes.Models.V1ResourceRequirements!
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Resources.init -> void
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.TerminationGracePeriodSeconds.get -> int
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.TerminationGracePeriodSeconds.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.WebhookCertificateDirectory.get -> string!
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.WebhookCertificateDirectory.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.WebhookCertificateSecret.get -> string?
@@ -899,6 +903,47 @@ Evariops.Kubernetes.Pods.CpuQuota.Period.init -> void
 Evariops.Kubernetes.Pods.CpuQuota.Quota.get -> long
 Evariops.Kubernetes.Pods.CpuQuota.Quota.init -> void
 Evariops.Kubernetes.Pods.CpuQuota.Threads.get -> int
+Evariops.Kubernetes.Pods.DrainCoordinator
+Evariops.Kubernetes.Pods.DrainCoordinator.Abandoned.get -> System.Threading.CancellationToken
+Evariops.Kubernetes.Pods.DrainCoordinator.AbandonOnDrainAsync<T>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! work, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<T>!
+Evariops.Kubernetes.Pods.DrainCoordinator.Dispose() -> void
+Evariops.Kubernetes.Pods.DrainCoordinator.DrainAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Evariops.Kubernetes.Pods.DrainResult!>!
+Evariops.Kubernetes.Pods.DrainCoordinator.DrainCoordinator(Evariops.Kubernetes.Pods.DrainOptions? options = null) -> void
+Evariops.Kubernetes.Pods.DrainCoordinator.Enter() -> Evariops.Kubernetes.Pods.DrainTicket
+Evariops.Kubernetes.Pods.DrainCoordinator.InFlight.get -> int
+Evariops.Kubernetes.Pods.DrainCoordinator.IsDraining.get -> bool
+Evariops.Kubernetes.Pods.DrainCoordinator.IsRefusing.get -> bool
+Evariops.Kubernetes.Pods.DrainCoordinator.Options.get -> Evariops.Kubernetes.Pods.DrainOptions!
+Evariops.Kubernetes.Pods.DrainingException
+Evariops.Kubernetes.Pods.DrainingException.DrainingException() -> void
+Evariops.Kubernetes.Pods.DrainingException.DrainingException(string! message) -> void
+Evariops.Kubernetes.Pods.DrainingException.DrainingException(string! message, System.Exception! innerException) -> void
+Evariops.Kubernetes.Pods.DrainOptions
+Evariops.Kubernetes.Pods.DrainOptions.<Clone>$() -> Evariops.Kubernetes.Pods.DrainOptions!
+Evariops.Kubernetes.Pods.DrainOptions.DrainOptions() -> void
+Evariops.Kubernetes.Pods.DrainOptions.EndpointPropagation.get -> System.TimeSpan
+Evariops.Kubernetes.Pods.DrainOptions.EndpointPropagation.init -> void
+Evariops.Kubernetes.Pods.DrainOptions.Equals(Evariops.Kubernetes.Pods.DrainOptions? other) -> bool
+Evariops.Kubernetes.Pods.DrainOptions.Time.get -> System.TimeProvider!
+Evariops.Kubernetes.Pods.DrainOptions.Time.init -> void
+Evariops.Kubernetes.Pods.DrainOptions.Timeout.get -> System.TimeSpan
+Evariops.Kubernetes.Pods.DrainOptions.Timeout.init -> void
+Evariops.Kubernetes.Pods.DrainResult
+Evariops.Kubernetes.Pods.DrainResult.<Clone>$() -> Evariops.Kubernetes.Pods.DrainResult!
+Evariops.Kubernetes.Pods.DrainResult.Complete.get -> bool
+Evariops.Kubernetes.Pods.DrainResult.Complete.init -> void
+Evariops.Kubernetes.Pods.DrainResult.Deconstruct(out bool Complete, out int InFlight, out System.TimeSpan Elapsed) -> void
+Evariops.Kubernetes.Pods.DrainResult.DrainResult(bool Complete, int InFlight, System.TimeSpan Elapsed) -> void
+Evariops.Kubernetes.Pods.DrainResult.Elapsed.get -> System.TimeSpan
+Evariops.Kubernetes.Pods.DrainResult.Elapsed.init -> void
+Evariops.Kubernetes.Pods.DrainResult.Equals(Evariops.Kubernetes.Pods.DrainResult? other) -> bool
+Evariops.Kubernetes.Pods.DrainResult.InFlight.get -> int
+Evariops.Kubernetes.Pods.DrainResult.InFlight.init -> void
+Evariops.Kubernetes.Pods.DrainTicket
+Evariops.Kubernetes.Pods.DrainTicket.Admitted.get -> bool
+Evariops.Kubernetes.Pods.DrainTicket.Dispose() -> void
+Evariops.Kubernetes.Pods.DrainTicket.DrainTicket() -> void
+Evariops.Kubernetes.Pods.DrainTicket.Equals(Evariops.Kubernetes.Pods.DrainTicket other) -> bool
 Evariops.Kubernetes.Pods.MountedSecret
 Evariops.Kubernetes.Pods.MountedSecret<T>
 Evariops.Kubernetes.Pods.MountedSecret<T>.Changed -> System.Action<T!>?
@@ -1043,6 +1088,14 @@ override Evariops.Kubernetes.Pods.ContainerLimits.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Pods.ContainerLimits.GetHashCode() -> int
 override Evariops.Kubernetes.Pods.ContainerLimits.ToString() -> string!
 override Evariops.Kubernetes.Pods.CpuQuota.GetHashCode() -> int
+override Evariops.Kubernetes.Pods.DrainOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Pods.DrainOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Pods.DrainOptions.ToString() -> string!
+override Evariops.Kubernetes.Pods.DrainResult.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Pods.DrainResult.GetHashCode() -> int
+override Evariops.Kubernetes.Pods.DrainResult.ToString() -> string!
+override Evariops.Kubernetes.Pods.DrainTicket.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Pods.DrainTicket.GetHashCode() -> int
 override Evariops.Kubernetes.Pods.MountedSecretOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Pods.MountedSecretOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Pods.MountedSecretOptions.ToString() -> string!
@@ -1180,6 +1233,12 @@ static Evariops.Kubernetes.Pods.ContainerLimits.operator ==(Evariops.Kubernetes.
 static Evariops.Kubernetes.Pods.ContainerLimits.Read(string? ephemeralStorageVariable = "EPHEMERAL_STORAGE_LIMIT") -> Evariops.Kubernetes.Pods.ContainerLimits!
 static Evariops.Kubernetes.Pods.CpuQuota.operator !=(Evariops.Kubernetes.Pods.CpuQuota left, Evariops.Kubernetes.Pods.CpuQuota right) -> bool
 static Evariops.Kubernetes.Pods.CpuQuota.operator ==(Evariops.Kubernetes.Pods.CpuQuota left, Evariops.Kubernetes.Pods.CpuQuota right) -> bool
+static Evariops.Kubernetes.Pods.DrainOptions.operator !=(Evariops.Kubernetes.Pods.DrainOptions? left, Evariops.Kubernetes.Pods.DrainOptions? right) -> bool
+static Evariops.Kubernetes.Pods.DrainOptions.operator ==(Evariops.Kubernetes.Pods.DrainOptions? left, Evariops.Kubernetes.Pods.DrainOptions? right) -> bool
+static Evariops.Kubernetes.Pods.DrainResult.operator !=(Evariops.Kubernetes.Pods.DrainResult? left, Evariops.Kubernetes.Pods.DrainResult? right) -> bool
+static Evariops.Kubernetes.Pods.DrainResult.operator ==(Evariops.Kubernetes.Pods.DrainResult? left, Evariops.Kubernetes.Pods.DrainResult? right) -> bool
+static Evariops.Kubernetes.Pods.DrainTicket.operator !=(Evariops.Kubernetes.Pods.DrainTicket left, Evariops.Kubernetes.Pods.DrainTicket right) -> bool
+static Evariops.Kubernetes.Pods.DrainTicket.operator ==(Evariops.Kubernetes.Pods.DrainTicket left, Evariops.Kubernetes.Pods.DrainTicket right) -> bool
 static Evariops.Kubernetes.Pods.MountedSecret.Open(string! directory, Evariops.Kubernetes.Pods.MountedSecretOptions? options = null) -> Evariops.Kubernetes.Pods.MountedSecret<Evariops.Kubernetes.Pods.MountedSecretContent!>!
 static Evariops.Kubernetes.Pods.MountedSecret.Read(string! directory) -> Evariops.Kubernetes.Pods.MountedSecretContent!
 static Evariops.Kubernetes.Pods.MountedSecret<T>.Open(string! directory, System.Func<Evariops.Kubernetes.Pods.MountedSecretContent!, T!>! read, Evariops.Kubernetes.Pods.MountedSecretOptions? options = null) -> Evariops.Kubernetes.Pods.MountedSecret<T!>!

@@ -78,4 +78,13 @@ internal static partial class HostLog
 
     [LoggerMessage(7, LogLevel.Warning, "The admission review posted to {Path} is over {Limit} bytes: refused (413).")]
     public static partial void ReviewTooLarge(ILogger logger, string path, int limit);
+
+    [LoggerMessage(8, LogLevel.Information, "The preStop hook asks for the drain: {InFlight} requests in flight.")]
+    public static partial void DrainAsked(ILogger logger, int inFlight);
+
+    [LoggerMessage(9, LogLevel.Information, "The pod is drained, in {Elapsed}: it waits for SIGTERM.")]
+    public static partial void Drained(ILogger logger, TimeSpan elapsed);
+
+    [LoggerMessage(10, LogLevel.Warning, "The drain timed out after {Elapsed} with {InFlight} requests in flight: the host's stop takes them over.")]
+    public static partial void DrainTimedOut(ILogger logger, TimeSpan elapsed, int inFlight);
 }

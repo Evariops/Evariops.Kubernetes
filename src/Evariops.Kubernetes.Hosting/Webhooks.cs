@@ -136,7 +136,11 @@ public static class OperatorWebhooks
     public static TBuilder ServedOn<TBuilder>(this TBuilder builder, int port) where TBuilder : IEndpointConventionBuilder
         => builder.RequireHost("*:" + port.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-    /// <summary>The endpoint answers 403 to any client but the pod itself: the drain called by a preStop hook.</summary>
+    /// <summary>
+    /// The endpoint answers 403 to any caller but this host: the loopback (the <c>drain</c> verb run in the pod by its
+    /// preStop hook), or the address the connection was accepted on, where the kubelet connects from to a pod on the
+    /// host's network. The drain, which cannot be undone, is refused to anyone else reaching the port.
+    /// </summary>
     /// <typeparam name="TBuilder">The endpoint's builder.</typeparam>
     /// <param name="builder">The endpoint.</param>
     /// <returns>The endpoint.</returns>
@@ -148,7 +152,7 @@ public static class OperatorWebhooks
             RequestDelegate? next = endpoint.RequestDelegate;
             endpoint.RequestDelegate = context =>
             {
-                if (context.Connection.RemoteIpAddress is not { } remote || !IPAddress.IsLoopback(remote))
+                if (!IsThisHost(context.Connection.RemoteIpAddress, context.Connection.LocalIpAddress))
                 {
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return Task.CompletedTask;
@@ -158,6 +162,21 @@ public static class OperatorWebhooks
         });
         return builder;
     }
+
+    private static bool IsThisHost(IPAddress? remote, IPAddress? local)
+    {
+        if (remote is null)
+        {
+            return false;
+        }
+        if (IPAddress.IsLoopback(remote))
+        {
+            return true;
+        }
+        return local is not null && Normalize(remote).Equals(Normalize(local));
+    }
+
+    private static IPAddress Normalize(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
 
     /// <summary>
     /// HTTPS on <paramref name="port"/> with the certificate mounted from a Secret, read again at each connection: a

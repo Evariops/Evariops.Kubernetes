@@ -71,6 +71,21 @@ public sealed class OperatorManifestTests : IDisposable
         }
     }
 
+    [Fact]
+    public void The_prestop_hook_runs_the_operator_to_drain_it_over_the_loopback()
+    {
+        V1Container without = YamlManifests.Read<V1Deployment>(OperatorManifests.Files(Options())["deployment.yaml"]).Single().Spec!.Template!.Spec!.Containers![0];
+        Assert.Null(without.Lifecycle);
+
+        V1Deployment deployment = YamlManifests.Read<V1Deployment>(OperatorManifests.Files(Options() with
+        {
+            Executable = "/app/gadgets-operator", HealthPort = 9090, TerminationGracePeriodSeconds = 45,
+        })["deployment.yaml"]).Single();
+
+        Assert.Equal(["/app/gadgets-operator", "drain", "http://127.0.0.1:9090/prestop"], deployment.Spec!.Template!.Spec!.Containers![0].Lifecycle!.PreStop!.Exec!.Command!);
+        Assert.Equal(45, deployment.Spec.Template.Spec.TerminationGracePeriodSeconds);
+    }
+
     private static readonly WebhookManifest GadgetWebhook = new(false, "/validate/tests.evariops.io/v1/gadgets", "tests.evariops.io", "v1", "gadgets");
 
     private static List<string> ClusterScoped(IReadOnlyDictionary<string, string> files)

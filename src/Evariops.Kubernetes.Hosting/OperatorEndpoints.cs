@@ -2,6 +2,7 @@ using System.Text;
 using Evariops.Kubernetes.Coordination;
 using Evariops.Kubernetes.Manifests;
 using Evariops.Kubernetes.Operators;
+using Evariops.Kubernetes.Pods;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -16,8 +17,10 @@ public static class OperatorEndpoints
     /// <summary>
     /// <c>/healthz</c>, the liveness: the queues' ages, the leader-scoped services' heartbeats. <c>/readyz</c>, the
     /// readiness: the API server reachable, the informers synced and fresh, the application not stopping. 200 or 503,
-    /// with a line per probe. Without request delegate generation: Native AOT as is. The webhooks declared on the builder
-    /// are mapped too, served by every replica, leader or not.
+    /// with a line per probe, and 503 once the pod drains. Without request delegate generation: Native AOT as is. The
+    /// webhooks declared on the builder are mapped too, served by every replica, leader or not; and with
+    /// <c>AddDrain</c>, the preStop endpoint (<c>/prestop</c>) on the health port. The health and the preStop endpoint are
+    /// exempt from the drain.
     /// </summary>
     /// <param name="endpoints">The routes.</param>
     /// <param name="healthPort">The port the health answers on alone; any port when left out.</param>
@@ -26,12 +29,14 @@ public static class OperatorEndpoints
     public static IEndpointRouteBuilder MapOperatorEndpoints(this IEndpointRouteBuilder endpoints, int? healthPort = null, int? webhookPort = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        IEndpointConventionBuilder liveness = endpoints.MapGet("/healthz", static context => WriteAsync(context, readiness: false));
-        IEndpointConventionBuilder readiness = endpoints.MapGet("/readyz", static context => WriteAsync(context, readiness: true));
+        IEndpointConventionBuilder liveness = endpoints.MapGet("/healthz", static context => WriteAsync(context, readiness: false)).ExemptFromDrain();
+        IEndpointConventionBuilder readiness = endpoints.MapGet("/readyz", static context => WriteAsync(context, readiness: true)).ExemptFromDrain();
+        IEndpointConventionBuilder? drain = endpoints.ServiceProvider.GetService<DrainCoordinator>() is null ? null : endpoints.MapDrainEndpoint();
         if (healthPort is { } health)
         {
             liveness.ServedOn(health);
             readiness.ServedOn(health);
+            drain?.ServedOn(health);
         }
         if (endpoints.ServiceProvider.GetService<OperatorState>() is { } state)
         {
@@ -76,6 +81,11 @@ public static class OperatorEndpoints
         OperatorState? state = context.RequestServices.GetService<OperatorState>();
         var text = new StringBuilder();
         bool healthy = true;
+        if (readiness && context.RequestServices.GetService<DrainCoordinator>() is { IsDraining: true } drain)
+        {
+            healthy = false;
+            text.Append("drain: Unhealthy, the pod is draining (").Append(drain.InFlight).Append(" requests in flight)\n");
+        }
         if (state is not null)
         {
             if (readiness && state.Stopping)
@@ -113,7 +123,9 @@ public static class OperatorApplication
 {
     /// <summary>
     /// <c>generate &lt;dir&gt;</c> writes the operator's manifests and chart (its RBAC rules derived from the registrations, its
-    /// CRDs those it installs) and returns; any other arguments run the host until it stops.
+    /// CRDs those it installs) and returns. <c>drain [url]</c> asks the running operator of the same pod to drain, through
+    /// its preStop endpoint (<c>http://127.0.0.1:8080/prestop</c> by default), and returns once it is drained: the
+    /// preStop hook of the manifests runs it. Any other arguments run the host until it stops.
     /// </summary>
     /// <param name="host">The built host.</param>
     /// <param name="args">The program's arguments.</param>
@@ -122,6 +134,10 @@ public static class OperatorApplication
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(args);
+        if (args.Length > 0 && args[0] == "drain")
+        {
+            return await OperatorDrain.AskAsync(args.Length > 1 ? args[1] : "http://127.0.0.1:8080" + OperatorDrain.DefaultPath).ConfigureAwait(false);
+        }
         if (args.Length > 0 && args[0] == "generate")
         {
             OperatorState state = host.Services.GetRequiredService<OperatorState>();

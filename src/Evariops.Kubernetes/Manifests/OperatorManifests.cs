@@ -64,6 +64,17 @@ public sealed record OperatorManifestOptions
     /// <summary>Its arguments.</summary>
     public IReadOnlyList<string> Arguments { get; init; } = [];
 
+    /// <summary>
+    /// Its path in the image, the image's entry point. Given, the container's preStop hook runs it as
+    /// <c>&lt;Executable&gt; drain http://127.0.0.1:&lt;HealthPort&gt;/prestop</c>: the drain is asked from inside the pod,
+    /// over the loopback, the only caller the preStop endpoint accepts besides the host itself. Without it, no hook: the
+    /// drain starts with SIGTERM.
+    /// </summary>
+    public string? Executable { get; init; }
+
+    /// <summary>How long the pod may take to stop, preStop hook included: above the drain's timeout, with room for the host's own stop.</summary>
+    public int TerminationGracePeriodSeconds { get; init; } = 30;
+
     /// <summary>Its environment, beside the pod's identity.</summary>
     public IReadOnlyList<V1EnvVar> Environment { get; init; } = [];
 
@@ -390,6 +401,18 @@ public static class OperatorManifests
                 ? [new V1ContainerPort { Name = "health", ContainerPort = options.HealthPort, Protocol = "TCP" }, new V1ContainerPort { Name = "webhooks", ContainerPort = options.WebhookPort, Protocol = "TCP" }]
                 : [new V1ContainerPort { Name = "health", ContainerPort = options.HealthPort, Protocol = "TCP" }],
             VolumeMounts = options.WebhookCertificateSecret is null ? null : [new V1VolumeMount { Name = "webhook-certs", MountPath = options.WebhookCertificateDirectory, ReadOnly = true }],
+            Lifecycle = options.Executable is { } executable
+                ? new V1Lifecycle
+                {
+                    PreStop = new V1LifecycleHandler
+                    {
+                        Exec = new V1ExecAction
+                        {
+                            Command = [executable, "drain", $"http://127.0.0.1:{options.HealthPort.ToString(CultureInfo.InvariantCulture)}/prestop"],
+                        },
+                    },
+                }
+                : null,
             LivenessProbe = Probe(options.LivenessPath, periodSeconds: 10, failureThreshold: 3),
             ReadinessProbe = Probe(options.ReadinessPath, periodSeconds: 5, failureThreshold: 3),
             Resources = chart ? null : options.Resources,
@@ -407,7 +430,7 @@ public static class OperatorManifests
         {
             ServiceAccountName = options.Name,
             AutomountServiceAccountToken = true,
-            TerminationGracePeriodSeconds = 30,
+            TerminationGracePeriodSeconds = options.TerminationGracePeriodSeconds,
             PriorityClassName = options.PriorityClassName,
             SecurityContext = new V1PodSecurityContext { RunAsNonRoot = true, SeccompProfile = new V1SeccompProfile { Type = "RuntimeDefault" } },
             Containers = [container],
