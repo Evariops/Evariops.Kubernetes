@@ -322,14 +322,14 @@ Evariops.Kubernetes.KubernetesApiException.Reason.get -> string?
 Evariops.Kubernetes.KubernetesApiException.Status.get -> Evariops.Kubernetes.Models.V1Status?
 Evariops.Kubernetes.KubernetesApiException.StatusCode.get -> System.Net.HttpStatusCode
 Evariops.Kubernetes.KubernetesApiOptions
-Evariops.Kubernetes.KubernetesApiOptions.<Clone>$() -> Evariops.Kubernetes.KubernetesApiOptions!
 Evariops.Kubernetes.KubernetesApiOptions.CertificateAuthorities.get -> System.Security.Cryptography.X509Certificates.X509Certificate2Collection!
 Evariops.Kubernetes.KubernetesApiOptions.CertificateAuthorities.init -> void
 Evariops.Kubernetes.KubernetesApiOptions.ClientCertificate.get -> System.Security.Cryptography.X509Certificates.X509Certificate2?
 Evariops.Kubernetes.KubernetesApiOptions.ClientCertificate.init -> void
 Evariops.Kubernetes.KubernetesApiOptions.ConnectionLifetime.get -> System.TimeSpan
 Evariops.Kubernetes.KubernetesApiOptions.ConnectionLifetime.init -> void
-Evariops.Kubernetes.KubernetesApiOptions.Equals(Evariops.Kubernetes.KubernetesApiOptions? other) -> bool
+Evariops.Kubernetes.KubernetesApiOptions.FieldManager.get -> string?
+Evariops.Kubernetes.KubernetesApiOptions.FieldManager.init -> void
 Evariops.Kubernetes.KubernetesApiOptions.Handler.get -> System.Net.Http.HttpMessageHandler?
 Evariops.Kubernetes.KubernetesApiOptions.Handler.init -> void
 Evariops.Kubernetes.KubernetesApiOptions.Impersonate.get -> Evariops.Kubernetes.Authentication.Impersonation?
@@ -4502,9 +4502,6 @@ override Evariops.Kubernetes.InformerOptions.ToString() -> string!
 override Evariops.Kubernetes.KubeconfigContext.Equals(object? obj) -> bool
 override Evariops.Kubernetes.KubeconfigContext.GetHashCode() -> int
 override Evariops.Kubernetes.KubeconfigContext.ToString() -> string!
-override Evariops.Kubernetes.KubernetesApiOptions.Equals(object? obj) -> bool
-override Evariops.Kubernetes.KubernetesApiOptions.GetHashCode() -> int
-override Evariops.Kubernetes.KubernetesApiOptions.ToString() -> string!
 override Evariops.Kubernetes.KubernetesPatch.GetHashCode() -> int
 override Evariops.Kubernetes.ListOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.ListOptions.GetHashCode() -> int
@@ -4573,8 +4570,6 @@ static Evariops.Kubernetes.KubernetesApiOptions.FromEnvironment() -> Evariops.Ku
 static Evariops.Kubernetes.KubernetesApiOptions.FromKubeconfig(string? context = null) -> Evariops.Kubernetes.KubernetesApiOptions!
 static Evariops.Kubernetes.KubernetesApiOptions.InCluster() -> Evariops.Kubernetes.KubernetesApiOptions!
 static Evariops.Kubernetes.KubernetesApiOptions.InPod(string! directory, string! host, int port) -> Evariops.Kubernetes.KubernetesApiOptions!
-static Evariops.Kubernetes.KubernetesApiOptions.operator !=(Evariops.Kubernetes.KubernetesApiOptions? left, Evariops.Kubernetes.KubernetesApiOptions? right) -> bool
-static Evariops.Kubernetes.KubernetesApiOptions.operator ==(Evariops.Kubernetes.KubernetesApiOptions? left, Evariops.Kubernetes.KubernetesApiOptions? right) -> bool
 static Evariops.Kubernetes.KubernetesList<T>.TryReadJson(ref Evariops.Formats.SimdJson.SimdJsonReader reader, out Evariops.Kubernetes.KubernetesList<T!>? value) -> bool
 static Evariops.Kubernetes.KubernetesList<T>.WriteJson(ref Evariops.Formats.SimdJson.SimdJsonWriter writer, Evariops.Kubernetes.KubernetesList<T!>? value) -> void
 static Evariops.Kubernetes.KubernetesPatch.FromJson(Evariops.Kubernetes.PatchType type, string! json) -> Evariops.Kubernetes.KubernetesPatch
@@ -4685,3 +4680,10 @@ override Evariops.Kubernetes.Authentication.AccessToken.ToString() -> string!
 ~override Evariops.Kubernetes.KubernetesPatch.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.KubernetesPatch.ToString() -> string
 ~override Evariops.Kubernetes.ResourceKey.Equals(object obj) -> bool
+Evariops.Kubernetes.KubernetesApiOptions.<Clone>$() -> Evariops.Kubernetes.KubernetesApiOptions!
+Evariops.Kubernetes.KubernetesApiOptions.Equals(Evariops.Kubernetes.KubernetesApiOptions? other) -> bool
+override Evariops.Kubernetes.KubernetesApiOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.KubernetesApiOptions.GetHashCode() -> int
+override Evariops.Kubernetes.KubernetesApiOptions.ToString() -> string!
+static Evariops.Kubernetes.KubernetesApiOptions.operator !=(Evariops.Kubernetes.KubernetesApiOptions? left, Evariops.Kubernetes.KubernetesApiOptions? right) -> bool
+static Evariops.Kubernetes.KubernetesApiOptions.operator ==(Evariops.Kubernetes.KubernetesApiOptions? left, Evariops.Kubernetes.KubernetesApiOptions? right) -> bool

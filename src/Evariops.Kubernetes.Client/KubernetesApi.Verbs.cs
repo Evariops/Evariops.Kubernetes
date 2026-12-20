@@ -547,14 +547,16 @@ public sealed partial class KubernetesApi
         return await ReadAsync<V1Scale>(response).ConfigureAwait(false);
     }
 
-    private static string? WriteQuery(WriteOptions? options, bool force)
+    // The field manager of the write, or the client's (PLAN F2).
+    private string? WriteQuery(WriteOptions? options, bool force)
     {
-        if (options is null && !force)
+        string? fieldManager = options?.FieldManager ?? Options.FieldManager;
+        if (options is null && !force && fieldManager is null)
         {
             return null;
         }
         var query = new QueryBuilder();
-        query.Add("fieldManager", options?.FieldManager);
+        query.Add("fieldManager", fieldManager);
         if (options?.DryRun == true)
         {
             query.Add("dryRun", "All");

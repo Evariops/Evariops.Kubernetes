@@ -30,6 +30,11 @@ public static class KubernetesServiceCollectionExtensions
         services.TryAddSingleton(sp =>
         {
             KubernetesApiOptions connection = options?.Invoke(sp) ?? KubernetesApiOptions.FromEnvironment();
+            // An operator's writes that name no field manager (its lease, its Events, its finalizers) are under its own.
+            if (connection.FieldManager is null && sp.GetService<OperatorState>()?.Options.FieldManagerName is { } fieldManager)
+            {
+                connection = connection with { FieldManager = fieldManager };
+            }
             if (connection.Log is NullKubernetesLog)
             {
                 connection = connection with { Log = sp.GetRequiredService<IKubernetesLog>() };

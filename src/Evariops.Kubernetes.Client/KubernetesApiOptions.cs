@@ -165,8 +165,22 @@ public sealed record KubernetesApiOptions
     /// <summary>How long a ping may go unanswered before the connection is closed.</summary>
     public TimeSpan KeepAlivePingTimeout { get; init; } = TimeSpan.FromSeconds(15);
 
-    /// <summary>The <c>User-Agent</c> header; the API server's audit log shows it.</summary>
-    public string UserAgent { get; init; } = "Evariops.Kubernetes";
+    /// <summary>
+    /// The <c>User-Agent</c> header, which the API server's audit log shows. The API server names the field manager of a
+    /// write that names none after what comes before its first <c>/</c>: by default the process's name, as client-go
+    /// does, never the library's (PLAN §3.1, F2).
+    /// </summary>
+    public string UserAgent { get; init; } = DefaultUserAgent;
+
+    /// <summary>
+    /// The field manager of the writes that name none (create, replace, patch, status): the application's (PLAN F2).
+    /// A server-side apply always names its own. <see langword="null"/> by default: the API server then takes the
+    /// <see cref="UserAgent"/>'s.
+    /// </summary>
+    public string? FieldManager { get; init; }
+
+    private static readonly string DefaultUserAgent = (Environment.GetCommandLineArgs() is [{ Length: > 0 } program, ..]
+        ? Path.GetFileNameWithoutExtension(program) : "unknown") + "/Evariops.Kubernetes";
 
     /// <summary>The clock of timeouts, backoff and rate limiting; tests give a manual one.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;

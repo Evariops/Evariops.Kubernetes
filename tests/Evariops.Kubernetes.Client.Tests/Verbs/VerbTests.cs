@@ -33,6 +33,22 @@ public sealed class VerbTests : IDisposable
     }
 
     [Fact]
+    public async Task A_write_that_names_no_field_manager_takes_the_clients_and_the_user_agent_is_the_processs()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using KubernetesApi named = _server.CreateClient(o => o with { FieldManager = "my-operator" });
+        await named.CreateAsync(ConfigMap("a"), cancellationToken: ct);
+        await named.PatchAsync<V1ConfigMap>("default", "a", KubernetesPatch.FromJson(PatchType.Merge, """{"data":{"k":"w"}}"""), cancellationToken: ct);
+        await named.CreateAsync(ConfigMap("b"), new WriteOptions { FieldManager = "someone" }, ct);
+        await _api.CreateAsync(ConfigMap("c"), cancellationToken: ct);
+
+        Assert.Equal(["my-operator", "my-operator", "someone", null], _server.Writes.Select(w => w.FieldManager));
+        // The API server names a write without a field manager after what precedes the first '/': the process, not the library.
+        string program = Path.GetFileNameWithoutExtension(Environment.GetCommandLineArgs()[0]);
+        Assert.Equal(program + "/Evariops.Kubernetes", new KubernetesApiOptions { Server = new Uri("https://x") }.UserAgent);
+    }
+
+    [Fact]
     public async Task Get_of_a_missing_object_is_null()
         => Assert.Null(await _api.GetAsync<V1ConfigMap>("default", "missing", TestContext.Current.CancellationToken));
 

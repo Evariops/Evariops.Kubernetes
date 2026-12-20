@@ -16,6 +16,21 @@ Evariops.Kubernetes.Testing.ArgoCdSyncPolicy
 Evariops.Kubernetes.Testing.ArgoCdSyncPolicy.ArgoCdSyncPolicy() -> void
 Evariops.Kubernetes.Testing.ArgoCdSyncPolicy.Automated.get -> Evariops.Kubernetes.Models.RawJson?
 Evariops.Kubernetes.Testing.ArgoCdSyncPolicy.Automated.set -> void
+Evariops.Kubernetes.Testing.BoundaryAudit
+Evariops.Kubernetes.Testing.BoundaryNames
+Evariops.Kubernetes.Testing.BoundaryNames.<Clone>$() -> Evariops.Kubernetes.Testing.BoundaryNames!
+Evariops.Kubernetes.Testing.BoundaryNames.Application.get -> string!
+Evariops.Kubernetes.Testing.BoundaryNames.Application.init -> void
+Evariops.Kubernetes.Testing.BoundaryNames.BoundaryNames() -> void
+Evariops.Kubernetes.Testing.BoundaryNames.ClusterObjects.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Evariops.Kubernetes.Testing.BoundaryNames.ClusterObjects.init -> void
+Evariops.Kubernetes.Testing.BoundaryNames.Domains.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Evariops.Kubernetes.Testing.BoundaryNames.Domains.init -> void
+Evariops.Kubernetes.Testing.BoundaryNames.Equals(Evariops.Kubernetes.Testing.BoundaryNames? other) -> bool
+Evariops.Kubernetes.Testing.BoundaryNames.FieldManagers.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Evariops.Kubernetes.Testing.BoundaryNames.FieldManagers.init -> void
+Evariops.Kubernetes.Testing.BoundaryNames.Namespaces.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Evariops.Kubernetes.Testing.BoundaryNames.Namespaces.init -> void
 Evariops.Kubernetes.Testing.ClusterLeases
 Evariops.Kubernetes.Testing.ClusterNodes
 Evariops.Kubernetes.Testing.ClusterWaits
@@ -171,6 +186,9 @@ Evariops.Kubernetes.Testing.TargetGuard.Verdict.InCluster = 0 -> Evariops.Kubern
 Evariops.Kubernetes.Testing.TargetGuard.Verdict.Skip = 2 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
 Evariops.Kubernetes.Testing.TargetGuard.Verdict.UnknownContext = 3 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
 Evariops.Kubernetes.Testing.TestPods
+override Evariops.Kubernetes.Testing.BoundaryNames.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Testing.BoundaryNames.GetHashCode() -> int
+override Evariops.Kubernetes.Testing.BoundaryNames.ToString() -> string!
 override Evariops.Kubernetes.Testing.DrivenPass.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Testing.DrivenPass.GetHashCode() -> int
 override Evariops.Kubernetes.Testing.DrivenPass.ToString() -> string!
@@ -188,6 +206,10 @@ override Evariops.Kubernetes.Testing.NodeDrainOptions.ToString() -> string!
 override Evariops.Kubernetes.Testing.TargetGuard.Decision.GetHashCode() -> int
 static Evariops.Kubernetes.Testing.ArgoCdApplication.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Testing.ArgoCdSyncGuard.SuspendAsync(Evariops.Kubernetes.KubernetesApi! api, string! ns, string! application, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Evariops.Kubernetes.Testing.ArgoCdSyncGuard!>!
+static Evariops.Kubernetes.Testing.BoundaryAudit.Objects(System.Collections.Generic.IEnumerable<Evariops.Kubernetes.IKubernetesObject!>! objects, params System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Testing.BoundaryNames!>! applications) -> System.Collections.Generic.IReadOnlyList<string!>!
+static Evariops.Kubernetes.Testing.BoundaryAudit.Writes(System.Collections.Generic.IEnumerable<Evariops.Kubernetes.Testing.FakeWrite!>! writes, params System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Testing.BoundaryNames!>! applications) -> System.Collections.Generic.IReadOnlyList<string!>!
+static Evariops.Kubernetes.Testing.BoundaryNames.operator !=(Evariops.Kubernetes.Testing.BoundaryNames? left, Evariops.Kubernetes.Testing.BoundaryNames? right) -> bool
+static Evariops.Kubernetes.Testing.BoundaryNames.operator ==(Evariops.Kubernetes.Testing.BoundaryNames? left, Evariops.Kubernetes.Testing.BoundaryNames? right) -> bool
 static Evariops.Kubernetes.Testing.ClusterLeases.LeaderPodAsync(this Evariops.Kubernetes.KubernetesApi! api, string! ns, string! lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Evariops.Kubernetes.Models.V1Pod?>!
 static Evariops.Kubernetes.Testing.ClusterNodes.CordonAsync(this Evariops.Kubernetes.KubernetesApi! api, string! node, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 static Evariops.Kubernetes.Testing.ClusterNodes.DrainAsync(this Evariops.Kubernetes.KubernetesApi! api, string! node, Evariops.Kubernetes.Testing.NodeDrainOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string!>!>!
