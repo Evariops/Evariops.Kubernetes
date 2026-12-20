@@ -69,6 +69,7 @@ public static partial class ContractSuite
         new("a status writer applies, and not to an object recreated under its name", ContractTarget.Both, StatusWriterApplyCase),
         new("replace-or-create creates then replaces; a Secret's key read, a missing one null", ContractTarget.Both, ReplaceOrCreateCase),
         new("a CRD installer applies, waits for Established, opens its gate, and leaves another owner alone", ContractTarget.Both, CrdInstallerCase),
+        new("a generated CRD is accepted, defaults and enforces each facet", ContractTarget.Both, GeneratedCrdCase),
     ];
 
     private static V1ConfigMap ConfigMap(ContractContext context, string name, Dictionary<string, string>? labels = null)

@@ -84,7 +84,7 @@ public sealed class LeadershipTermTests
     }
 
     [Fact]
-    public void A_fake_leadership_grants_and_revokes_terms_by_hand()
+    public async Task A_fake_leadership_grants_and_revokes_terms_by_hand()
     {
         var leadership = new FakeLeadership();
         Assert.False(leadership.IsLeader);
@@ -93,7 +93,8 @@ public sealed class LeadershipTermTests
 
         LeadershipTerm first = leadership.Grant();
         CancellationToken ended = leadership.LeadershipEnded;
-        Assert.True(waiting.IsCompleted);
+        // The wait completes by a continuation, which may run just after Grant returns.
+        await waiting.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.True(leadership.IsLeader);
         Assert.Equal(first, leadership.Term);
         Assert.NotNull(leadership.LeaderSince);

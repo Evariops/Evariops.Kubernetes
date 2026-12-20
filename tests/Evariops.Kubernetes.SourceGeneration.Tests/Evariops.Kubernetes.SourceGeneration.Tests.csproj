@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Evariops.Kubernetes.Client.SourceGeneration\Evariops.Kubernetes.Client.SourceGeneration.csproj" />
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes.SourceGeneration\Evariops.Kubernetes.SourceGeneration.csproj" />
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes\Evariops.Kubernetes.csproj" />
     <!-- For Evariops.Kubernetes.Client.dll and Evariops.Formats.SimdJson.dll, which the test compilations reference. -->
     <ProjectReference Include="..\..\src\Evariops.Kubernetes.Client\Evariops.Kubernetes.Client.csproj" />
   </ItemGroup>

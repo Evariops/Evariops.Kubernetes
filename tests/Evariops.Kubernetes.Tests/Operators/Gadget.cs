@@ -3,6 +3,9 @@ using Evariops.Formats.SimdJson;
 using Evariops.Kubernetes.Models;
 using Evariops.Kubernetes.Operators;
 
+// The CRDs of these resources are generated: the tests and the contract apply them (PLAN L6).
+[assembly: Evariops.Kubernetes.Manifests.GenerateCustomResourceDefinitions]
+
 namespace Evariops.Kubernetes.Tests.Operators;
 
 /// <summary>The custom resource of the engine's tests: a status subresource, a spec that counts generations, conditions.</summary>

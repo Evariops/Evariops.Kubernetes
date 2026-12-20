@@ -152,6 +152,12 @@
           "xunit.v3.runner.common": "[4.0.3]"
         }
       },
+      "evariops.kubernetes": {
+        "type": "Project",
+        "dependencies": {
+          "Evariops.Kubernetes.Client": "[1.0.0, )"
+        }
+      },
       "evariops.kubernetes.client": {
         "type": "Project",
         "dependencies": {
@@ -159,6 +165,9 @@
         }
       },
       "evariops.kubernetes.client.sourcegeneration": {
+        "type": "Project"
+      },
+      "evariops.kubernetes.sourcegeneration": {
         "type": "Project"
       },
       "Evariops.Formats.SimdJson": {

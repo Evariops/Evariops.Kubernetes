@@ -186,4 +186,71 @@ public static partial class ContractSuite
             await c.Api.ApplyAsync(GizmoDefinition("1"), "contract-operator", force: true, cancellationToken: c.CancellationToken);
         }
     }
+
+    private static async Task<HttpResponseMessage> PostSprocketAsync(ContractContext c, string json)
+        => await c.Api.SendAsync(HttpMethod.Post, $"/apis/contract.evariops.io/v1/namespaces/{c.Namespace}/sprockets",
+            new StringContent(json, System.Text.Encoding.UTF8, "application/json"), c.CancellationToken);
+
+    private static async Task RefusedPostAsync(ContractContext c, string json, string what, string? message = null)
+    {
+        using HttpResponseMessage response = await PostSprocketAsync(c, json);
+        string body = await response.Content.ReadAsStringAsync(c.CancellationToken);
+        Check.Equal(System.Net.HttpStatusCode.UnprocessableEntity, response.StatusCode, $"{what} refused ({body})");
+        Check.True(message is null || body.Contains(message, StringComparison.Ordinal), $"{what}: the refusal says '{message}' ({body})");
+    }
+
+    private static async Task GeneratedCrdCase(ContractContext c)
+    {
+        var installer = new CrdInstaller(c.Api, [Sprocket.CustomResourceDefinition()], new CrdInstallerOptions { FieldManager = "contract-operator", Force = true });
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(c.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        await installer.RunAsync(timeout.Token);
+        Check.True(installer.Gate.IsOpen, "the generated CRD accepted and served");
+        Check.Equal("lastTurn", Sprocket.ExcludedFromStatusHash.Single(), "the status member left out of the hash");
+
+        var sprocket = new Sprocket
+        {
+            Metadata = new V1ObjectMeta { Name = "s1", Namespace = c.Namespace },
+            Spec = new SprocketSpec { Model = "gear-12", Teeth = 20, Port = new IntOrString("http"), Memory = ResourceQuantity.Parse("1Gi"), Gears = [new Gear { Name = "a", Ratio = 1.5 }] },
+        };
+        Sprocket created = await c.Api.CreateAsync(sprocket, cancellationToken: c.CancellationToken);
+        created.Status = new SprocketStatus { Phase = "Turning", Conditions = [] };
+        Operators.Conditions.Set(created.Status.Conditions, "Ready", Operators.Conditions.True, "Turning", null, created.Metadata!.Generation, TimeProvider.System.GetUtcNow());
+        await c.Api.ReplaceStatusAsync(created, cancellationToken: c.CancellationToken);
+        if (!c.IsReal)
+        {
+            return;
+        }
+
+        // Defaults, as the schema states them.
+        using (HttpResponseMessage response = await PostSprocketAsync(c, """{"apiVersion":"contract.evariops.io/v1","kind":"Sprocket","metadata":{"name":"s2"},"spec":{"model":"plain"}}"""))
+        {
+            Check.True(response.IsSuccessStatusCode, $"a sprocket with its defaults ({await response.Content.ReadAsStringAsync(c.CancellationToken)})");
+        }
+        Sprocket defaulted = (await c.Api.GetAsync<Sprocket>(c.Namespace, "s2", c.CancellationToken))!;
+        Check.Equal(12, defaulted.Spec!.Teeth, "the default teeth");
+        Check.Equal(Finish.Matte, defaulted.Spec.Finish, "the default finish, by name");
+
+        // Every facet, enforced.
+        static string Spec(string spec) => """{"apiVersion":"contract.evariops.io/v1","kind":"Sprocket","metadata":{"name":"bad"},"spec":""" + spec + "}";
+        await RefusedPostAsync(c, Spec("""{"teeth":3}"""), "a missing required model", "model");
+        await RefusedPostAsync(c, Spec("""{"model":"Bad_Model"}"""), "a model off its pattern", "model");
+        await RefusedPostAsync(c, Spec("""{"model":"m","teeth":0}"""), "teeth below the range", "teeth");
+        await RefusedPostAsync(c, Spec("""{"model":"m","teeth":30,"maxTeeth":20}"""), "the class rule", "teeth exceed maxTeeth");
+        await RefusedPostAsync(c, Spec("""{"model":"m","finish":"rusty"}"""), "a finish off its enum", "finish");
+        await RefusedPostAsync(c, Spec("""{"model":"m","memory":"lots"}"""), "a quantity off its pattern", "memory");
+        await RefusedPostAsync(c, Spec("""{"model":"m","gears":[{"ratio":2}]}"""), "a gear without its key", "name");
+        await RefusedPostAsync(c, Spec("""{"model":"m","gears":[{"name":"a"},{"name":"a"}]}"""), "two gears under one key", "gears");
+        await RefusedPostAsync(c, Spec("""{"model":"m","tags":{"a":"1","b":"2","c":"3","d":"4","e":"5","f":"6","g":"7","h":"8","i":"9"}}"""), "too many tags", "tags");
+
+        // Immutable: the model cannot change.
+        Sprocket current = (await c.Api.GetAsync<Sprocket>(c.Namespace, "s1", c.CancellationToken))!;
+        current.Spec!.Model = "gear-13";
+        await Check.RefusedAsync(async () => await c.Api.ReplaceAsync(current, cancellationToken: c.CancellationToken),
+            e => e.IsInvalid && e.Message.Contains("model is immutable", StringComparison.Ordinal), "a changed model refused");
+
+        V1CustomResourceDefinition stored = (await c.Api.GetAsync<V1CustomResourceDefinition>(null, "sprockets.contract.evariops.io", c.CancellationToken))!;
+        Check.Equal(2, stored.Spec!.Versions![0].AdditionalPrinterColumns?.Count, "the printer columns");
+        Check.Equal("spk", stored.Spec.Names!.ShortNames?.Single(), "the short name");
+    }
 }

@@ -336,6 +336,77 @@ Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Admitted = 0 -> Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Missing = 2 -> Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Stale = 1 -> Evariops.Kubernetes.Coordination.TermVerdict
+Evariops.Kubernetes.Manifests.CategoriesAttribute
+Evariops.Kubernetes.Manifests.CategoriesAttribute.Categories.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Evariops.Kubernetes.Manifests.CategoriesAttribute.CategoriesAttribute(params string![]! categories) -> void
+Evariops.Kubernetes.Manifests.CelRuleAttribute
+Evariops.Kubernetes.Manifests.CelRuleAttribute.CelRuleAttribute(string! rule) -> void
+Evariops.Kubernetes.Manifests.CelRuleAttribute.FieldPath.get -> string?
+Evariops.Kubernetes.Manifests.CelRuleAttribute.FieldPath.set -> void
+Evariops.Kubernetes.Manifests.CelRuleAttribute.Message.get -> string?
+Evariops.Kubernetes.Manifests.CelRuleAttribute.Message.set -> void
+Evariops.Kubernetes.Manifests.CelRuleAttribute.MessageExpression.get -> string?
+Evariops.Kubernetes.Manifests.CelRuleAttribute.MessageExpression.set -> void
+Evariops.Kubernetes.Manifests.CelRuleAttribute.OptionalOldSelf.get -> bool
+Evariops.Kubernetes.Manifests.CelRuleAttribute.OptionalOldSelf.set -> void
+Evariops.Kubernetes.Manifests.CelRuleAttribute.Reason.get -> string?
+Evariops.Kubernetes.Manifests.CelRuleAttribute.Reason.set -> void
+Evariops.Kubernetes.Manifests.CelRuleAttribute.Rule.get -> string!
+Evariops.Kubernetes.Manifests.DeprecatedVersionAttribute
+Evariops.Kubernetes.Manifests.DeprecatedVersionAttribute.DeprecatedVersionAttribute() -> void
+Evariops.Kubernetes.Manifests.DeprecatedVersionAttribute.Warning.get -> string?
+Evariops.Kubernetes.Manifests.DeprecatedVersionAttribute.Warning.set -> void
+Evariops.Kubernetes.Manifests.ExcludeFromStatusHashAttribute
+Evariops.Kubernetes.Manifests.ExcludeFromStatusHashAttribute.ExcludeFromStatusHashAttribute() -> void
+Evariops.Kubernetes.Manifests.GenerateCustomResourceDefinitionsAttribute
+Evariops.Kubernetes.Manifests.GenerateCustomResourceDefinitionsAttribute.GenerateCustomResourceDefinitionsAttribute() -> void
+Evariops.Kubernetes.Manifests.ImmutableAttribute
+Evariops.Kubernetes.Manifests.ImmutableAttribute.ImmutableAttribute() -> void
+Evariops.Kubernetes.Manifests.ImmutableAttribute.Reason.get -> string?
+Evariops.Kubernetes.Manifests.ImmutableAttribute.Reason.set -> void
+Evariops.Kubernetes.Manifests.ImmutablePresenceAttribute
+Evariops.Kubernetes.Manifests.ImmutablePresenceAttribute.ImmutablePresenceAttribute() -> void
+Evariops.Kubernetes.Manifests.ImmutablePresenceAttribute.Reason.get -> string?
+Evariops.Kubernetes.Manifests.ImmutablePresenceAttribute.Reason.set -> void
+Evariops.Kubernetes.Manifests.LengthAttribute
+Evariops.Kubernetes.Manifests.LengthAttribute.LengthAttribute() -> void
+Evariops.Kubernetes.Manifests.LengthAttribute.Max.get -> int
+Evariops.Kubernetes.Manifests.LengthAttribute.Max.set -> void
+Evariops.Kubernetes.Manifests.LengthAttribute.Min.get -> int
+Evariops.Kubernetes.Manifests.LengthAttribute.Min.set -> void
+Evariops.Kubernetes.Manifests.ListMapAttribute
+Evariops.Kubernetes.Manifests.ListMapAttribute.Keys.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Evariops.Kubernetes.Manifests.ListMapAttribute.ListMapAttribute(params string![]! keys) -> void
+Evariops.Kubernetes.Manifests.PatternAttribute
+Evariops.Kubernetes.Manifests.PatternAttribute.Pattern.get -> string!
+Evariops.Kubernetes.Manifests.PatternAttribute.PatternAttribute(string! pattern) -> void
+Evariops.Kubernetes.Manifests.PreserveUnknownFieldsAttribute
+Evariops.Kubernetes.Manifests.PreserveUnknownFieldsAttribute.PreserveUnknownFieldsAttribute() -> void
+Evariops.Kubernetes.Manifests.PrinterColumnAttribute
+Evariops.Kubernetes.Manifests.PrinterColumnAttribute.Description.get -> string?
+Evariops.Kubernetes.Manifests.PrinterColumnAttribute.Description.set -> void
+Evariops.Kubernetes.Manifests.PrinterColumnAttribute.Format.get -> string?
+Evariops.Kubernetes.Manifests.PrinterColumnAttribute.Format.set -> void
+Evariops.Kubernetes.Manifests.PrinterColumnAttribute.JsonPath.get -> string!
+Evariops.Kubernetes.Manifests.PrinterColumnAttribute.Name.get -> string!
+Evariops.Kubernetes.Manifests.PrinterColumnAttribute.PrinterColumnAttribute(string! name, string! jsonPath) -> void
+Evariops.Kubernetes.Manifests.PrinterColumnAttribute.Priority.get -> int
+Evariops.Kubernetes.Manifests.PrinterColumnAttribute.Priority.set -> void
+Evariops.Kubernetes.Manifests.PrinterColumnAttribute.Type.get -> string!
+Evariops.Kubernetes.Manifests.PrinterColumnAttribute.Type.set -> void
+Evariops.Kubernetes.Manifests.RangeAttribute
+Evariops.Kubernetes.Manifests.RangeAttribute.ExclusiveMaximum.get -> bool
+Evariops.Kubernetes.Manifests.RangeAttribute.ExclusiveMaximum.set -> void
+Evariops.Kubernetes.Manifests.RangeAttribute.ExclusiveMinimum.get -> bool
+Evariops.Kubernetes.Manifests.RangeAttribute.ExclusiveMinimum.set -> void
+Evariops.Kubernetes.Manifests.RangeAttribute.Maximum.get -> double
+Evariops.Kubernetes.Manifests.RangeAttribute.Minimum.get -> double
+Evariops.Kubernetes.Manifests.RangeAttribute.RangeAttribute(double minimum, double maximum) -> void
+Evariops.Kubernetes.Manifests.ShortNamesAttribute
+Evariops.Kubernetes.Manifests.ShortNamesAttribute.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Evariops.Kubernetes.Manifests.ShortNamesAttribute.ShortNamesAttribute(params string![]! names) -> void
+Evariops.Kubernetes.Manifests.StorageVersionAttribute
+Evariops.Kubernetes.Manifests.StorageVersionAttribute.StorageVersionAttribute() -> void
 Evariops.Kubernetes.Operators.Adoption
 Evariops.Kubernetes.Operators.Adoption.Foreign = 2 -> Evariops.Kubernetes.Operators.Adoption
 Evariops.Kubernetes.Operators.Adoption.Free = 1 -> Evariops.Kubernetes.Operators.Adoption
