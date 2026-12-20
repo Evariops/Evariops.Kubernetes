@@ -43,7 +43,7 @@ compare() {
     echo "$name: recorded"
   else
     dotnet evprof diff "$references/$name" "$trace" --by bytes --fail-above "${bytes_threshold[$name]:-10%}" -n 10 || { echo "$name: more bytes than its reference"; failed=1; }
-    dotnet evprof diff "$references/$name" "$trace" --by cpu --fail-above "${cpu_threshold[$name]:-100%}" -n 5 || { echo "$name: twice the CPU of its reference"; failed=1; }
+    dotnet evprof diff "$references/$name" "$trace" --by cpu --fail-above "${cpu_threshold[$name]:-100%}" -n 5 || { echo "$name: more CPU than its reference allows"; failed=1; }
   fi
 }
 
