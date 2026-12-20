@@ -266,6 +266,7 @@ public static partial class ContractSuite
             Rbac = new Manifests.RbacRules().Reconciles<Sprocket>().Owns<V1ConfigMap>().Leases().Events().InstallsCrds(),
             CustomResourceDefinitions = [Sprocket.CustomResourceDefinition()],
             Executable = "/app/contract-operator",
+            ApiPriority = new Manifests.ApiPriority(),
         };
         IReadOnlyDictionary<string, string> files = Manifests.OperatorManifests.Files(options);
         foreach (byte[] json in Manifests.YamlManifests.ToJson(files["rbac.yaml"]))
@@ -296,6 +297,29 @@ public static partial class ContractSuite
         V1Deployment stored = await c.Api.CreateAsync(deployment, cancellationToken: c.CancellationToken);
         Check.Equal(true, stored.Spec?.Template?.Spec?.Containers?[0].SecurityContext?.ReadOnlyRootFilesystem, "the hardened container accepted");
         Check.Equal("drain", stored.Spec?.Template?.Spec?.Containers?[0].Lifecycle?.PreStop?.Exec?.Command?[1], "the preStop hook accepted");
+        // API Priority and Fairness: the levels first, the schemas that name them after.
+        foreach (byte[] json in Manifests.YamlManifests.ToJson(files["apf.yaml"]))
+        {
+            V1PartialObjectMetadata document = Formats.SimdJson.SimdJsonSerializer.Deserialize<V1PartialObjectMetadata>(json)!;
+            if (document.Kind == "PriorityLevelConfiguration")
+            {
+                await c.Api.CreateAsync(Formats.SimdJson.SimdJsonSerializer.Deserialize<PriorityLevelShell>(json)!, cancellationToken: c.CancellationToken);
+            }
+        }
+        foreach (byte[] json in Manifests.YamlManifests.ToJson(files["apf.yaml"]))
+        {
+            V1PartialObjectMetadata document = Formats.SimdJson.SimdJsonSerializer.Deserialize<V1PartialObjectMetadata>(json)!;
+            if (document.Kind == "FlowSchema")
+            {
+                await c.Api.CreateAsync(Formats.SimdJson.SimdJsonSerializer.Deserialize<FlowSchemaShell>(json)!, cancellationToken: c.CancellationToken);
+            }
+        }
+        FlowSchemaShell control = (await c.Api.GetAsync<FlowSchemaShell>(null, name + "-" + c.Namespace + "-control", c.CancellationToken))!;
+        Check.True(control.Spec!.ToString().Contains("\"matchingPrecedence\":950", StringComparison.Ordinal), "the control schema accepted");
+        await c.Api.DeleteAsync<FlowSchemaShell>(null, name + "-" + c.Namespace + "-control", cancellationToken: c.CancellationToken);
+        await c.Api.DeleteAsync<FlowSchemaShell>(null, name + "-" + c.Namespace + "-events", cancellationToken: c.CancellationToken);
+        await c.Api.DeleteAsync<PriorityLevelShell>(null, name + "-" + c.Namespace + "-control", cancellationToken: c.CancellationToken);
+        await c.Api.DeleteAsync<PriorityLevelShell>(null, name + "-" + c.Namespace + "-events", cancellationToken: c.CancellationToken);
         V1Role role = (await c.Api.GetAsync<V1Role>(c.Namespace, name, c.CancellationToken))!;
         Check.True(role.Rules!.Any(r => r.Resources!.Contains("sprockets/status")), "the role's rules accepted");
         await c.Api.DeleteAsync<V1ClusterRole>(null, name + "-" + c.Namespace, cancellationToken: c.CancellationToken);

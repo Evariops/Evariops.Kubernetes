@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Diagnostics;
 using Evariops.Kubernetes.Manifests;
 using Evariops.Kubernetes.Models;
@@ -86,6 +87,50 @@ public sealed class OperatorManifestTests : IDisposable
         Assert.Equal(45, deployment.Spec.Template.Spec.TerminationGracePeriodSeconds);
     }
 
+    private static List<JsonNode> Documents(string yaml) => [.. YamlManifests.ToJson(yaml).Select(json => JsonNode.Parse(json)!)];
+
+    private static string KindAndName(JsonNode document) => document["kind"]!.GetValue<string>() + "/" + document["metadata"]!["name"]!.GetValue<string>();
+
+    [Fact]
+    public void Cert_manager_issues_the_webhooks_certificate_from_a_ca_of_their_own()
+    {
+        IReadOnlyDictionary<string, string> files = OperatorManifests.Files(Options() with { Webhooks = [GadgetWebhook], CertManager = new CertManagerCertificate() });
+
+        List<JsonNode> certificates = Documents(files["certificates.yaml"]);
+        Assert.Equal(["Issuer/gadgets-operator-webhooks-selfsigned", "Certificate/gadgets-operator-webhooks-ca", "Issuer/gadgets-operator-webhooks-ca",
+            "Certificate/gadgets-operator-webhooks"], certificates.Select(KindAndName));
+        Assert.True(certificates[1]["spec"]!["isCA"]!.GetValue<bool>());
+        Assert.Equal("87600h", certificates[1]["spec"]!["duration"]!.GetValue<string>());
+        JsonNode serving = certificates[3]["spec"]!;
+        Assert.Equal(("gadgets-operator-webhooks-tls", "gadgets-operator-webhooks-ca", "2160h", "720h"), (serving["secretName"]!.GetValue<string>(),
+            serving["issuerRef"]!["name"]!.GetValue<string>(), serving["duration"]!.GetValue<string>(), serving["renewBefore"]!.GetValue<string>()));
+        Assert.Equal(["gadgets-operator-webhooks", "gadgets-operator-webhooks.ops", "gadgets-operator-webhooks.ops.svc", "gadgets-operator-webhooks.ops.svc.cluster.local"],
+            serving["dnsNames"]!.AsArray().Select(n => n!.GetValue<string>()));
+        // The CA is injected (the serving Certificate's ca.crt), and the Deployment mounts the Secret cert-manager writes.
+        V1ValidatingWebhookConfiguration configuration = YamlManifests.Read<V1ValidatingWebhookConfiguration>(files["webhooks.yaml"]).Single(d => d.Kind == "ValidatingWebhookConfiguration");
+        Assert.Equal("ops/gadgets-operator-webhooks", configuration.Metadata!.Annotations!["cert-manager.io/inject-ca-from"]);
+        V1Deployment deployment = YamlManifests.Read<V1Deployment>(files["deployment.yaml"]).Single();
+        Assert.Equal("gadgets-operator-webhooks-tls", deployment.Spec!.Template!.Spec!.Volumes![0].Secret!.SecretName);
+        // No webhooks, no certificate.
+        Assert.False(OperatorManifests.Files(Options() with { CertManager = new CertManagerCertificate() }).ContainsKey("certificates.yaml"));
+    }
+
+    [Fact]
+    public void Api_priority_gives_the_operator_a_level_of_its_own_and_its_events_a_small_one_first_matched()
+    {
+        IReadOnlyDictionary<string, string> files = OperatorManifests.Files(Options(clusterWide: false) with { ApiPriority = new ApiPriority { ControlShares = 30 } });
+
+        List<JsonNode> apf = Documents(files["apf.yaml"]);
+        Assert.Equal(["PriorityLevelConfiguration/gadgets-operator-ops-control", "PriorityLevelConfiguration/gadgets-operator-ops-events",
+            "FlowSchema/gadgets-operator-ops-events", "FlowSchema/gadgets-operator-ops-control"], apf.Select(KindAndName));
+        Assert.Equal((30, "Queue"), (apf[0]["spec"]!["limited"]!["nominalConcurrencyShares"]!.GetValue<int>(), apf[0]["spec"]!["limited"]!["limitResponse"]!["type"]!.GetValue<string>()));
+        Assert.Equal((5, "Reject"), (apf[1]["spec"]!["limited"]!["nominalConcurrencyShares"]!.GetValue<int>(), apf[1]["spec"]!["limited"]!["limitResponse"]!["type"]!.GetValue<string>()));
+        Assert.True(apf[2]["spec"]!["matchingPrecedence"]!.GetValue<int>() < apf[3]["spec"]!["matchingPrecedence"]!.GetValue<int>());
+        JsonNode account = apf[3]["spec"]!["rules"]![0]!["subjects"]![0]!["serviceAccount"]!;
+        Assert.Equal(("gadgets-operator", "ops"), (account["name"]!.GetValue<string>(), account["namespace"]!.GetValue<string>()));
+        Assert.False(OperatorManifests.Files(Options()).ContainsKey("apf.yaml"));
+    }
+
     private static readonly WebhookManifest GadgetWebhook = new(false, "/validate/tests.evariops.io/v1/gadgets", "tests.evariops.io", "v1", "gadgets");
 
     private static List<string> ClusterScoped(IReadOnlyDictionary<string, string> files)
@@ -146,7 +191,7 @@ public sealed class OperatorManifestTests : IDisposable
         {
             Assert.Skip("helm is not installed");
         }
-        OperatorManifestOptions options = Options(clusterWide) with { Webhooks = [GadgetWebhook] };
+        OperatorManifestOptions options = Options(clusterWide) with { Webhooks = [GadgetWebhook], CertManager = new CertManagerCertificate(), ApiPriority = new ApiPriority() };
         foreach (KeyValuePair<string, string> file in OperatorManifests.HelmChart(options))
         {
             string path = Path.Combine(_directory, file.Key);
@@ -157,7 +202,7 @@ public sealed class OperatorManifestTests : IDisposable
         Helm($"lint {_directory}");
         string rendered = Helm($"template gadgets {_directory} --namespace ops");
         IReadOnlyDictionary<string, string> files = OperatorManifests.Files(options);
-        Assert.Empty(ManifestDrift.CompareYaml("chart", files["deployment.yaml"] + files["rbac.yaml"] + files["webhooks.yaml"], rendered));
+        Assert.Empty(ManifestDrift.CompareYaml("chart", files["deployment.yaml"] + files["rbac.yaml"] + files["webhooks.yaml"] + files["certificates.yaml"] + files["apf.yaml"], rendered));
 
         string custom = Helm($"template gadgets {_directory} --namespace other --set replicas=3 --set image.tag=2.0.0 --set nodeSelector.disk=ssd");
         V1Deployment deployment = YamlManifests.Read<V1Deployment>(custom).Single(d => d.Kind == "Deployment");

@@ -447,6 +447,14 @@ Evariops.Kubernetes.Manifests.ApiAccess.Subresource.get -> string?
 Evariops.Kubernetes.Manifests.ApiAccess.Subresource.init -> void
 Evariops.Kubernetes.Manifests.ApiAccess.Verb.get -> string!
 Evariops.Kubernetes.Manifests.ApiAccess.Verb.init -> void
+Evariops.Kubernetes.Manifests.ApiPriority
+Evariops.Kubernetes.Manifests.ApiPriority.<Clone>$() -> Evariops.Kubernetes.Manifests.ApiPriority!
+Evariops.Kubernetes.Manifests.ApiPriority.ApiPriority() -> void
+Evariops.Kubernetes.Manifests.ApiPriority.ControlShares.get -> int
+Evariops.Kubernetes.Manifests.ApiPriority.ControlShares.init -> void
+Evariops.Kubernetes.Manifests.ApiPriority.Equals(Evariops.Kubernetes.Manifests.ApiPriority? other) -> bool
+Evariops.Kubernetes.Manifests.ApiPriority.EventShares.get -> int
+Evariops.Kubernetes.Manifests.ApiPriority.EventShares.init -> void
 Evariops.Kubernetes.Manifests.CategoriesAttribute
 Evariops.Kubernetes.Manifests.CategoriesAttribute.Categories.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Evariops.Kubernetes.Manifests.CategoriesAttribute.CategoriesAttribute(params string![]! categories) -> void
@@ -463,6 +471,16 @@ Evariops.Kubernetes.Manifests.CelRuleAttribute.OptionalOldSelf.set -> void
 Evariops.Kubernetes.Manifests.CelRuleAttribute.Reason.get -> string?
 Evariops.Kubernetes.Manifests.CelRuleAttribute.Reason.set -> void
 Evariops.Kubernetes.Manifests.CelRuleAttribute.Rule.get -> string!
+Evariops.Kubernetes.Manifests.CertManagerCertificate
+Evariops.Kubernetes.Manifests.CertManagerCertificate.<Clone>$() -> Evariops.Kubernetes.Manifests.CertManagerCertificate!
+Evariops.Kubernetes.Manifests.CertManagerCertificate.CaDuration.get -> System.TimeSpan
+Evariops.Kubernetes.Manifests.CertManagerCertificate.CaDuration.init -> void
+Evariops.Kubernetes.Manifests.CertManagerCertificate.CertManagerCertificate() -> void
+Evariops.Kubernetes.Manifests.CertManagerCertificate.Duration.get -> System.TimeSpan
+Evariops.Kubernetes.Manifests.CertManagerCertificate.Duration.init -> void
+Evariops.Kubernetes.Manifests.CertManagerCertificate.Equals(Evariops.Kubernetes.Manifests.CertManagerCertificate? other) -> bool
+Evariops.Kubernetes.Manifests.CertManagerCertificate.RenewBefore.get -> System.TimeSpan
+Evariops.Kubernetes.Manifests.CertManagerCertificate.RenewBefore.init -> void
 Evariops.Kubernetes.Manifests.CrdComparison
 Evariops.Kubernetes.Manifests.DeprecatedVersionAttribute
 Evariops.Kubernetes.Manifests.DeprecatedVersionAttribute.DeprecatedVersionAttribute() -> void
@@ -511,12 +529,18 @@ Evariops.Kubernetes.Manifests.ManifestDifference.Path.init -> void
 Evariops.Kubernetes.Manifests.ManifestDifference.Why.get -> string?
 Evariops.Kubernetes.Manifests.ManifestDifference.Why.init -> void
 Evariops.Kubernetes.Manifests.ManifestDrift
+Evariops.Kubernetes.Manifests.NotOwnedAttribute
+Evariops.Kubernetes.Manifests.NotOwnedAttribute.NotOwnedAttribute() -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.<Clone>$() -> Evariops.Kubernetes.Manifests.OperatorManifestOptions!
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.ApiPriority.get -> Evariops.Kubernetes.Manifests.ApiPriority?
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.ApiPriority.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Arguments.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.Arguments.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.CaBundle.get -> string?
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.CaBundle.init -> void
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.CertManager.get -> Evariops.Kubernetes.Manifests.CertManagerCertificate?
+Evariops.Kubernetes.Manifests.OperatorManifestOptions.CertManager.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.ClusterWide.get -> bool
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.ClusterWide.init -> void
 Evariops.Kubernetes.Manifests.OperatorManifestOptions.CustomResourceDefinitions.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1CustomResourceDefinition!>!
@@ -1052,6 +1076,12 @@ override Evariops.Kubernetes.Coordination.OperationLockOptions.ToString() -> str
 override Evariops.Kubernetes.Coordination.OperationLockResult<T>.GetHashCode() -> int
 override Evariops.Kubernetes.Manifests.ApiAccess.GetHashCode() -> int
 override Evariops.Kubernetes.Manifests.ApiAccess.ToString() -> string!
+override Evariops.Kubernetes.Manifests.ApiPriority.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Manifests.ApiPriority.GetHashCode() -> int
+override Evariops.Kubernetes.Manifests.ApiPriority.ToString() -> string!
+override Evariops.Kubernetes.Manifests.CertManagerCertificate.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Manifests.CertManagerCertificate.GetHashCode() -> int
+override Evariops.Kubernetes.Manifests.CertManagerCertificate.ToString() -> string!
 override Evariops.Kubernetes.Manifests.ManifestComparisonOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Manifests.ManifestComparisonOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Manifests.ManifestComparisonOptions.ToString() -> string!
@@ -1158,6 +1188,10 @@ static Evariops.Kubernetes.Coordination.OperationLockResult<T>.operator !=(Evari
 static Evariops.Kubernetes.Coordination.OperationLockResult<T>.operator ==(Evariops.Kubernetes.Coordination.OperationLockResult<T> left, Evariops.Kubernetes.Coordination.OperationLockResult<T> right) -> bool
 static Evariops.Kubernetes.Manifests.ApiAccess.operator !=(Evariops.Kubernetes.Manifests.ApiAccess left, Evariops.Kubernetes.Manifests.ApiAccess right) -> bool
 static Evariops.Kubernetes.Manifests.ApiAccess.operator ==(Evariops.Kubernetes.Manifests.ApiAccess left, Evariops.Kubernetes.Manifests.ApiAccess right) -> bool
+static Evariops.Kubernetes.Manifests.ApiPriority.operator !=(Evariops.Kubernetes.Manifests.ApiPriority? left, Evariops.Kubernetes.Manifests.ApiPriority? right) -> bool
+static Evariops.Kubernetes.Manifests.ApiPriority.operator ==(Evariops.Kubernetes.Manifests.ApiPriority? left, Evariops.Kubernetes.Manifests.ApiPriority? right) -> bool
+static Evariops.Kubernetes.Manifests.CertManagerCertificate.operator !=(Evariops.Kubernetes.Manifests.CertManagerCertificate? left, Evariops.Kubernetes.Manifests.CertManagerCertificate? right) -> bool
+static Evariops.Kubernetes.Manifests.CertManagerCertificate.operator ==(Evariops.Kubernetes.Manifests.CertManagerCertificate? left, Evariops.Kubernetes.Manifests.CertManagerCertificate? right) -> bool
 static Evariops.Kubernetes.Manifests.CrdComparison.Breaking(Evariops.Kubernetes.Models.V1CustomResourceDefinition! before, Evariops.Kubernetes.Models.V1CustomResourceDefinition! after) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!
 static Evariops.Kubernetes.Manifests.CrdComparison.Compare(Evariops.Kubernetes.Models.V1CustomResourceDefinition! expected, Evariops.Kubernetes.Models.V1CustomResourceDefinition! actual, Evariops.Kubernetes.Manifests.ManifestComparisonOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!
 static Evariops.Kubernetes.Manifests.CrdComparison.CompareJson(System.ReadOnlySpan<byte> expected, System.ReadOnlySpan<byte> actual, Evariops.Kubernetes.Manifests.ManifestComparisonOptions? options = null) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ManifestDifference!>!

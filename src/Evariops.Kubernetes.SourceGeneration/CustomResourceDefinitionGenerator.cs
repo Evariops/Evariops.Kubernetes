@@ -45,7 +45,8 @@ public sealed class CustomResourceDefinitionGenerator : IIncrementalGenerator
         var declaration = (ClassDeclarationSyntax)context.TargetNode;
         LocationInfo? location = LocationInfo.From(declaration.Identifier.GetLocation());
         var diagnostics = new List<DiagnosticInfo>();
-        bool asked = Has(context.SemanticModel.Compilation.Assembly, Manifests + "GenerateCustomResourceDefinitionsAttribute");
+        bool asked = Has(context.SemanticModel.Compilation.Assembly, Manifests + "GenerateCustomResourceDefinitionsAttribute")
+            && !Has(type, Manifests + "NotOwnedAttribute");
         AttributeData attribute = context.Attributes[0];
         string group = Named<string>(attribute, "Group") ?? "";
         string version = Named<string>(attribute, "Version") ?? "";

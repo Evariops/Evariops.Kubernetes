@@ -73,3 +73,13 @@ public static class WidgetDefinition
         throw new InvalidOperationException("The contract's CRD is not established after 30 s.");
     }
 }
+
+/// <summary>A FlowSchema, untyped: the models do not have API Priority and Fairness, the manifests write it (PLAN L7).</summary>
+[Manifests.NotOwned]
+[KubernetesResource(Group = "flowcontrol.apiserver.k8s.io", Version = "v1", Kind = "FlowSchema", Plural = "flowschemas", Scope = ResourceScope.Cluster)]
+public sealed partial class FlowSchemaShell : CustomResource<RawJson, RawJson>;
+
+/// <summary>A PriorityLevelConfiguration, untyped.</summary>
+[Manifests.NotOwned]
+[KubernetesResource(Group = "flowcontrol.apiserver.k8s.io", Version = "v1", Kind = "PriorityLevelConfiguration", Plural = "prioritylevelconfigurations", Scope = ResourceScope.Cluster)]
+public sealed partial class PriorityLevelShell : CustomResource<RawJson, RawJson>;

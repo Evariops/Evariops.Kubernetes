@@ -91,6 +91,23 @@ public sealed class CrdGeneratorTests
     }
 
     [Fact]
+    public void A_resource_owned_elsewhere_gets_no_crd_and_is_not_listed()
+    {
+        string source = Resource("public sealed partial class P { public int Size { get; set; } }") + """
+
+            [NotOwned]
+            [KubernetesResource(Group = "cert-manager.io", Version = "v1", Plural = "certificates")]
+            public sealed partial class Certificate : CustomResource<P, S>;
+            """;
+
+        var (diagnostics, sources, _, _) = Run(source);
+
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains(sources, s => s.SourceText.ToString().Contains("things.shapes.example.com", StringComparison.Ordinal));
+        Assert.DoesNotContain(sources, s => s.SourceText.ToString().Contains("cert-manager.io", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Required_members_come_from_required_attributes_and_nullability()
     {
         var (diagnostics, sources, _, _) = Run(Resource("""

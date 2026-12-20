@@ -104,7 +104,50 @@ public sealed record OperatorManifestOptions
 
     /// <summary>The cert-manager Certificate whose CA is injected: <c>&lt;namespace&gt;/&lt;name&gt;</c>.</summary>
     public string? InjectCaFrom { get; init; }
+
+    /// <summary>
+    /// The webhooks' serving certificate issued and renewed by cert-manager (<c>certificates.yaml</c>); <see langword="null"/>
+    /// for a certificate the application brings. cert-manager is the cluster's: the manifests only ask it.
+    /// </summary>
+    public CertManagerCertificate? CertManager { get; init; }
+
+    /// <summary>API Priority and Fairness for the operator's requests (<c>apf.yaml</c>); <see langword="null"/> for none.</summary>
+    public ApiPriority? ApiPriority { get; init; }
 }
+
+/// <summary>
+/// The webhooks' serving certificate, by cert-manager: a CA of the operator's own, signed by a self-signed issuer, which
+/// signs the serving certificate written to <see cref="OperatorManifestOptions.WebhookCertificateSecret"/>
+/// (<c>&lt;name&gt;-webhooks-tls</c> by default), and which cert-manager injects into the webhook configurations. The CA
+/// outlives the certificates it signs: a renewal leaves the <c>caBundle</c> as it is, and the pods still serving the
+/// previous certificate, until they reload the new one, stay trusted.
+/// </summary>
+public sealed record CertManagerCertificate
+{
+    /// <summary>How long a serving certificate lives: 90 days by default.</summary>
+    public TimeSpan Duration { get; init; } = TimeSpan.FromDays(90);
+
+    /// <summary>How long before its end it is renewed: 30 days by default.</summary>
+    public TimeSpan RenewBefore { get; init; } = TimeSpan.FromDays(30);
+
+    /// <summary>How long the CA lives: ten years by default.</summary>
+    public TimeSpan CaDuration { get; init; } = TimeSpan.FromDays(3650);
+}
+
+/// <summary>
+/// API Priority and Fairness for the operator's ServiceAccount: a priority level of its own for its requests (reads,
+/// writes, leases), which another tenant's load or an event storm does not queue, and a small level for its Events,
+/// which refuses rather than queues, so that they are the first to give way.
+/// </summary>
+public sealed record ApiPriority
+{
+    /// <summary>The shares of the operator's own level: 40 by default.</summary>
+    public int ControlShares { get; init; } = 40;
+
+    /// <summary>The shares of its Events' level: 5 by default.</summary>
+    public int EventShares { get; init; } = 5;
+}
+
 
 /// <summary>An admission webhook of the operator, as the API server is told of it.</summary>
 /// <param name="Mutating">Whether it mutates.</param>
@@ -149,6 +192,14 @@ public static class OperatorManifests
         if (options.Webhooks.Count > 0)
         {
             files["webhooks.yaml"] = YamlWriter.Documents(Webhooks(options, options.Namespace));
+            if (options.CertManager is { } certificate)
+            {
+                files["certificates.yaml"] = YamlWriter.Documents(Certificates(options, certificate, options.Namespace));
+            }
+        }
+        if (options.ApiPriority is { } priority)
+        {
+            files["apf.yaml"] = YamlWriter.Documents(ApiPriorityAndFairness(options, priority, options.Namespace));
         }
         return files;
     }
@@ -186,6 +237,14 @@ public static class OperatorManifests
         if (options.Webhooks.Count > 0)
         {
             files["templates/webhooks.yaml"] = Templates(YamlWriter.Documents(Webhooks(options, NamespaceSentinel)));
+            if (options.CertManager is { } certificate)
+            {
+                files["templates/certificates.yaml"] = Templates(YamlWriter.Documents(Certificates(options, certificate, NamespaceSentinel)));
+            }
+        }
+        if (options.ApiPriority is { } priority)
+        {
+            files["templates/apf.yaml"] = Templates(YamlWriter.Documents(ApiPriorityAndFairness(options, priority, NamespaceSentinel)));
         }
         return files;
     }
@@ -309,7 +368,8 @@ public static class OperatorManifests
                 },
             }),
         };
-        Dictionary<string, string>? annotations = options.InjectCaFrom is { } from ? new() { ["cert-manager.io/inject-ca-from"] = from } : null;
+        string? injectFrom = options.InjectCaFrom ?? (options.CertManager is null ? null : ns + "/" + service);
+        Dictionary<string, string>? annotations = injectFrom is { } from ? new() { ["cert-manager.io/inject-ca-from"] = from } : null;
         byte[]? ca = options.CaBundle is { } pem ? Encoding.UTF8.GetBytes(pem) : null;
         // A namespaced operator answers for its namespace alone: another installation answers for its own.
         V1LabelSelector? namespaces = options.ClusterWide ? null : new V1LabelSelector
@@ -363,6 +423,116 @@ public static class OperatorManifests
         return documents;
     }
 
+    /// <summary>The Secret of the webhooks' serving certificate: the application's, or the one cert-manager writes.</summary>
+    private static string? WebhookSecret(OperatorManifestOptions options)
+        => options.Webhooks.Count == 0 ? null : options.WebhookCertificateSecret ?? (options.CertManager is null ? null : options.Name + "-webhooks-tls");
+
+    // ---- The webhooks' certificate, by cert-manager. ----
+
+    private static List<string> Certificates(OperatorManifestOptions options, CertManagerCertificate certificate, string ns)
+    {
+        string service = options.Name + "-webhooks";
+        string ca = service + "-ca";
+        string selfSigned = service + "-selfsigned";
+        (string, string)[] common = [("@ns@", Json(ns)), ("@labels@", JsonObject(Labels(options))), ("@selfsigned@", Json(selfSigned)), ("@ca@", Json(ca))];
+        return
+        [
+            Document("""{"apiVersion":"cert-manager.io/v1","kind":"Issuer","metadata":{"name":@selfsigned@,"namespace":@ns@,"labels":@labels@},"spec":{"selfSigned":{}}}""", common),
+            Document("""
+                {"apiVersion":"cert-manager.io/v1","kind":"Certificate","metadata":{"name":@ca@,"namespace":@ns@,"labels":@labels@},
+                 "spec":{"isCA":true,"commonName":@ca@,"secretName":@ca@,"duration":@duration@,"privateKey":{"algorithm":"ECDSA","size":256},
+                 "issuerRef":{"name":@selfsigned@,"kind":"Issuer"}}}
+                """, [.. common, ("@duration@", Json(GoDuration(certificate.CaDuration)))]),
+            Document("""{"apiVersion":"cert-manager.io/v1","kind":"Issuer","metadata":{"name":@ca@,"namespace":@ns@,"labels":@labels@},"spec":{"ca":{"secretName":@ca@}}}""", common),
+            Document("""
+                {"apiVersion":"cert-manager.io/v1","kind":"Certificate","metadata":{"name":@service@,"namespace":@ns@,"labels":@labels@},
+                 "spec":{"secretName":@secret@,"dnsNames":[@dns1@,@dns2@,@dns3@,@dns4@],"duration":@duration@,"renewBefore":@renew@,
+                 "privateKey":{"algorithm":"ECDSA","size":256,"rotationPolicy":"Always"},"issuerRef":{"name":@ca@,"kind":"Issuer"}}}
+                """,
+                [
+                    .. common, ("@service@", Json(service)), ("@secret@", Json(WebhookSecret(options)!)),
+                    ("@dns1@", Json(service)), ("@dns2@", Json(service + "." + ns)), ("@dns3@", Json(service + "." + ns + ".svc")),
+                    ("@dns4@", Json(service + "." + ns + ".svc.cluster.local")),
+                    ("@duration@", Json(GoDuration(certificate.Duration))), ("@renew@", Json(GoDuration(certificate.RenewBefore))),
+                ]),
+        ];
+    }
+
+    // ---- API Priority and Fairness. ----
+
+    private const string ServiceAccountSubject = """{"kind":"ServiceAccount","serviceAccount":{"name":@account@,"namespace":@ns@}}""";
+
+    private static List<string> ApiPriorityAndFairness(OperatorManifestOptions options, ApiPriority priority, string ns)
+    {
+        string name = ClusterScopedName(options, ns);
+        (string, string)[] common =
+        [
+            // The subject first: it holds tokens of its own.
+            ("@subject@", ServiceAccountSubject),
+            ("@labels@", JsonObject(Labels(options))), ("@control@", Json(name + "-control")), ("@events@", Json(name + "-events")),
+            ("@account@", Json(options.Name)), ("@ns@", Json(ns)),
+            ("@controlShares@", priority.ControlShares.ToString(CultureInfo.InvariantCulture)),
+            ("@eventShares@", priority.EventShares.ToString(CultureInfo.InvariantCulture)),
+        ];
+        return
+        [
+            Document("""
+                {"apiVersion":"flowcontrol.apiserver.k8s.io/v1","kind":"PriorityLevelConfiguration","metadata":{"name":@control@,"labels":@labels@},
+                 "spec":{"type":"Limited","limited":{"nominalConcurrencyShares":@controlShares@,
+                 "limitResponse":{"type":"Queue","queuing":{"queues":16,"handSize":4,"queueLengthLimit":50}}}}}
+                """, common),
+            Document("""
+                {"apiVersion":"flowcontrol.apiserver.k8s.io/v1","kind":"PriorityLevelConfiguration","metadata":{"name":@events@,"labels":@labels@},
+                 "spec":{"type":"Limited","limited":{"nominalConcurrencyShares":@eventShares@,"limitResponse":{"type":"Reject"}}}}
+                """, common),
+            // Matched before the control schema (a lower precedence first): its Events go to their own level.
+            Document("""
+                {"apiVersion":"flowcontrol.apiserver.k8s.io/v1","kind":"FlowSchema","metadata":{"name":@events@,"labels":@labels@},
+                 "spec":{"matchingPrecedence":900,"priorityLevelConfiguration":{"name":@events@},"distinguisherMethod":{"type":"ByNamespace"},
+                 "rules":[{"subjects":[@subject@],"resourceRules":[{"apiGroups":["events.k8s.io",""],"resources":["events"],"verbs":["*"],"namespaces":["*"]}]}]}}
+                """, common),
+            Document("""
+                {"apiVersion":"flowcontrol.apiserver.k8s.io/v1","kind":"FlowSchema","metadata":{"name":@control@,"labels":@labels@},
+                 "spec":{"matchingPrecedence":950,"priorityLevelConfiguration":{"name":@control@},"distinguisherMethod":{"type":"ByNamespace"},
+                 "rules":[{"subjects":[@subject@],"resourceRules":[{"apiGroups":["*"],"resources":["*"],"verbs":["*"],"clusterScope":true,"namespaces":["*"]}],
+                 "nonResourceRules":[{"verbs":["*"],"nonResourceURLs":["*"]}]}]}}
+                """, common),
+        ];
+    }
+
+    /// <summary>A document from a JSON template, its tokens replaced in order.</summary>
+    private static string Document(string template, (string Token, string Value)[] values)
+    {
+        string json = template;
+        foreach ((string token, string value) in values)
+        {
+            json = json.Replace(token, value, StringComparison.Ordinal);
+        }
+        return YamlWriter.FromJson(Encoding.UTF8.GetBytes(json));
+    }
+
+    private static string JsonObject(Dictionary<string, string> values)
+    {
+        var json = new StringBuilder("{");
+        foreach (KeyValuePair<string, string> pair in values)
+        {
+            json.Append(json.Length > 1 ? "," : "").Append(Json(pair.Key)).Append(':').Append(Json(pair.Value));
+        }
+        return json.Append('}').ToString();
+    }
+
+    /// <summary>A Go duration, as cert-manager reads one: whole hours, or whole minutes.</summary>
+    private static string GoDuration(TimeSpan duration)
+    {
+        if (duration < TimeSpan.FromMinutes(1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(duration), duration, "A certificate's duration is a minute at least.");
+        }
+        return duration.Ticks % TimeSpan.TicksPerHour == 0
+            ? ((long)duration.TotalHours).ToString(CultureInfo.InvariantCulture) + "h"
+            : ((long)duration.TotalMinutes).ToString(CultureInfo.InvariantCulture) + "m";
+    }
+
     // ---- The Deployment. ----
 
     // Values the chart replaces with templates: sentinels no manifest holds.
@@ -400,7 +570,7 @@ public static class OperatorManifests
             Ports = options.Webhooks.Count > 0
                 ? [new V1ContainerPort { Name = "health", ContainerPort = options.HealthPort, Protocol = "TCP" }, new V1ContainerPort { Name = "webhooks", ContainerPort = options.WebhookPort, Protocol = "TCP" }]
                 : [new V1ContainerPort { Name = "health", ContainerPort = options.HealthPort, Protocol = "TCP" }],
-            VolumeMounts = options.WebhookCertificateSecret is null ? null : [new V1VolumeMount { Name = "webhook-certs", MountPath = options.WebhookCertificateDirectory, ReadOnly = true }],
+            VolumeMounts = WebhookSecret(options) is null ? null : [new V1VolumeMount { Name = "webhook-certs", MountPath = options.WebhookCertificateDirectory, ReadOnly = true }],
             Lifecycle = options.Executable is { } executable
                 ? new V1Lifecycle
                 {
@@ -434,7 +604,7 @@ public static class OperatorManifests
             PriorityClassName = options.PriorityClassName,
             SecurityContext = new V1PodSecurityContext { RunAsNonRoot = true, SeccompProfile = new V1SeccompProfile { Type = "RuntimeDefault" } },
             Containers = [container],
-            Volumes = options.WebhookCertificateSecret is { } secret ? [new V1Volume { Name = "webhook-certs", Secret = new V1SecretVolumeSource { SecretName = secret } }] : null,
+            Volumes = WebhookSecret(options) is { } secret ? [new V1Volume { Name = "webhook-certs", Secret = new V1SecretVolumeSource { SecretName = secret } }] : null,
             // The chart's nodeSelector and tolerations come from its values, written in place of these sentinels.
             Hostname = chart ? NodeSelectorSentinel : null,
             Subdomain = chart ? TolerationsSentinel : null,

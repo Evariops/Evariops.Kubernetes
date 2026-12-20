@@ -12,6 +12,14 @@ namespace Evariops.Kubernetes.Manifests;
 [AttributeUsage(AttributeTargets.Assembly)]
 public sealed class GenerateCustomResourceDefinitionsAttribute : Attribute;
 
+/// <summary>
+/// The resource is not this application's: someone else's CRD (cert-manager's <c>Certificate</c>), or a built-in
+/// resource the models do not have. In an assembly that asks for its CRDs, the generator writes none for it, and it is
+/// not in <c>CustomResourceDefinitions.All()</c>, which an installer applies.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class)]
+public sealed class NotOwnedAttribute : Attribute;
+
 /// <summary>The string matches this regular expression (<c>pattern</c>, ECMA-262 as the API server reads it).</summary>
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class PatternAttribute(string pattern) : Attribute
