@@ -16,6 +16,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\tests\Evariops.Kubernetes.Contract\Evariops.Kubernetes.Contract.csproj" />
+    <!-- The resource generator, for the smoke test's view of samples/AotOperator's greetings. -->
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes.Client.SourceGeneration\Evariops.Kubernetes.Client.SourceGeneration.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

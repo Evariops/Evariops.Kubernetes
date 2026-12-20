@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Publishes samples/AotAgent in Native AOT, starts a throwaway API server (tools/apiserver), runs the contract suite
-# with the published binary through both kubeconfig contexts (token, client certificate), and reports the binary's
-# size and its time to a first answer: the AOT budgets of PLAN annex C.
+# Publishes samples/AotAgent and samples/AotOperator in Native AOT, starts a throwaway API server (tools/apiserver), runs
+# the contract suite with the published agent through both kubeconfig contexts (token, client certificate), then the
+# published operator against the same server (its webhooks called in TLS, its reconcile, its lease, its drain, its stop:
+# PLAN L7), and reports the binaries' sizes and the agent's time to a first answer: the AOT budgets of PLAN annex C.
 #
 #   tools/aot/check.sh [framework] [kubernetes version]     (defaults: net10.0, v1.38.0)
 #
@@ -27,12 +28,19 @@ dotnet restore "$root/samples/AotAgent" -nologo -v quiet
 dotnet publish "$root/samples/AotAgent" -c Release -f "$framework" -r "$rid" --no-restore -o "$work/bin" -nologo -v quiet
 binary="$work/bin/AotAgent"
 size=$(stat -c %s "$binary")
+dotnet restore "$root/samples/AotOperator" -nologo -v quiet
+dotnet publish "$root/samples/AotOperator" -c Release -f "$framework" -r "$rid" --no-restore -o "$work/operator" -nologo -v quiet
+operator="$work/operator/AotOperator"
+operator_size=$(stat -c %s "$operator")
 
 "$root/tools/apiserver/start.sh" "$version" "$work/server" > /dev/null
 "$binary" "$work/server/kubeconfig" test > "$work/token.log"
 "$binary" "$work/server/kubeconfig" test-cert > "$work/cert.log"
+"$binary" "$work/server/kubeconfig" test --operator "$operator" > "$work/operator.log" || { cat "$work/operator.log" >&2; exit 1; }
 
 echo "framework:     $framework ($rid), Kubernetes $version"
 echo "binary:        $(awk -v s="$size" 'BEGIN { printf "%.1f MiB (%d bytes)", s / 1048576, s }')"
 echo "first answer:  $(sed -n 's/^first request after \([0-9]*\) ms.*/\1 ms/p' "$work/token.log") (token), $(sed -n 's/^first request after \([0-9]*\) ms.*/\1 ms/p' "$work/cert.log") (client certificate)"
 echo "contract:      $(tail -n 1 "$work/token.log") (token); $(tail -n 1 "$work/cert.log") (client certificate)"
+echo "operator:      $(awk -v s="$operator_size" 'BEGIN { printf "%.1f MiB (%d bytes)", s / 1048576, s }')"
+echo "$(tail -n 1 "$work/operator.log")"
