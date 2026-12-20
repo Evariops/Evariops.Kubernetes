@@ -81,6 +81,7 @@ public sealed class EntityRuntime<T> : IAsyncDisposable
     private readonly ConcurrentDictionary<ResourceKey, T> _lastSeen = new();
     private readonly ConcurrentDictionary<string, ResourceKey> _keyByUid = new(StringComparer.Ordinal);
     private readonly string _kind;
+    private readonly List<IOwnedWatch> _owned = [];
     private ResourceInformer<T>? _informer;
     private long _passes;
     private int _running;
@@ -138,6 +139,26 @@ public sealed class EntityRuntime<T> : IAsyncDisposable
         => _keyByUid.TryGetValue(uid, out ResourceKey key) && _lastSeen.TryGetValue(key, out T? seen) && seen.Metadata?.Uid == uid ? key : null;
 
     /// <summary>
+    /// Watches the children of a type this resource owns: a change that matters queues the parent, found by the child's
+    /// controller reference (group, kind and uid) or its owner labels. Read Secrets as
+    /// <c>PartialObjectMetadata&lt;V1Secret&gt;</c>: no Secret data in the cache. Call before <see cref="RunAsync"/>.
+    /// </summary>
+    /// <typeparam name="TChild">The children's resource.</typeparam>
+    /// <param name="options">What is watched, and how a child names its parent.</param>
+    /// <param name="matters">Which changes matter; <see cref="OwnedChanges.Default{T}"/> by default.</param>
+    /// <returns>The runtime.</returns>
+    public EntityRuntime<T> Owns<TChild>(OwnsOptions? options = null, ResourceChangeFilter<TChild>? matters = null)
+        where TChild : class, IKubernetesResource<TChild>
+    {
+        if (Volatile.Read(ref _running) != 0)
+        {
+            throw new InvalidOperationException("The owned resources are declared before the runtime runs.");
+        }
+        _owned.Add(new OwnedWatch<TChild, T>(this, _api, options ?? OwnsOptions.Default, matters, _log));
+        return this;
+    }
+
+    /// <summary>
     /// Watches the resource and runs the passes until <paramref name="cancellationToken"/> is cancelled or the leadership
     /// ends. A runtime runs once.
     /// </summary>
@@ -158,6 +179,10 @@ public sealed class EntityRuntime<T> : IAsyncDisposable
             await using ResourceInformer<T> informer = _api.Informer<T>(Options.Watch);
             _informer = informer;
             using IDisposable subscription = informer.Subscribe(OnChange);
+            foreach (IOwnedWatch owned in _owned)
+            {
+                owned.Start();
+            }
             await informer.WaitForSyncAsync(cancellationToken).ConfigureAwait(false);
 
             CancellationToken leading = cancellationToken;
@@ -184,6 +209,10 @@ public sealed class EntityRuntime<T> : IAsyncDisposable
         }
         finally
         {
+            foreach (IOwnedWatch owned in _owned)
+            {
+                await owned.DisposeAsync().ConfigureAwait(false);
+            }
             _informer = null;
         }
     }
@@ -196,6 +225,10 @@ public sealed class EntityRuntime<T> : IAsyncDisposable
         {
             _manual = null;
             manual.Subscription.Dispose();
+            foreach (IOwnedWatch owned in _owned)
+            {
+                await owned.DisposeAsync().ConfigureAwait(false);
+            }
             await manual.Informer.DisposeAsync().ConfigureAwait(false);
             _informer = null;
         }
@@ -217,6 +250,10 @@ public sealed class EntityRuntime<T> : IAsyncDisposable
         ResourceInformer<T> informer = _api.Informer<T>(Options.Watch);
         _informer = informer;
         _manual = (informer, informer.Subscribe(OnChange));
+        foreach (IOwnedWatch owned in _owned)
+        {
+            owned.Start();
+        }
         await informer.WaitForSyncAsync(cancellationToken).ConfigureAwait(false);
     }
 

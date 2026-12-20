@@ -50,6 +50,9 @@ public sealed class ReconcileDriver<T> : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(server);
         long target = server.ResourceVersion;
+        // A bookmark brings the watch to the server's version even when the last writes were of other resources; it
+        // follows the events of the writes already made.
+        server.SendBookmarks();
         for (int i = 0; i < 1000; i++)
         {
             if (_runtime.Informer?.ResourceVersion is { } seen && long.TryParse(seen, out long version) && version >= target)

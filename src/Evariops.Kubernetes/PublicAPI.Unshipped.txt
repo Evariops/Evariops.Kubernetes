@@ -336,6 +336,11 @@ Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Admitted = 0 -> Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Missing = 2 -> Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Stale = 1 -> Evariops.Kubernetes.Coordination.TermVerdict
+Evariops.Kubernetes.Operators.Adoption
+Evariops.Kubernetes.Operators.Adoption.Foreign = 2 -> Evariops.Kubernetes.Operators.Adoption
+Evariops.Kubernetes.Operators.Adoption.Free = 1 -> Evariops.Kubernetes.Operators.Adoption
+Evariops.Kubernetes.Operators.Adoption.Owned = 0 -> Evariops.Kubernetes.Operators.Adoption
+Evariops.Kubernetes.Operators.Children
 Evariops.Kubernetes.Operators.Conditions
 Evariops.Kubernetes.Operators.EntityRuntime<T>
 Evariops.Kubernetes.Operators.EntityRuntime<T>.DisposeAsync() -> System.Threading.Tasks.ValueTask
@@ -344,6 +349,7 @@ Evariops.Kubernetes.Operators.EntityRuntime<T>.EntityRuntime(Evariops.Kubernetes
 Evariops.Kubernetes.Operators.EntityRuntime<T>.Informer.get -> Evariops.Kubernetes.ResourceInformer<T!>?
 Evariops.Kubernetes.Operators.EntityRuntime<T>.KeyOfUid(string! uid) -> Evariops.Kubernetes.ResourceKey?
 Evariops.Kubernetes.Operators.EntityRuntime<T>.Options.get -> Evariops.Kubernetes.Operators.EntityRuntimeOptions!
+Evariops.Kubernetes.Operators.EntityRuntime<T>.Owns<TChild>(Evariops.Kubernetes.Operators.OwnsOptions? options = null, Evariops.Kubernetes.Operators.ResourceChangeFilter<TChild!>? matters = null) -> Evariops.Kubernetes.Operators.EntityRuntime<T!>!
 Evariops.Kubernetes.Operators.EntityRuntime<T>.Queue.get -> Evariops.Kubernetes.Operators.WorkQueue<Evariops.Kubernetes.ResourceKey>!
 Evariops.Kubernetes.Operators.EntityRuntime<T>.RunAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Evariops.Kubernetes.Operators.EntityRuntimeOptions
@@ -380,6 +386,20 @@ Evariops.Kubernetes.Operators.IEntityFinalizer<T>.Identifier.get -> string!
 Evariops.Kubernetes.Operators.IEntityFinalizer<T>.LegacyIdentifiers.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Evariops.Kubernetes.Operators.IHasConditions
 Evariops.Kubernetes.Operators.IHasConditions.GetConditions(bool create) -> System.Collections.Generic.List<Evariops.Kubernetes.Models.V1Condition!>?
+Evariops.Kubernetes.Operators.OwnedChanges
+Evariops.Kubernetes.Operators.OwnerReferences
+Evariops.Kubernetes.Operators.OwnsOptions
+Evariops.Kubernetes.Operators.OwnsOptions.<Clone>$() -> Evariops.Kubernetes.Operators.OwnsOptions!
+Evariops.Kubernetes.Operators.OwnsOptions.Equals(Evariops.Kubernetes.Operators.OwnsOptions? other) -> bool
+Evariops.Kubernetes.Operators.OwnsOptions.OwnerKindLabel.get -> string?
+Evariops.Kubernetes.Operators.OwnsOptions.OwnerKindLabel.init -> void
+Evariops.Kubernetes.Operators.OwnsOptions.OwnerUidLabel.get -> string?
+Evariops.Kubernetes.Operators.OwnsOptions.OwnerUidLabel.init -> void
+Evariops.Kubernetes.Operators.OwnsOptions.OwnsOptions() -> void
+Evariops.Kubernetes.Operators.OwnsOptions.Urgent.get -> bool
+Evariops.Kubernetes.Operators.OwnsOptions.Urgent.init -> void
+Evariops.Kubernetes.Operators.OwnsOptions.Watch.get -> Evariops.Kubernetes.InformerOptions!
+Evariops.Kubernetes.Operators.OwnsOptions.Watch.init -> void
 Evariops.Kubernetes.Operators.ReconcileContext
 Evariops.Kubernetes.Operators.ReconcileContext.Api.get -> Evariops.Kubernetes.KubernetesApi!
 Evariops.Kubernetes.Operators.ReconcileContext.CancellationToken.get -> System.Threading.CancellationToken
@@ -400,6 +420,7 @@ Evariops.Kubernetes.Operators.ReconcileResult.RequeueAfter.get -> System.TimeSpa
 Evariops.Kubernetes.Operators.ReconcileResult.RequeueAfter.init -> void
 Evariops.Kubernetes.Operators.ReconcileResult.Urgent.get -> bool
 Evariops.Kubernetes.Operators.ReconcileResult.Urgent.init -> void
+Evariops.Kubernetes.Operators.ResourceChangeFilter<T>
 Evariops.Kubernetes.Operators.SchemaGate
 Evariops.Kubernetes.Operators.SchemaGate.IsOpen.get -> bool
 Evariops.Kubernetes.Operators.SchemaGate.Open() -> void
@@ -568,6 +589,9 @@ override Evariops.Kubernetes.Coordination.OperationLockResult<T>.GetHashCode() -
 override Evariops.Kubernetes.Operators.EntityRuntimeOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Operators.EntityRuntimeOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.EntityRuntimeOptions.ToString() -> string!
+override Evariops.Kubernetes.Operators.OwnsOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Operators.OwnsOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Operators.OwnsOptions.ToString() -> string!
 override Evariops.Kubernetes.Operators.ReconcileResult.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.WorkQueueOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Operators.WorkQueueOptions.GetHashCode() -> int
@@ -629,6 +653,7 @@ static Evariops.Kubernetes.Coordination.OperationLockOptions.operator !=(Evariop
 static Evariops.Kubernetes.Coordination.OperationLockOptions.operator ==(Evariops.Kubernetes.Coordination.OperationLockOptions? left, Evariops.Kubernetes.Coordination.OperationLockOptions? right) -> bool
 static Evariops.Kubernetes.Coordination.OperationLockResult<T>.operator !=(Evariops.Kubernetes.Coordination.OperationLockResult<T> left, Evariops.Kubernetes.Coordination.OperationLockResult<T> right) -> bool
 static Evariops.Kubernetes.Coordination.OperationLockResult<T>.operator ==(Evariops.Kubernetes.Coordination.OperationLockResult<T> left, Evariops.Kubernetes.Coordination.OperationLockResult<T> right) -> bool
+static Evariops.Kubernetes.Operators.Children.PruneAsync<TChild, TParent>(Evariops.Kubernetes.KubernetesApi! api, TParent! parent, System.Collections.Generic.IEnumerable<TChild!>! children, System.Func<TChild!, bool>! wanted, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
 static Evariops.Kubernetes.Operators.Conditions.Find(System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1Condition!>? conditions, string! type) -> Evariops.Kubernetes.Models.V1Condition?
 static Evariops.Kubernetes.Operators.Conditions.IsTrue(System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1Condition!>? conditions, string! type) -> bool
 static Evariops.Kubernetes.Operators.Conditions.Remove(System.Collections.Generic.List<Evariops.Kubernetes.Models.V1Condition!>! conditions, string! type) -> bool
@@ -640,6 +665,16 @@ static Evariops.Kubernetes.Operators.Finalizers.EnsureAsync<T>(Evariops.Kubernet
 static Evariops.Kubernetes.Operators.Finalizers.Has(Evariops.Kubernetes.IKubernetesObject! resource, string! identifier) -> bool
 static Evariops.Kubernetes.Operators.Finalizers.HasAny(Evariops.Kubernetes.IKubernetesObject! resource, string! identifier, System.Collections.Generic.IReadOnlyList<string!>! legacy) -> bool
 static Evariops.Kubernetes.Operators.Finalizers.RemoveAsync<T>(Evariops.Kubernetes.KubernetesApi! api, T! resource, string! identifier, System.Collections.Generic.IReadOnlyList<string!>? legacy = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
+static Evariops.Kubernetes.Operators.OwnedChanges.Default<T>(in Evariops.Kubernetes.ResourceChange<T!> change) -> bool
+static Evariops.Kubernetes.Operators.OwnedChanges.Pod(in Evariops.Kubernetes.ResourceChange<Evariops.Kubernetes.Models.V1Pod!> change) -> bool
+static Evariops.Kubernetes.Operators.OwnerReferences.CanAdopt<TParent>(Evariops.Kubernetes.IKubernetesObject! child, TParent! parent) -> Evariops.Kubernetes.Operators.Adoption
+static Evariops.Kubernetes.Operators.OwnerReferences.ControllerOf(Evariops.Kubernetes.IKubernetesObject! child) -> Evariops.Kubernetes.Models.V1OwnerReference?
+static Evariops.Kubernetes.Operators.OwnerReferences.ControllerReferenceTo<TParent>(TParent! parent) -> Evariops.Kubernetes.Models.V1OwnerReference!
+static Evariops.Kubernetes.Operators.OwnerReferences.ControllerUid(Evariops.Kubernetes.IKubernetesObject! child, Evariops.Kubernetes.ResourceDescriptor! parent) -> string?
+static Evariops.Kubernetes.Operators.OwnerReferences.SetController<TParent>(Evariops.Kubernetes.IKubernetesObject! child, TParent! parent) -> bool
+static Evariops.Kubernetes.Operators.OwnsOptions.Default.get -> Evariops.Kubernetes.Operators.OwnsOptions!
+static Evariops.Kubernetes.Operators.OwnsOptions.operator !=(Evariops.Kubernetes.Operators.OwnsOptions? left, Evariops.Kubernetes.Operators.OwnsOptions? right) -> bool
+static Evariops.Kubernetes.Operators.OwnsOptions.operator ==(Evariops.Kubernetes.Operators.OwnsOptions? left, Evariops.Kubernetes.Operators.OwnsOptions? right) -> bool
 static Evariops.Kubernetes.Operators.ReconcileResult.Done.get -> Evariops.Kubernetes.Operators.ReconcileResult
 static Evariops.Kubernetes.Operators.ReconcileResult.Failure(string! error) -> Evariops.Kubernetes.Operators.ReconcileResult
 static Evariops.Kubernetes.Operators.ReconcileResult.operator !=(Evariops.Kubernetes.Operators.ReconcileResult left, Evariops.Kubernetes.Operators.ReconcileResult right) -> bool
@@ -670,6 +705,7 @@ static Evariops.Kubernetes.Pods.StatefulSetOrdinal.operator !=(Evariops.Kubernet
 static Evariops.Kubernetes.Pods.StatefulSetOrdinal.operator ==(Evariops.Kubernetes.Pods.StatefulSetOrdinal left, Evariops.Kubernetes.Pods.StatefulSetOrdinal right) -> bool
 static Evariops.Kubernetes.Pods.StatefulSetOrdinal.TryParse(string? podName, out Evariops.Kubernetes.Pods.StatefulSetOrdinal ordinal) -> bool
 static readonly Evariops.Kubernetes.Operators.WorkQueue<TKey>.MaxDelay -> System.TimeSpan
+virtual Evariops.Kubernetes.Operators.ResourceChangeFilter<T>.Invoke(in Evariops.Kubernetes.ResourceChange<T!> change) -> bool
 ~override Evariops.Kubernetes.Coordination.CasResult<TValue>.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Coordination.CasResult<TValue>.ToString() -> string
 ~override Evariops.Kubernetes.Coordination.OperationLockHolder.Equals(object obj) -> bool
