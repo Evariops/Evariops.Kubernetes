@@ -115,4 +115,54 @@ public sealed class StatusWriterAllocationTests
         Measure.Report($"StatusWriter, unchanged status skipped: {bytes} B");
         Assert.Equal(Budgets.StatusSkipped, bytes);
     }
+
+    private enum Idle
+    {
+        Synced,
+    }
+
+    /// <summary>A reconciler whose keys are in sync: it observes a value from memory, and does nothing.</summary>
+    private sealed class InSync(Diagnostics.IKubernetesLog log) : Reconciler<int, int, int, Idle>("InSync", new ReconcilerOptions { Log = log, DampingBurst = 0 })
+    {
+        protected override ValueTask<int> ObserveAsync(int key, CancellationToken cancellationToken) => new(key);
+
+        protected override Verdict<int, Idle> Decide(in int observation) => Verdict<int, Idle>.NoOp(Idle.Synced);
+
+        protected override ValueTask<ActionResult> ActAsync(int key, int action, CancellationToken cancellationToken) => new(ActionResult.Applied);
+
+        protected override bool IsSettled(Idle blocker) => true;
+    }
+
+    /// <summary>Every level on, every line dropped: a stable state must not even format one.</summary>
+    private sealed class Listening : Diagnostics.IKubernetesLog
+    {
+        public bool IsEnabled(Diagnostics.KubernetesLogLevel level) => true;
+
+        public void Write(Diagnostics.KubernetesLogLevel level, string category, string message, Exception? exception)
+        {
+        }
+    }
+
+    [Fact]
+    public void A_reconcile_pass_that_does_nothing_allocates_nothing_its_log_on()
+    {
+        var reconciler = new InSync(new Listening());
+
+        long bytes = Measure.Bytes(() =>
+        {
+            reconciler.Requeue(7, EdgeCause.Resync);
+            if (!reconciler.Queue.TryTake(out int key))
+            {
+                throw new InvalidOperationException("The key is not queued.");
+            }
+            Task pass = reconciler.PassAsync(key, CancellationToken.None);
+            if (!pass.IsCompletedSuccessfully)
+            {
+                throw new InvalidOperationException("The pass did not complete synchronously.");
+            }
+        });
+
+        Measure.Report($"Reconciler pass without action (wake, take, observe, decide, publish, trace): {bytes} B");
+        Assert.Equal(Budgets.ReconcilePassWithoutAction, bytes);
+    }
 }

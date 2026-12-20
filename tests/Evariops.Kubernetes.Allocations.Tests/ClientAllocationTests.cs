@@ -157,5 +157,6 @@ internal static class Budgets
     public const long WorkQueueKnownKey = 0;
     public const long IdlePass = 0;
     public const long StatusSkipped = 0;
+    public const long ReconcilePassWithoutAction = 0;
     public const double ListPagePerInputByte = 5;
 }

@@ -1,4 +1,8 @@
 #nullable enable
+abstract Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.ActAsync(TKey key, TAction action, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Operators.ActionResult>
+abstract Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.Decide(in TObs observation) -> Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>
+abstract Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.IsSettled(TBlocker blocker) -> bool
+abstract Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.ObserveAsync(TKey key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<TObs>
 const Evariops.Kubernetes.Coordination.LeadershipTerm.TransitionBits = 20 -> int
 const Evariops.Kubernetes.Operators.Conditions.False = "False" -> string!
 const Evariops.Kubernetes.Operators.Conditions.True = "True" -> string!
@@ -659,6 +663,10 @@ Evariops.Kubernetes.Manifests.WebhookManifest.Version.init -> void
 Evariops.Kubernetes.Manifests.WebhookManifest.WebhookManifest(bool Mutating, string! Path, string! Group, string! Version, string! Plural) -> void
 Evariops.Kubernetes.Manifests.YamlManifests
 Evariops.Kubernetes.Manifests.YamlWriter
+Evariops.Kubernetes.Operators.ActionResult
+Evariops.Kubernetes.Operators.ActionResult.Applied = 0 -> Evariops.Kubernetes.Operators.ActionResult
+Evariops.Kubernetes.Operators.ActionResult.Failed = 2 -> Evariops.Kubernetes.Operators.ActionResult
+Evariops.Kubernetes.Operators.ActionResult.RefusedStale = 1 -> Evariops.Kubernetes.Operators.ActionResult
 Evariops.Kubernetes.Operators.Adoption
 Evariops.Kubernetes.Operators.Adoption.Foreign = 2 -> Evariops.Kubernetes.Operators.Adoption
 Evariops.Kubernetes.Operators.Adoption.Free = 1 -> Evariops.Kubernetes.Operators.Adoption
@@ -682,6 +690,13 @@ Evariops.Kubernetes.Operators.CrdInstallerOptions.MaxRetryDelay.get -> System.Ti
 Evariops.Kubernetes.Operators.CrdInstallerOptions.MaxRetryDelay.init -> void
 Evariops.Kubernetes.Operators.CrdInstallerOptions.RetryDelay.get -> System.TimeSpan
 Evariops.Kubernetes.Operators.CrdInstallerOptions.RetryDelay.init -> void
+Evariops.Kubernetes.Operators.EdgeCause
+Evariops.Kubernetes.Operators.EdgeCause.Changed = 0 -> Evariops.Kubernetes.Operators.EdgeCause
+Evariops.Kubernetes.Operators.EdgeCause.External = 1 -> Evariops.Kubernetes.Operators.EdgeCause
+Evariops.Kubernetes.Operators.EdgeCause.Resync = 3 -> Evariops.Kubernetes.Operators.EdgeCause
+Evariops.Kubernetes.Operators.EdgeCause.Retry = 5 -> Evariops.Kubernetes.Operators.EdgeCause
+Evariops.Kubernetes.Operators.EdgeCause.Scheduled = 4 -> Evariops.Kubernetes.Operators.EdgeCause
+Evariops.Kubernetes.Operators.EdgeCause.SelfAction = 2 -> Evariops.Kubernetes.Operators.EdgeCause
 Evariops.Kubernetes.Operators.EntityRuntime<T>
 Evariops.Kubernetes.Operators.EntityRuntime<T>.DisposeAsync() -> System.Threading.Tasks.ValueTask
 Evariops.Kubernetes.Operators.EntityRuntime<T>.Enqueue(Evariops.Kubernetes.ResourceKey key, bool urgent = false) -> void
@@ -768,6 +783,8 @@ Evariops.Kubernetes.Operators.Failpoints.Failpoints(System.TimeProvider? time = 
 Evariops.Kubernetes.Operators.Failpoints.HitAsync(string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Evariops.Kubernetes.Operators.Failpoints.Hits(string! name) -> int
 Evariops.Kubernetes.Operators.Finalizers
+Evariops.Kubernetes.Operators.IEdgeSource<TKey>
+Evariops.Kubernetes.Operators.IEdgeSource<TKey>.Subscribe(Evariops.Kubernetes.Operators.Wake<TKey>! wake) -> System.IDisposable!
 Evariops.Kubernetes.Operators.IEntityController<T>
 Evariops.Kubernetes.Operators.IEntityController<T>.DeletedAsync(T! last, Evariops.Kubernetes.Operators.ReconcileContext! context) -> System.Threading.Tasks.ValueTask
 Evariops.Kubernetes.Operators.IEntityController<T>.ReconcileAsync(T! entity, Evariops.Kubernetes.Operators.ReconcileContext! context) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Operators.ReconcileResult>
@@ -796,6 +813,11 @@ Evariops.Kubernetes.Operators.OwnsOptions.Urgent.get -> bool
 Evariops.Kubernetes.Operators.OwnsOptions.Urgent.init -> void
 Evariops.Kubernetes.Operators.OwnsOptions.Watch.get -> Evariops.Kubernetes.InformerOptions!
 Evariops.Kubernetes.Operators.OwnsOptions.Watch.init -> void
+Evariops.Kubernetes.Operators.PassNote
+Evariops.Kubernetes.Operators.PassNote.Failed = 3 -> Evariops.Kubernetes.Operators.PassNote
+Evariops.Kubernetes.Operators.PassNote.LeadershipLostBeforeAct = 1 -> Evariops.Kubernetes.Operators.PassNote
+Evariops.Kubernetes.Operators.PassNote.LeadershipLostBeforePublish = 2 -> Evariops.Kubernetes.Operators.PassNote
+Evariops.Kubernetes.Operators.PassNote.None = 0 -> Evariops.Kubernetes.Operators.PassNote
 Evariops.Kubernetes.Operators.ProbeResult
 Evariops.Kubernetes.Operators.ProbeResult.Deconstruct(out Evariops.Kubernetes.Operators.ProbeStatus Status, out string! Description) -> void
 Evariops.Kubernetes.Operators.ProbeResult.Description.get -> string!
@@ -820,6 +842,18 @@ Evariops.Kubernetes.Operators.ReconcileContext.Leadership.get -> Evariops.Kubern
 Evariops.Kubernetes.Operators.ReconcileContext.Log.get -> Evariops.Kubernetes.Diagnostics.KubernetesLog
 Evariops.Kubernetes.Operators.ReconcileContext.PassId.get -> long
 Evariops.Kubernetes.Operators.ReconcileContext.Term.get -> Evariops.Kubernetes.Coordination.LeadershipTerm?
+Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>
+Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.AddSource(Evariops.Kubernetes.Operators.IEdgeSource<TKey>! source) -> Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>!
+Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.GetTrace(TKey key) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>>!
+Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.LivenessProbe(System.TimeSpan? stuckAfter = null, System.TimeSpan? backlogAfter = null) -> Evariops.Kubernetes.Operators.IProbe!
+Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.Name.get -> string!
+Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.Options.get -> Evariops.Kubernetes.Operators.ReconcilerOptions!
+Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.PassesBy(Evariops.Kubernetes.Operators.EdgeCause cause) -> long
+Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.Queue.get -> Evariops.Kubernetes.Operators.WorkQueue<TKey>!
+Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.Reconciler(string! name, Evariops.Kubernetes.Operators.ReconcilerOptions? options = null) -> void
+Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.Requeue(TKey key, Evariops.Kubernetes.Operators.EdgeCause cause, System.Diagnostics.ActivityContext context = default(System.Diagnostics.ActivityContext)) -> void
+Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.RunAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.TrackedKeys.get -> int
 Evariops.Kubernetes.Operators.ReconcileResult
 Evariops.Kubernetes.Operators.ReconcileResult.Equals(Evariops.Kubernetes.Operators.ReconcileResult other) -> bool
 Evariops.Kubernetes.Operators.ReconcileResult.Error.get -> string?
@@ -831,6 +865,34 @@ Evariops.Kubernetes.Operators.ReconcileResult.RequeueAfter.get -> System.TimeSpa
 Evariops.Kubernetes.Operators.ReconcileResult.RequeueAfter.init -> void
 Evariops.Kubernetes.Operators.ReconcileResult.Urgent.get -> bool
 Evariops.Kubernetes.Operators.ReconcileResult.Urgent.init -> void
+Evariops.Kubernetes.Operators.ReconcilerOptions
+Evariops.Kubernetes.Operators.ReconcilerOptions.<Clone>$() -> Evariops.Kubernetes.Operators.ReconcilerOptions!
+Evariops.Kubernetes.Operators.ReconcilerOptions.DampingBurst.get -> int
+Evariops.Kubernetes.Operators.ReconcilerOptions.DampingBurst.init -> void
+Evariops.Kubernetes.Operators.ReconcilerOptions.DampingPeriod.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.ReconcilerOptions.DampingPeriod.init -> void
+Evariops.Kubernetes.Operators.ReconcilerOptions.Equals(Evariops.Kubernetes.Operators.ReconcilerOptions? other) -> bool
+Evariops.Kubernetes.Operators.ReconcilerOptions.ForgetAfter.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.ReconcilerOptions.ForgetAfter.init -> void
+Evariops.Kubernetes.Operators.ReconcilerOptions.Leadership.get -> Evariops.Kubernetes.Coordination.ILeadership?
+Evariops.Kubernetes.Operators.ReconcilerOptions.Leadership.init -> void
+Evariops.Kubernetes.Operators.ReconcilerOptions.Log.get -> Evariops.Kubernetes.Diagnostics.IKubernetesLog!
+Evariops.Kubernetes.Operators.ReconcilerOptions.Log.init -> void
+Evariops.Kubernetes.Operators.ReconcilerOptions.LogFailureEvery.get -> int
+Evariops.Kubernetes.Operators.ReconcilerOptions.LogFailureEvery.init -> void
+Evariops.Kubernetes.Operators.ReconcilerOptions.ReconcilerOptions() -> void
+Evariops.Kubernetes.Operators.ReconcilerOptions.RetryBase.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.ReconcilerOptions.RetryBase.init -> void
+Evariops.Kubernetes.Operators.ReconcilerOptions.RetryMax.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.ReconcilerOptions.RetryMax.init -> void
+Evariops.Kubernetes.Operators.ReconcilerOptions.StuckAfter.get -> int
+Evariops.Kubernetes.Operators.ReconcilerOptions.StuckAfter.init -> void
+Evariops.Kubernetes.Operators.ReconcilerOptions.TimeProvider.get -> System.TimeProvider!
+Evariops.Kubernetes.Operators.ReconcilerOptions.TimeProvider.init -> void
+Evariops.Kubernetes.Operators.ReconcilerOptions.TraceDepth.get -> int
+Evariops.Kubernetes.Operators.ReconcilerOptions.TraceDepth.init -> void
+Evariops.Kubernetes.Operators.ReconcilerOptions.Workers.get -> int
+Evariops.Kubernetes.Operators.ReconcilerOptions.Workers.init -> void
 Evariops.Kubernetes.Operators.ResourceChangeFilter<T>
 Evariops.Kubernetes.Operators.SchemaGate
 Evariops.Kubernetes.Operators.SchemaGate.IsOpen.get -> bool
@@ -872,6 +934,34 @@ Evariops.Kubernetes.Operators.StatusWriterOptions.Force.init -> void
 Evariops.Kubernetes.Operators.StatusWriterOptions.OthersFields.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
 Evariops.Kubernetes.Operators.StatusWriterOptions.OthersFields.init -> void
 Evariops.Kubernetes.Operators.StatusWriterOptions.StatusWriterOptions() -> void
+Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>
+Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>.Action.get -> TAction?
+Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>.Blocker.get -> TBlocker?
+Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>.Detail.get -> string?
+Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>.Equals(Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker> other) -> bool
+Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>.IsAct.get -> bool
+Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>.RequeueAfter.get -> System.TimeSpan?
+Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>.Verdict() -> void
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.At.get -> System.DateTimeOffset
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.At.init -> void
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Cause.get -> Evariops.Kubernetes.Operators.EdgeCause
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Cause.init -> void
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Deconstruct(out System.DateTimeOffset At, out Evariops.Kubernetes.Operators.EdgeCause Cause, out Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>? Verdict, out Evariops.Kubernetes.Operators.ActionResult? Result, out Evariops.Kubernetes.Operators.PassNote Note, out string? Observation, out System.Exception? Failure) -> void
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Equals(Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker> other) -> bool
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Failure.get -> System.Exception?
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Failure.init -> void
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Note.get -> Evariops.Kubernetes.Operators.PassNote
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Note.init -> void
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Observation.get -> string?
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Observation.init -> void
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Result.get -> Evariops.Kubernetes.Operators.ActionResult?
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Result.init -> void
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Verdict.get -> Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>?
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Verdict.init -> void
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.VerdictTraceEntry() -> void
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.VerdictTraceEntry(System.DateTimeOffset At, Evariops.Kubernetes.Operators.EdgeCause Cause, Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>? Verdict, Evariops.Kubernetes.Operators.ActionResult? Result, Evariops.Kubernetes.Operators.PassNote Note, string? Observation, System.Exception? Failure) -> void
+Evariops.Kubernetes.Operators.Wake<TKey>
 Evariops.Kubernetes.Operators.WorkQueue<TKey>
 Evariops.Kubernetes.Operators.WorkQueue<TKey>.Add(TKey key, bool urgent = false) -> void
 Evariops.Kubernetes.Operators.WorkQueue<TKey>.AddAfter(TKey key, System.TimeSpan delay, bool urgent = false) -> void
@@ -1108,10 +1198,17 @@ override Evariops.Kubernetes.Operators.OwnsOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.OwnsOptions.ToString() -> string!
 override Evariops.Kubernetes.Operators.ProbeResult.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.ReconcileResult.GetHashCode() -> int
+override Evariops.Kubernetes.Operators.ReconcilerOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Operators.ReconcilerOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Operators.ReconcilerOptions.ToString() -> string!
 override Evariops.Kubernetes.Operators.StatusWriteResult<T>.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.StatusWriterOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Operators.StatusWriterOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.StatusWriterOptions.ToString() -> string!
+override Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>.GetHashCode() -> int
+override Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>.ToString() -> string!
+override Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.WorkQueueOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Operators.WorkQueueOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Operators.WorkQueueOptions.ToString() -> string!
@@ -1255,11 +1352,20 @@ static Evariops.Kubernetes.Operators.ReconcileResult.Failure(string! error) -> E
 static Evariops.Kubernetes.Operators.ReconcileResult.operator !=(Evariops.Kubernetes.Operators.ReconcileResult left, Evariops.Kubernetes.Operators.ReconcileResult right) -> bool
 static Evariops.Kubernetes.Operators.ReconcileResult.operator ==(Evariops.Kubernetes.Operators.ReconcileResult left, Evariops.Kubernetes.Operators.ReconcileResult right) -> bool
 static Evariops.Kubernetes.Operators.ReconcileResult.Success(System.TimeSpan? requeueAfter = null, bool urgent = false) -> Evariops.Kubernetes.Operators.ReconcileResult
+static Evariops.Kubernetes.Operators.ReconcilerOptions.Default.get -> Evariops.Kubernetes.Operators.ReconcilerOptions!
+static Evariops.Kubernetes.Operators.ReconcilerOptions.operator !=(Evariops.Kubernetes.Operators.ReconcilerOptions? left, Evariops.Kubernetes.Operators.ReconcilerOptions? right) -> bool
+static Evariops.Kubernetes.Operators.ReconcilerOptions.operator ==(Evariops.Kubernetes.Operators.ReconcilerOptions? left, Evariops.Kubernetes.Operators.ReconcilerOptions? right) -> bool
 static Evariops.Kubernetes.Operators.StatusWriteResult<T>.operator !=(Evariops.Kubernetes.Operators.StatusWriteResult<T> left, Evariops.Kubernetes.Operators.StatusWriteResult<T> right) -> bool
 static Evariops.Kubernetes.Operators.StatusWriteResult<T>.operator ==(Evariops.Kubernetes.Operators.StatusWriteResult<T> left, Evariops.Kubernetes.Operators.StatusWriteResult<T> right) -> bool
 static Evariops.Kubernetes.Operators.StatusWriterOptions.Default.get -> Evariops.Kubernetes.Operators.StatusWriterOptions!
 static Evariops.Kubernetes.Operators.StatusWriterOptions.operator !=(Evariops.Kubernetes.Operators.StatusWriterOptions? left, Evariops.Kubernetes.Operators.StatusWriterOptions? right) -> bool
 static Evariops.Kubernetes.Operators.StatusWriterOptions.operator ==(Evariops.Kubernetes.Operators.StatusWriterOptions? left, Evariops.Kubernetes.Operators.StatusWriterOptions? right) -> bool
+static Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>.Act(TAction action, System.TimeSpan? requeueAfter = null) -> Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>
+static Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>.NoOp(TBlocker blocker, string? detail = null, System.TimeSpan? requeueAfter = null) -> Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>
+static Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>.operator !=(Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker> left, Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker> right) -> bool
+static Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>.operator ==(Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker> left, Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker> right) -> bool
+static Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.operator !=(Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker> left, Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker> right) -> bool
+static Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.operator ==(Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker> left, Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker> right) -> bool
 static Evariops.Kubernetes.Operators.WorkQueueOptions.Default.get -> Evariops.Kubernetes.Operators.WorkQueueOptions!
 static Evariops.Kubernetes.Operators.WorkQueueOptions.operator !=(Evariops.Kubernetes.Operators.WorkQueueOptions? left, Evariops.Kubernetes.Operators.WorkQueueOptions? right) -> bool
 static Evariops.Kubernetes.Operators.WorkQueueOptions.operator ==(Evariops.Kubernetes.Operators.WorkQueueOptions? left, Evariops.Kubernetes.Operators.WorkQueueOptions? right) -> bool
@@ -1293,7 +1399,12 @@ static Evariops.Kubernetes.Pods.StatefulSetOrdinal.TryParse(string? podName, out
 static readonly Evariops.Kubernetes.Operators.WorkQueue<TKey>.MaxDelay -> System.TimeSpan
 virtual Evariops.Kubernetes.Admission.AdmissionMutator<T>.Invoke(Evariops.Kubernetes.Admission.AdmissionContext<T!>! request, T! mutable, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Admission.AdmissionVerdict>
 virtual Evariops.Kubernetes.Admission.AdmissionValidator<T>.Invoke(Evariops.Kubernetes.Admission.AdmissionContext<T!>! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Admission.AdmissionVerdict>
+virtual Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.DescribeObservation(in TObs observation) -> string?
+virtual Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.KeyText(TKey key) -> string!
+virtual Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.OperationOf(TKey key) -> System.Diagnostics.ActivityContext
+virtual Evariops.Kubernetes.Operators.Reconciler<TKey, TObs, TAction, TBlocker>.PublishAsync(TKey key, TObs observation, Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker> verdict, Evariops.Kubernetes.Operators.ActionResult? result, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 virtual Evariops.Kubernetes.Operators.ResourceChangeFilter<T>.Invoke(in Evariops.Kubernetes.ResourceChange<T!> change) -> bool
+virtual Evariops.Kubernetes.Operators.Wake<TKey>.Invoke(TKey key, Evariops.Kubernetes.Operators.EdgeCause cause, System.Diagnostics.ActivityContext context) -> void
 ~override Evariops.Kubernetes.Admission.AdmissionVerdict.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Admission.AdmissionVerdict.ToString() -> string
 ~override Evariops.Kubernetes.Coordination.CasResult<TValue>.Equals(object obj) -> bool
@@ -1309,6 +1420,8 @@ virtual Evariops.Kubernetes.Operators.ResourceChangeFilter<T>.Invoke(in Evariops
 ~override Evariops.Kubernetes.Operators.ReconcileResult.ToString() -> string
 ~override Evariops.Kubernetes.Operators.StatusWriteResult<T>.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Operators.StatusWriteResult<T>.ToString() -> string
+~override Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Equals(object obj) -> bool
+~override Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.ToString() -> string
 ~override Evariops.Kubernetes.Pods.CpuQuota.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.Pods.CpuQuota.ToString() -> string
 ~override Evariops.Kubernetes.Pods.StatefulSetOrdinal.Equals(object obj) -> bool
