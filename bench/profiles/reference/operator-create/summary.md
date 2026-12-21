@@ -4,42 +4,56 @@ The trace's first page. README.md says what every file and column means; each `i
 
 ## Run
 
-- AotOperator, pid 1393808, Native AOT, .NET 11.0.1, Bluefin x64, 32 processors.
-- Window create: from the mark create-from (2.10 s into the run) to create-to (79.36 s), 77.25 s, while the load ran: `dotnet <repo>/bench/profiles/bin/Release/net11.0/Evariops.Kubernetes.Profiles.dll greetings /tmp/tmp.WWcGyVfRUd/server/kubeconfig create 500` (exit code 0). Every figure is of the window alone; the whole run: `--whole`.
+- AotOperator, pid 1726601, Native AOT, .NET 11.0.1, Bluefin x64, 32 processors.
+- Window create: from the mark create-from (2.10 s into the run) to create-to (82.74 s), 80.64 s, while the load ran: `dotnet <repo>/bench/profiles/bin/Release/net11.0/Evariops.Kubernetes.Profiles.dll greetings /tmp/tmp.8NQbWkSffq/server/kubeconfig create 500` (exit code 0). Every figure is of the window alone; the whole run: `--whole`.
 - The operation: GreetingController.ReconcileAsync (`--per`): the queries divide by its calls.
-- CPU: 2.08 s (1.71 s user, 373.8 ms system), 0.03 cores on average.
-- CPU sampled: 786 samples weighing 1.93 s of CPU (each sample its thread's CPU since its previous one); 143.5 ms in the program's places, 997.2 ms in (outside), 576.2 ms the profiler's work, 215.2 ms on threads the ledger never saw (runtime, GC, JIT, code not woven).
-- Memory: 366.95 MiB allocated (runtime): 161.61 MiB posted to places (142.97 MiB of it outside framed code), 346.06 MiB the ledger's and its trace's own, 0 B unattributed (threads the ledger never saw: the runtime's, and those that never ran woven code); GC 7/3/7 (gen0/1/2), 73.5 ms paused; peak RSS 211.91 MiB.
-- Ledger: clock exact (the processor's counter: lfence, rdtsc), its boundaries 0.93% of the program's time (limit 5.0%), its own threads 462.0 ms of CPU measured (22.1% of the process's), and 576.2 ms sampled on every thread while it worked for the profiler (the writing of the trace, the allocations' listener and wrappers too: the cost to take), 461 places, 1,823 methods, 79 counted, 0 muted.
+- CPU: 2.71 s (2.30 s user, 408.3 ms system), 0.03 cores on average.
+- CPU sampled: 1,450 samples weighing 2.64 s of CPU (each sample its thread's CPU since its previous one); 197.1 ms in the program's places, 1.38 s in (outside), 783.0 ms the profiler's work, 275.1 ms on threads the ledger never saw (runtime, GC, JIT, code not woven).
+- Memory: 418.85 MiB allocated (runtime): 167.98 MiB posted to places (146.18 MiB of it outside framed code), 394.53 MiB the ledger's and its trace's own, 0 B unattributed (threads the ledger never saw: the runtime's, and those that never ran woven code); GC 7/4/8 (gen0/1/2), 97.5 ms paused; peak RSS 258.18 MiB.
+- Ledger: clock exact (the processor's counter: lfence, rdtsc), its boundaries 3.1% of the program's time (limit 100.0%), its own threads 615.2 ms of CPU measured (22.7% of the process's), and 783.0 ms sampled on every thread while it worked for the profiler (the writing of the trace, the allocations' listener and wrappers too: the cost to take), 642 places, 1,828 methods, 4 counted, 0 muted.
 
 ## Warnings
 
 - 1 methods changed how the ledger counts them between the two marks (framed, counted, observed: its budget): their figures in the window mix both.
-- 1 thread ids were taken again by threads born in the window: their rows in threads.tsv are the new threads', whole.
-- 85 % of the bytes posted were allocated outside every framed method, under (outside): start-up, code that is not woven called from no woven code.
-- The profiler took 27 % of the process's CPU (cpu.cpu_ns_profiler: its threads, the trace's writings, and its allocation wrappers on the program's threads); exact allocation sites cost the most: --alloc-sites with a mean in bytes samples them.
-- The profiler allocated 92 % of the bytes (ledger_own_bytes): some of the 20 collections are its doing, not the program's.
-- 79 methods were only counted to hold the cost limit: their calls are exact; their time is observed (observed > 0) or their caller's, and their bytes are their caller's.
+- 83 % of the bytes posted were allocated outside every framed method, under (outside): start-up, code that is not woven called from no woven code.
+- The profiler took 29 % of the process's CPU (cpu.cpu_ns_profiler: its threads, the trace's writings, and its allocation wrappers on the program's threads); exact allocation sites cost the most: --alloc-sites with a mean in bytes samples them.
+- The profiler allocated 92 % of the bytes (ledger_own_bytes): some of the 22 collections are its doing, not the program's.
+- 4 methods were only counted to hold the cost limit: their calls are exact; their time is observed (observed > 0) or their caller's, and their bytes are their caller's.
 
 ## How far to trust these figures
 
 - **Exact**: calls, bytes by place (the thread's own counter), `work` as time on a thread (blocked time included), waits of async methods.
-- **Estimated**: CPU, from samples, about 95 % within: Evariops.Kubernetes.KubernetesApi.WatchAsync 26.3 ms ± 133.3% (3 samples); Evariops.Kubernetes.Operators.StatusWriter`1.WriteAsync 20.1 ms ± 173.2% (2 samples); Evariops.Kubernetes.ResourceInformer`1.WatchAsync 17.1 ms ± 282.8% (1 samples). Fewer samples, wider: `~` marks under ten.
-- **Not CPU**: `blocked` (work the samples cannot cover: a lock, a sleep, synchronous I/O); a thread the GC stopped counts as blocked too (73.5 ms of pauses in this run; `blocked` says how much of a place's they explain, about and at most, where it is a tenth or more: `places.tsv` `gc_pause_estimate_ns`, `gc_pause_bound_ns`).
-- **What the profiler cost**: its own code (boundaries, clock) 3.1% of the CPU sampled, measured; with the code around them, slower once woven (calls no longer inlined, larger methods), likely 6.2% to 18.7% in all (2 to 6 times its own code: what a server lost, measured with and without evprof); its boundaries 0.9% of the program's time by its own estimate, which prices them as weighed alone and is low where much else is in flight; 27.6% of the CPU sampled in its own work; 94.3% of the bytes. Woven async methods' state machines carry 12 to 16 bytes more each (counted in their place's bytes). For the exact loss, measure the program without evprof under the same load.
+- **Estimated**: CPU, from samples, about 95 % within: Evariops.Kubernetes.KubernetesApi.WatchAsync 17.6 ms ± 80.8% (7 samples); Evariops.Kubernetes.Operators.StatusWriter`1.WriteAsync 16.2 ms ± 133.3% (3 samples); Evariops.Kubernetes.KubernetesApi.SendCoreAsync 14.4 ms ± 66.3% (10 samples). Fewer samples, wider: `~` marks under ten.
+- **Not CPU**: `blocked` (work the samples cannot cover: a lock, a sleep, synchronous I/O); a thread the GC stopped counts as blocked too (97.5 ms of pauses in this run; `blocked` says how much of a place's they explain, about and at most, where it is a tenth or more: `places.tsv` `gc_pause_estimate_ns`, `gc_pause_bound_ns`).
+- **What the profiler cost**: its own code (boundaries, clock) 3.0% of the CPU sampled, measured; with the code around them, slower once woven (calls no longer inlined, larger methods), likely 5.9% to 17.8% in all (2 to 6 times its own code: what a server lost, measured with and without evprof); its boundaries 3.1% of the program's time by its own estimate, which prices them as weighed alone and is low where much else is in flight; 28.9% of the CPU sampled in its own work; 94.2% of the bytes. Woven async methods' state machines carry 12 to 16 bytes more each (counted in their place's bytes). For the exact loss, measure the program without evprof under the same load.
 - **In this window**: 0 places with calls across its start (their work before it counted in it), 1 methods whose counting changed between its marks.
 
 ## Per operation: AotOperator.GreetingController.ReconcileAsync, 1,000 calls
 
 | figure                | per operation | what it holds                                               |
 |:----------------------|--------------:|:------------------------------------------------------------|
-| tree work             |      107.7 µs | the operation's framed code and all it called, on a thread  |
-| tree cpu              |       44.1 µs | sampled in the operation's subtree                          |
-| tree bytes            |      14.3 KiB | allocated in the operation's subtree, exact                 |
-| wait                  |      150.4 ms | the operation's time suspended, its callees' waits included |
-| process cpu           |        2.1 ms | all the process's CPU, code not woven too (a server's own)  |
-| process bytes         |     375.8 KiB | all the runtime counted                                     |
-| collections per 1,000 |            17 | gen0, gen1 and gen2 together                                |
+| tree work             |      148.4 µs | the operation's framed code and all it called, on a thread  |
+| tree cpu              |       87.5 µs | sampled in the operation's subtree                          |
+| tree bytes            |      14.2 KiB | allocated in the operation's subtree, exact                 |
+| wait                  |      157.4 ms | the operation's time suspended, its callees' waits included |
+| process cpu           |        2.7 ms | all the process's CPU, code not woven too (a server's own)  |
+| process bytes         |     428.9 KiB | all the runtime counted                                     |
+| collections per 1,000 |            19 | gen0, gen1 and gen2 together                                |
+
+## Allocations of 85,000 bytes or more
+
+| type    | estimated_bytes | estimated_objects |
+|:--------|----------------:|------------------:|
+| Int64[] |        1.00 MiB |                 8 |
+
+|  id | place                                                | site                                            | type    | objects |     bytes |
+|----:|:-----------------------------------------------------|:------------------------------------------------|:--------|--------:|----------:|
+| 457 | AotOperator.GreetingController.ReconcileAsync        | Evariops.Profiling.Frames.GrowHops (Hops.cs:91) | Int64[] |       3 | 384.1 KiB |
+| 537 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync @273 | Evariops.Profiling.Frames.GrowHops (Hops.cs:91) | Int64[] |       2 | 256.0 KiB |
+| 436 | Evariops.Kubernetes.Operators.Reconciler.PassAsync   | Evariops.Profiling.Frames.GrowHops (Hops.cs:91) | Int64[] |       2 | 256.0 KiB |
+| 492 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync @273 | Evariops.Profiling.Frames.GrowHops (Hops.cs:91) | Int64[] |       1 | 128.0 KiB |
+
+They go to the heap of large objects, collected with generation 2: 8 collections of generation 2 here. Sites from the allocation wrappers, by the size each allocation had.
 
 ## Where the time goes: places by own work
 
@@ -47,108 +61,112 @@ The trace's first page. README.md says what every file and column means; each `i
 
 |  id | place @call line ← caller                                                                        | calls |    work | share | per call | cpu       | blocked    |      bytes |
 |----:|:-------------------------------------------------------------------------------------------------|------:|--------:|------:|---------:|:----------|:-----------|-----------:|
-| 300 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync…Evariops.Kubernetes.KubernetesApi.ApplyCoreAsync | 1,000 | 23.8 ms | 19.7% |  23.8 µs | ~9.6 ms   |            |   2.68 MiB |
-| 324 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync…Evariops.Kubernetes.KubernetesApi.PatchCoreAsync |   482 | 11.9 ms |  9.9% |  24.7 µs | ~6.1 ms   |            |   1.30 MiB |
-| 299 | Evariops.Kubernetes.KubernetesApi.ApplyCoreAsyn… ← AotOperator.GreetingController.ReconcileAsync | 1,000 |  8.2 ms |  6.8% |   8.2 µs | < 3.0 ms  | ≥ 5.2 ms   |   1.67 MiB |
-| 321 | Evariops.Kubernetes.Operators.StatusWriter.Writ… ← AotOperator.GreetingController.ReconcileAsync | 1,000 |  7.7 ms |  6.4% |   7.7 µs | ~20.1 ms  |            |  402.3 KiB |
-| 232 | Evariops.Kubernetes.KubernetesApi.WatchAsync ← Evariops.Kubernetes.ResourceInformer.WatchAsync   |     0 |  5.5 ms |  4.6% |          | < 3.0 ms  | ≥ 2.5 ms   |  593.1 KiB |
-| 295 | Evariops.Kubernetes.Operators.EntityRuntime.Wor…iops.Kubernetes.Operators.EntityRuntime.RunAsync |     2 |  4.9 ms |  4.1% |   2.5 ms | ~15.9 ms  |            |  254.9 KiB |
-| 319 | Evariops.Kubernetes.Models.V1ConfigMap.SimdJson…ps.Kubernetes.Models.V1ConfigMap.SimdJsonTryRead |   979 |  4.4 ms |  3.7% |   4.5 µs | < 3.0 ms  | ≥ 1.4 ms   |  275.3 KiB |
-| 298 | AotOperator.GreetingController.ReconcileAsync ←…ops.Kubernetes.Operators.EntityRuntime.PassAsync | 1,000 |  3.9 ms |  3.3% |   3.9 µs | < 3.0 ms  | ≥ 918.6 µs | 1023.7 KiB |
-| 234 | Evariops.Kubernetes.KubernetesApi.WatchAsync ← Evariops.Kubernetes.ResourceInformer.WatchAsync   |     0 |  3.9 ms |  3.2% |          | ~26.3 ms  |            |   98.3 KiB |
-| 312 | Evariops.Kubernetes.KubernetesApi.ReadBodyAsync…Evariops.Kubernetes.KubernetesApi.ApplyCoreAsync | 1,000 |  3.7 ms |  3.1% |   3.7 µs | < 3.0 ms  | ≥ 703.4 µs |  133.6 KiB |
-| 297 | Evariops.Kubernetes.Operators.EntityRuntime.Pas…s.Kubernetes.Operators.EntityRuntime.WorkerAsync | 1,000 |  3.4 ms |  2.8% |   3.4 µs | < 3.0 ms  | ≥ 423.4 µs |  298.4 KiB |
-| 315 | Evariops.Kubernetes.Models.V1ObjectMeta.SimdJso…ps.Kubernetes.Models.V1ConfigMap.SimdJsonTryRead |   979 |  3.2 ms |  2.6% |   3.3 µs | ~4.8 ms   |            |  803.1 KiB |
-| 323 | Evariops.Kubernetes.KubernetesApi.PatchCoreAsyn…ops.Kubernetes.Operators.StatusWriter.WriteAsync |   500 |  3.2 ms |  2.6% |   6.4 µs | < 3.0 ms  | ≥ 184.7 µs |  991.8 KiB |
-| 313 | Evariops.Kubernetes.Internal.JsonCodec.Deserial…Evariops.Kubernetes.KubernetesApi.ApplyCoreAsync |   979 |  2.8 ms |  2.3% |   2.9 µs | < 3.0 ms  |            |   15.0 KiB |
-| 316 | Evariops.Kubernetes.Models.V1ManagedFieldsEntry…s.Kubernetes.Models.V1ObjectMeta.SimdJsonTryRead |   979 |  2.6 ms |  2.2% |   2.7 µs | < 3.0 ms  |            |  711.3 KiB |
-| 336 | Evariops.Kubernetes.Internal.JsonCodec.Deserial…Evariops.Kubernetes.KubernetesApi.PatchCoreAsync |   472 |  2.2 ms |  1.8% |   4.7 µs | ~1.5 ms   |            |  166.6 KiB |
-| 291 | Evariops.Kubernetes.ResourceInformer.Upsert ← Evariops.Kubernetes.ResourceInformer.WatchAsync    |   981 |  2.2 ms |  1.8% |   2.3 µs | < 3.0 ms  |            |  523.7 KiB |
-| 288 | Evariops.Kubernetes.Models.V1ManagedFieldsEntry…s.Kubernetes.Models.V1ObjectMeta.SimdJsonTryRead | 1,500 |  2.2 ms |  1.8% |   1.5 µs | ~871.9 µs |            |   1.01 MiB |
-| 253 | Evariops.Kubernetes.Models.V1ObjectMeta.SimdJso…ps.Kubernetes.Models.V1ConfigMap.SimdJsonTryRead |   500 |  1.8 ms |  1.5% |   3.6 µs | < 3.0 ms  |            |  410.2 KiB |
-| 335 | Evariops.Kubernetes.KubernetesApi.ReadBodyAsync…Evariops.Kubernetes.KubernetesApi.PatchCoreAsync |   500 |  1.8 ms |  1.5% |   3.6 µs | < 3.0 ms  |            |   77.8 KiB |
+| 471 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync…73 ← Evariops.Kubernetes.KubernetesApi.SendAsync | 1,000 | 32.1 ms | 16.2% |  32.1 µs | 14.4 ms   | ≥ 6.6 ms   |   2.52 MiB |
+| 537 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync…73 ← Evariops.Kubernetes.KubernetesApi.SendAsync |   500 | 18.9 ms |  9.5% |  37.8 µs | ~13.8 ms  |            |   1.27 MiB |
+| 516 | Evariops.Kubernetes.Operators.StatusWriter.Writ… ← AotOperator.GreetingController.ReconcileAsync | 1,000 |  6.9 ms |  3.5% |   6.9 µs | ~16.2 ms  |            |  389.6 KiB |
+| 460 | Evariops.Kubernetes.KubernetesApi.ApplyCoreAsyn… ← AotOperator.GreetingController.ReconcileAsync | 1,000 |  6.6 ms |  3.3% |   6.6 µs | ~3.1 ms   |            |  890.8 KiB |
+| 126 | Evariops.Kubernetes.KubernetesApi.WatchAsync ← Evariops.Kubernetes.ResourceInformer.WatchAsync   |     0 |  6.4 ms |  3.2% |          | ~17.6 ms  |            |  218.5 KiB |
+| 439 | Evariops.Kubernetes.ResourceInformer.GetByIndex @47 ← AotOperator.GreetingRoster.ObserveAsync    |    64 |  6.0 ms |  3.0% |  93.1 µs | ~1.7 ms   |            |  495.7 KiB |
+| 457 | AotOperator.GreetingController.ReconcileAsync ←…ops.Kubernetes.Operators.EntityRuntime.PassAsync | 1,000 |  5.6 ms |  2.8% |   5.6 µs | < 3.0 ms  | ≥ 2.6 ms   |  968.9 KiB |
+| 409 | Evariops.Kubernetes.Operators.EntityRuntime.Wor…iops.Kubernetes.Operators.EntityRuntime.RunAsync |     2 |  5.2 ms |  2.6% |   2.6 ms | ~12.7 ms  |            |  247.4 KiB |
+| 327 | Evariops.Kubernetes.KubernetesApi.WatchAsync ← Evariops.Kubernetes.ResourceInformer.WatchAsync   |     0 |  5.2 ms |  2.6% |          | ~5.5 ms   |            |  133.4 KiB |
+| 438 | AotOperator.GreetingRoster.ObserveAsync ← Evariops.Kubernetes.Operators.Reconciler.BodyAsync     |    64 |  5.0 ms |  2.5% |  78.9 µs | ~1.2 ms   |            | 1004.7 KiB |
+| 503 | Evariops.Kubernetes.KubernetesApi.ReadBodyAsync…08 ← Evariops.Kubernetes.KubernetesApi.ReadAsync | 1,000 |  4.5 ms |  2.3% |   4.5 µs | ~13.6 ms  |            |  129.6 KiB |
+| 454 | Evariops.Kubernetes.Operators.EntityRuntime.Pas…s.Kubernetes.Operators.EntityRuntime.WorkerAsync | 1,000 |  4.0 ms |  2.0% |   4.0 µs | ~463.2 µs | ≥ 1.8 ms   |  298.3 KiB |
+| 505 | Evariops.Kubernetes.Internal.JsonCodec.Deserial…09 ← Evariops.Kubernetes.KubernetesApi.ReadAsync | 1,000 |  3.5 ms |  1.7% |   3.5 µs | < 3.0 ms  | ≥ 466.7 µs |   25.4 KiB |
+| 419 | Evariops.Kubernetes.Models.V1ManagedFieldsEntry…ops.Kubernetes.Models.V1ObjectMeta.SimdJsonRead3 | 1,500 |  3.3 ms |  1.7% |   2.2 µs | ~436.7 µs | ≥ 1.2 ms   |   1.01 MiB |
+| 512 | Evariops.Kubernetes.Models.V1ManagedFieldsEntry…ops.Kubernetes.Models.V1ObjectMeta.SimdJsonRead3 | 1,000 |  3.0 ms |  1.5% |   3.0 µs | ~4.2 ms   |            |  726.6 KiB |
+| 428 | Evariops.Kubernetes.Operators.CacheEdgeSource.S…4 ← Evariops.Kubernetes.ResourceInformer.Deliver | 1,000 |  2.9 ms |  1.5% |   2.9 µs | ~728.7 µs |            |   17.4 KiB |
+| 530 | Evariops.Kubernetes.KubernetesApi.PatchCoreAsyn…ops.Kubernetes.Operators.StatusWriter.WriteAsync |   500 |  2.7 ms |  1.3% |   5.3 µs | ~495.2 µs | ≥ 265.0 µs |  314.7 KiB |
+| 619 | Evariops.Kubernetes.Operators.WorkQueue.Fire                                                     | 7,660 |  2.6 ms |  1.3% |   344 ns | ~2.4 ms   |            |    1.7 KiB |
+| 576 | Evariops.Kubernetes.KubernetesApi.ReadBodyAsync…08 ← Evariops.Kubernetes.KubernetesApi.ReadAsync |   500 |  2.5 ms |  1.2% |   4.9 µs | < 3.0 ms  |            |   68.5 KiB |
+| 582 | Evariops.Kubernetes.Models.V1ManagedFieldsEntry…ops.Kubernetes.Models.V1ObjectMeta.SimdJsonRead3 | 1,000 |  2.3 ms |  1.2% |   2.3 µs | < 3.0 ms  |            |  703.1 KiB |
 
 ## Where the CPU goes: places by sampled CPU
 
 `share` is of all the CPU sampled, the profiler's and the threads the ledger never saw included.
 
-|  id | place @call line ← caller                                                                        |       cpu | share | samples |     work | calls |
-|----:|:-------------------------------------------------------------------------------------------------|----------:|------:|--------:|---------:|------:|
-|   0 | (outside)                                                                                        |  997.2 ms | 51.6% |     152 | 413.07 s |     0 |
-| 118 | (handed off) ← Evariops.Kubernetes.Hosting.OperatorApplication.RunOperatorAsync                  |  ~35.6 ms |  1.8% |       3 |   7.0 ms |     0 |
-| 234 | Evariops.Kubernetes.KubernetesApi.WatchAsync ← Evariops.Kubernetes.ResourceInformer.WatchAsync   |  ~26.3 ms |  1.4% |       3 |   3.9 ms |     0 |
-| 321 | Evariops.Kubernetes.Operators.StatusWriter.Writ… ← AotOperator.GreetingController.ReconcileAsync |  ~20.1 ms |  1.0% |       2 |   7.7 ms | 1,000 |
-| 228 | Evariops.Kubernetes.ResourceInformer.WatchAsync ← Evariops.Kubernetes.ResourceInformer.RunAsync  |  ~17.1 ms |  0.9% |       1 |   1.1 ms |     0 |
-| 295 | Evariops.Kubernetes.Operators.EntityRuntime.Wor…iops.Kubernetes.Operators.EntityRuntime.RunAsync |  ~15.9 ms |  0.8% |       1 |   4.9 ms |     2 |
-| 300 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync…Evariops.Kubernetes.KubernetesApi.ApplyCoreAsync |   ~9.6 ms |  0.5% |       3 |  23.8 ms | 1,000 |
-| 324 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync…Evariops.Kubernetes.KubernetesApi.PatchCoreAsync |   ~6.1 ms |  0.3% |       1 |  11.9 ms |   482 |
-| 315 | Evariops.Kubernetes.Models.V1ObjectMeta.SimdJso…ps.Kubernetes.Models.V1ConfigMap.SimdJsonTryRead |   ~4.8 ms |  0.3% |       1 |   3.2 ms |   979 |
-| 224 | (handed off) ← Evariops.Kubernetes.KubernetesApi.Informer                                        |   ~2.3 ms |  0.1% |       1 |   2.1 ms |     0 |
-| 307 | (handed off) ← Evariops.Kubernetes.KubernetesApi.SendCoreAsync                                   |   ~2.0 ms |  0.1% |       1 |  14.3 ms |     0 |
-| 336 | Evariops.Kubernetes.Internal.JsonCodec.Deserial…Evariops.Kubernetes.KubernetesApi.PatchCoreAsync |   ~1.5 ms |  0.1% |       1 |   2.2 ms |   472 |
-| 288 | Evariops.Kubernetes.Models.V1ManagedFieldsEntry…s.Kubernetes.Models.V1ObjectMeta.SimdJsonTryRead | ~871.9 µs |  0.0% |       1 |   2.2 ms | 1,500 |
-| 277 | Evariops.Kubernetes.Internal.JsonCodec.Deserial…343 ← Evariops.Kubernetes.KubernetesApi.PutAsync | ~756.9 µs |  0.0% |       1 | 130.5 µs |    35 |
-| 256 | Evariops.Kubernetes.Models.V1ConfigMap.SimdJson…ps.Kubernetes.Models.V1ConfigMap.SimdJsonTryRead | ~481.6 µs |  0.0% |       1 | 688.9 µs |   500 |
+|  id | place @call line ← caller                                                                        |      cpu | share | samples |     work | calls |
+|----:|:-------------------------------------------------------------------------------------------------|---------:|------:|--------:|---------:|------:|
+|   0 | (outside)                                                                                        |   1.38 s | 52.4% |     509 | 556.75 s |     0 |
+| 126 | Evariops.Kubernetes.KubernetesApi.WatchAsync ← Evariops.Kubernetes.ResourceInformer.WatchAsync   | ~17.6 ms |  0.7% |       7 |   6.4 ms |     0 |
+| 135 | (handed off) ← Evariops.Kubernetes.Hosting.OperatorApplication.RunOperatorAsync                  | ~16.3 ms |  0.6% |       4 |  12.6 ms |     0 |
+| 516 | Evariops.Kubernetes.Operators.StatusWriter.Writ… ← AotOperator.GreetingController.ReconcileAsync | ~16.2 ms |  0.6% |       3 |   6.9 ms | 1,000 |
+| 471 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync…73 ← Evariops.Kubernetes.KubernetesApi.SendAsync |  14.4 ms |  0.5% |      10 |  32.1 ms | 1,000 |
+| 537 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync…73 ← Evariops.Kubernetes.KubernetesApi.SendAsync | ~13.8 ms |  0.5% |       7 |  18.9 ms |   500 |
+| 503 | Evariops.Kubernetes.KubernetesApi.ReadBodyAsync…08 ← Evariops.Kubernetes.KubernetesApi.ReadAsync | ~13.6 ms |  0.5% |       5 |   4.5 ms | 1,000 |
+| 409 | Evariops.Kubernetes.Operators.EntityRuntime.Wor…iops.Kubernetes.Operators.EntityRuntime.RunAsync | ~12.7 ms |  0.5% |       2 |   5.2 ms |     2 |
+| 475 | (handed off) ← Evariops.Kubernetes.KubernetesApi.SendCoreAsync                                   | ~11.3 ms |  0.4% |       6 |  18.8 ms |     0 |
+| 416 | Evariops.Kubernetes.Models.V1ObjectMeta.SimdJso…ad ← Evariops.Kubernetes.CustomResource.ReadJson |  ~7.4 ms |  0.3% |       3 |   1.9 ms | 1,000 |
+| 147 | Evariops.Kubernetes.Coordination.LeaderElector.…variops.Kubernetes.Hosting.OperatorHost.RunAsync |  ~7.4 ms |  0.3% |       1 | 148.2 µs |     0 |
+| 123 | (handed off) ← Evariops.Kubernetes.KubernetesApi.Informer                                        |  ~7.3 ms |  0.3% |       1 |   3.3 ms |     0 |
+| 327 | Evariops.Kubernetes.KubernetesApi.WatchAsync ← Evariops.Kubernetes.ResourceInformer.WatchAsync   |  ~5.5 ms |  0.2% |       3 |   5.2 ms |     0 |
+| 404 | Evariops.Kubernetes.ResourceInformer.Apply ← Evariops.Kubernetes.ResourceInformer.WatchAsync     |  ~5.3 ms |  0.2% |       1 | 366.3 µs | 1,002 |
+| 324 | (handed off) ← Evariops.Kubernetes.KubernetesApi.Informer                                        |  ~4.8 ms |  0.2% |       1 |   3.0 ms |     0 |
 
 ## Where memory is allocated: places by bytes
 
 |  id | place @call line ← caller                                                                        |      bytes | share | calls | per call |
 |----:|:-------------------------------------------------------------------------------------------------|-----------:|------:|------:|---------:|
-|   0 | (outside)                                                                                        | 142.97 MiB | 88.5% |     0 |          |
-| 300 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync…Evariops.Kubernetes.KubernetesApi.ApplyCoreAsync |   2.68 MiB |  1.7% | 1,000 |  2.7 KiB |
-| 307 | (handed off) ← Evariops.Kubernetes.KubernetesApi.SendCoreAsync                                   |   1.76 MiB |  1.1% |     0 |          |
-| 299 | Evariops.Kubernetes.KubernetesApi.ApplyCoreAsyn… ← AotOperator.GreetingController.ReconcileAsync |   1.67 MiB |  1.0% | 1,000 |  1.7 KiB |
-| 324 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync…Evariops.Kubernetes.KubernetesApi.PatchCoreAsync |   1.30 MiB |  0.8% |   482 |  2.8 KiB |
-| 288 | Evariops.Kubernetes.Models.V1ManagedFieldsEntry…s.Kubernetes.Models.V1ObjectMeta.SimdJsonTryRead |   1.01 MiB |  0.6% | 1,500 |    709 B |
-| 298 | AotOperator.GreetingController.ReconcileAsync ←…ops.Kubernetes.Operators.EntityRuntime.PassAsync | 1023.7 KiB |  0.6% | 1,000 |  1.0 KiB |
-| 323 | Evariops.Kubernetes.KubernetesApi.PatchCoreAsyn…ops.Kubernetes.Operators.StatusWriter.WriteAsync |  991.8 KiB |  0.6% |   500 |  2.0 KiB |
-| 331 | (handed off) ← Evariops.Kubernetes.KubernetesApi.SendCoreAsync                                   |  869.1 KiB |  0.5% |     0 |          |
-| 315 | Evariops.Kubernetes.Models.V1ObjectMeta.SimdJso…ps.Kubernetes.Models.V1ConfigMap.SimdJsonTryRead |  803.1 KiB |  0.5% |   979 |    840 B |
-| 316 | Evariops.Kubernetes.Models.V1ManagedFieldsEntry…s.Kubernetes.Models.V1ObjectMeta.SimdJsonTryRead |  711.3 KiB |  0.4% |   979 |    744 B |
-| 338 | Evariops.Kubernetes.Models.V1ManagedFieldsEntry…s.Kubernetes.Models.V1ObjectMeta.SimdJsonTryRead |  663.8 KiB |  0.4% |   944 |    720 B |
-| 232 | Evariops.Kubernetes.KubernetesApi.WatchAsync ← Evariops.Kubernetes.ResourceInformer.WatchAsync   |  593.1 KiB |  0.4% |     0 |          |
-| 291 | Evariops.Kubernetes.ResourceInformer.Upsert ← Evariops.Kubernetes.ResourceInformer.WatchAsync    |  523.7 KiB |  0.3% |   981 |    547 B |
-| 287 | Evariops.Kubernetes.Models.V1ObjectMeta.SimdJso…d ← Evariops.Kubernetes.KubernetesApi.WatchAsync |  457.0 KiB |  0.3% | 1,000 |    468 B |
+|   0 | (outside)                                                                                        | 146.18 MiB | 87.0% |     0 |          |
+| 471 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync…73 ← Evariops.Kubernetes.KubernetesApi.SendAsync |   2.52 MiB |  1.5% | 1,000 |  2.6 KiB |
+| 475 | (handed off) ← Evariops.Kubernetes.KubernetesApi.SendCoreAsync                                   |   1.71 MiB |  1.0% |     0 |          |
+| 537 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync…73 ← Evariops.Kubernetes.KubernetesApi.SendAsync |   1.27 MiB |  0.8% |   500 |  2.6 KiB |
+| 419 | Evariops.Kubernetes.Models.V1ManagedFieldsEntry…ops.Kubernetes.Models.V1ObjectMeta.SimdJsonRead3 |   1.01 MiB |  0.6% | 1,500 |    709 B |
+| 438 | AotOperator.GreetingRoster.ObserveAsync ← Evariops.Kubernetes.Operators.Reconciler.BodyAsync     | 1004.7 KiB |  0.6% |    64 | 15.7 KiB |
+| 457 | AotOperator.GreetingController.ReconcileAsync ←…ops.Kubernetes.Operators.EntityRuntime.PassAsync |  968.9 KiB |  0.6% | 1,000 |    992 B |
+| 460 | Evariops.Kubernetes.KubernetesApi.ApplyCoreAsyn… ← AotOperator.GreetingController.ReconcileAsync |  890.8 KiB |  0.5% | 1,000 |    912 B |
+| 541 | (handed off) ← Evariops.Kubernetes.KubernetesApi.SendCoreAsync                                   |  873.1 KiB |  0.5% |     0 |          |
+| 571 | Evariops.Kubernetes.Models.V1ConfigMap.SimdJson…ps.Kubernetes.Models.V1ConfigMap.SimdJsonTryRead |  754.0 KiB |  0.4% |    63 | 12.0 KiB |
+| 512 | Evariops.Kubernetes.Models.V1ManagedFieldsEntry…ops.Kubernetes.Models.V1ObjectMeta.SimdJsonRead3 |  726.6 KiB |  0.4% | 1,000 |    744 B |
+| 582 | Evariops.Kubernetes.Models.V1ManagedFieldsEntry…ops.Kubernetes.Models.V1ObjectMeta.SimdJsonRead3 |  703.1 KiB |  0.4% | 1,000 |    720 B |
+| 466 | Evariops.Kubernetes.Internal.RequestUri.Of @415…Evariops.Kubernetes.KubernetesApi.ApplyCoreAsync |  560.9 KiB |  0.3% | 1,000 |    574 B |
+| 439 | Evariops.Kubernetes.ResourceInformer.GetByIndex @47 ← AotOperator.GreetingRoster.ObserveAsync    |  495.7 KiB |  0.3% |    64 |  7.7 KiB |
+| 532 | Evariops.Kubernetes.Internal.RequestUri.Of @435…Evariops.Kubernetes.KubernetesApi.PatchCoreAsync |  457.0 KiB |  0.3% |   500 |    936 B |
 
 ## Where it waits: places by own wait (suspended at an await)
 
 |  id | place @call line ← caller                                                                        | own wait | per call of the caller |
 |----:|:-------------------------------------------------------------------------------------------------|---------:|-----------------------:|
-| 304 | Evariops.Kubernetes.KubernetesApi.SendAsync (aw…c) ← Evariops.Kubernetes.KubernetesApi.SendAsync | 102.26 s |               102.3 ms |
-| 365 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync… Evariops.Kubernetes.KubernetesApi.SendCoreAsync |  98.48 s |                98.5 ms |
-| 261 | Evariops.Kubernetes.Coordination.LeaderElector.…Kubernetes.Coordination.LeaderElector.SleepAsync |  72.00 s |                 2.00 s |
-| 308 | Evariops.Kubernetes.KubernetesApi.WatchAsync (a…) ← Evariops.Kubernetes.KubernetesApi.WatchAsync |  60.44 s |                        |
-| 292 | Evariops.Kubernetes.KubernetesApi.WatchAsync (a…) ← Evariops.Kubernetes.KubernetesApi.WatchAsync |  60.02 s |                        |
-| 333 | Evariops.Kubernetes.KubernetesApi.SendAsync (aw…c) ← Evariops.Kubernetes.KubernetesApi.SendAsync |  46.22 s |                95.9 ms |
-| 367 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync… Evariops.Kubernetes.KubernetesApi.SendCoreAsync |  45.73 s |                94.9 ms |
-| 274 | Evariops.Kubernetes.KubernetesApi.SendAsync (aw…c) ← Evariops.Kubernetes.KubernetesApi.SendAsync |   4.21 s |               116.9 ms |
-| 366 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync… Evariops.Kubernetes.KubernetesApi.SendCoreAsync |   4.18 s |               116.1 ms |
-| 309 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync… Evariops.Kubernetes.KubernetesApi.SendCoreAsync |   3.76 s |                 3.8 ms |
+| 431 | Evariops.Kubernetes.Operators.WorkQueue.GetAsyn…ariops.Kubernetes.Operators.WorkQueue`1.GetAsync | 216.88 s |                 3.39 s |
+| 615 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync… Evariops.Kubernetes.KubernetesApi.SendCoreAsync | 102.85 s |               102.9 ms |
+| 358 | Evariops.Kubernetes.Coordination.LeaderElector.…Kubernetes.Coordination.LeaderElector.SleepAsync |  76.00 s |                 2.00 s |
+| 414 | Evariops.Kubernetes.KubernetesApi.WatchAsync (a…) ← Evariops.Kubernetes.KubernetesApi.WatchAsync |  60.88 s |                        |
+| 498 | Evariops.Kubernetes.KubernetesApi.WatchAsync (a…) ← Evariops.Kubernetes.KubernetesApi.WatchAsync |  59.76 s |                        |
+| 616 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync… Evariops.Kubernetes.KubernetesApi.SendCoreAsync |  51.73 s |               103.5 ms |
+| 614 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync… Evariops.Kubernetes.KubernetesApi.SendCoreAsync |   5.66 s |                88.4 ms |
+| 620 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync… Evariops.Kubernetes.KubernetesApi.SendCoreAsync |   4.33 s |               114.0 ms |
+| 499 | Evariops.Kubernetes.KubernetesApi.SendCoreAsync… Evariops.Kubernetes.KubernetesApi.SendCoreAsync |   2.13 s |                 2.1 ms |
+| 406 | Evariops.Kubernetes.Hosting.InformerPart.RunAsy…riops.Kubernetes.Hosting.InformerPart`1.RunAsync |   2.12 s |                        |
 
 ## Methods, all their places summed, by work with what they call
 
-| method                                                           | calls | own work | tree work | cpu       |  tree cpu |      bytes | tree bytes | source                                                                                           |
-|:-----------------------------------------------------------------|------:|---------:|----------:|:----------|----------:|-----------:|-----------:|:-------------------------------------------------------------------------------------------------|
-| Evariops.Kubernetes.Hosting.OperatorApplication.RunOperatorAsync |     0 |     0 ns |  153.8 ms | < 3.0 ms  |  143.5 ms |        0 B |  18.64 MiB | src/Evariops.Kubernetes.Hosting/OperatorEndpoints.cs:135                                         |
-| Program.<Main>$                                                  |     0 |     0 ns |  153.8 ms | < 3.0 ms  |  143.5 ms |        0 B |  18.64 MiB | samples/AotOperator/Program.cs:12                                                                |
-| Evariops.Kubernetes.Hosting.OperatorHost.RunAsync                |     0 |     0 ns |  146.8 ms | < 3.0 ms  |  107.9 ms |        0 B |  18.64 MiB | src/Evariops.Kubernetes.Hosting/OperatorHost.cs:270                                              |
-| Evariops.Kubernetes.Hosting.OperatorHost.StartAsync              |     0 |     0 ns |  146.8 ms | < 3.0 ms  |  107.9 ms |        0 B |  18.64 MiB | src/Evariops.Kubernetes.Hosting/OperatorHost.cs:232                                              |
-| Evariops.Kubernetes.Operators.EntityRuntime.RunAsync             |     0 |  13.2 µs |  144.0 ms | < 3.0 ms  |  107.1 ms |    1.4 KiB |  18.34 MiB | src/Evariops.Kubernetes/Operators/EntityRuntime.cs:198                                           |
-| Evariops.Kubernetes.Operators.EntityRuntime.WorkerAsync          |     2 |   4.9 ms |  116.0 ms | ~15.9 ms  |   60.0 ms |  254.9 KiB |  14.48 MiB | src/Evariops.Kubernetes/Operators/EntityRuntime.cs:332                                           |
-| Evariops.Kubernetes.Operators.EntityRuntime.PassAsync            | 1,000 |   3.4 ms |  111.1 ms | < 3.0 ms  |  ~44.1 ms |  298.4 KiB |  14.23 MiB | src/Evariops.Kubernetes/Operators/EntityRuntime.cs:400                                           |
-| AotOperator.GreetingController.ReconcileAsync                    | 1,000 |   3.9 ms |  107.7 ms | < 3.0 ms  |  ~44.1 ms | 1023.7 KiB |  13.94 MiB | samples/AotOperator/GreetingController.cs:20                                                     |
-| Evariops.Kubernetes.KubernetesApi.ApplyCoreAsync                 | 1,000 |   8.2 ms |   64.6 ms | < 3.0 ms  |  ~16.4 ms |   1.67 MiB |   8.18 MiB | src/Evariops.Kubernetes.Client/KubernetesApi.Verbs.cs:407                                        |
-| Evariops.Kubernetes.KubernetesApi.SendCoreAsync                  | 1,536 |  37.1 ms |   59.7 ms | ~15.7 ms  |  ~17.7 ms |   4.14 MiB |   6.85 MiB | src/Evariops.Kubernetes.Client/KubernetesApi.cs:294                                              |
-| Evariops.Kubernetes.Operators.StatusWriter.WriteAsync            | 1,000 |   7.7 ms |   39.1 ms | ~20.1 ms  |  ~27.7 ms |  402.3 KiB |   4.76 MiB | src/Evariops.Kubernetes/Operators/StatusWriter.cs:114                                            |
-| Evariops.Kubernetes.KubernetesApi.PatchCoreAsync                 |   500 |   3.2 ms |   29.9 ms | < 3.0 ms  |   ~7.6 ms |  991.8 KiB |   4.29 MiB | src/Evariops.Kubernetes.Client/KubernetesApi.Verbs.cs:429                                        |
-| Evariops.Kubernetes.KubernetesApi.Informer                       |     0 |     0 ns |   28.0 ms | < 3.0 ms  |  ~47.1 ms |        0 B |   3.85 MiB | src/Evariops.Kubernetes.Client/KubernetesApi.Informers.cs:24                                     |
-| Evariops.Kubernetes.ResourceInformer.RunAsync                    |     0 |     0 ns |   23.9 ms | < 3.0 ms  |  ~44.7 ms |        0 B |   3.82 MiB | src/Evariops.Kubernetes.Client/Informers/ResourceInformer.cs:220                                 |
-| Evariops.Kubernetes.ResourceInformer.WatchAsync                  |     0 |   2.1 ms |   23.9 ms | ~17.1 ms  |  ~44.7 ms |   48.0 KiB |   3.82 MiB | src/Evariops.Kubernetes.Client/Informers/ResourceInformer.cs:338                                 |
-| Evariops.Kubernetes.Internal.JsonCodec.Deserialize               | 1,536 |   5.3 ms |   19.9 ms | ~2.3 ms   |   ~7.1 ms |  198.8 KiB |   3.07 MiB | src/Evariops.Kubernetes.Client/Internal/JsonCodec.cs:25                                          |
-| Evariops.Kubernetes.KubernetesApi.WatchAsync                     |     0 |   9.4 ms |   17.5 ms | ~26.3 ms  |  ~27.6 ms |  691.4 KiB |   3.10 MiB | src/Evariops.Kubernetes.Client/KubernetesApi.Watch.cs:30                                         |
-| Evariops.Kubernetes.Models.V1ConfigMap.SimdJsonTryRead           | 1,500 |   1.7 ms |   15.9 ms | < 3.0 ms  |   ~5.3 ms |  199.2 KiB |   2.87 MiB | (generated) Evariops.Formats.SimdJson.SourceGen…s.Kubernetes.Models.V1ConfigMap.SimdJson.g.cs:18 |
-| Evariops.Kubernetes.Models.V1ObjectMeta.SimdJsonTryRead          | 3,036 |   7.6 ms |   15.7 ms | ~4.8 ms   |   ~5.7 ms |   1.89 MiB |   4.68 MiB | (generated) Evariops.Formats.SimdJson.SourceGen….Kubernetes.Models.V1ObjectMeta.SimdJson.g.cs:18 |
-| Evariops.Kubernetes.Models.V1ManagedFieldsEntry.SimdJsonTryRead  | 4,036 |   8.0 ms |    8.0 ms | ~871.9 µs | ~871.9 µs |   2.79 MiB |   2.79 MiB | (generated) Evariops.Formats.SimdJson.SourceGen…tes.Models.V1ManagedFieldsEntry.SimdJson.g.cs:18 |
+| method                                                           | calls | own work | tree work | cpu       | tree cpu |     bytes | tree bytes | source                                                                                           |
+|:-----------------------------------------------------------------|------:|---------:|----------:|:----------|---------:|----------:|-----------:|:-------------------------------------------------------------------------------------------------|
+| Evariops.Kubernetes.Hosting.OperatorApplication.RunOperatorAsync |     0 |     0 ns |  248.2 ms | < 3.0 ms  | 197.1 ms |       0 B |  21.79 MiB | src/Evariops.Kubernetes.Hosting/OperatorEndpoints.cs:138                                         |
+| Program.<Main>$                                                  |     0 |     0 ns |  248.2 ms | < 3.0 ms  | 197.1 ms |       0 B |  21.79 MiB | samples/AotOperator/Program.cs:13                                                                |
+| Evariops.Kubernetes.Hosting.OperatorHost.StartAsync              |     0 |     0 ns |  232.9 ms | < 3.0 ms  | 178.5 ms |       0 B |  21.79 MiB | src/Evariops.Kubernetes.Hosting/OperatorHost.cs:242                                              |
+| Evariops.Kubernetes.Hosting.OperatorHost.RunAsync                |     0 |     0 ns |  204.2 ms | < 3.0 ms  | 134.0 ms |       0 B |  19.19 MiB | src/Evariops.Kubernetes.Hosting/OperatorHost.cs:280                                              |
+| Evariops.Kubernetes.Operators.EntityRuntime.RunAsync             |     0 |  17.6 µs |  179.8 ms | < 3.0 ms  | 118.3 ms |   1.0 KiB |  15.70 MiB | src/Evariops.Kubernetes/Operators/EntityRuntime.cs:198                                           |
+| Evariops.Kubernetes.Operators.EntityRuntime.WorkerAsync          |     2 |   5.2 ms |  159.7 ms | ~12.7 ms  | 100.6 ms | 247.4 KiB |  14.41 MiB | src/Evariops.Kubernetes/Operators/EntityRuntime.cs:332                                           |
+| Evariops.Kubernetes.Operators.EntityRuntime.PassAsync            | 1,000 |   4.0 ms |  152.8 ms | ~463.2 µs |  87.9 ms | 298.3 KiB |  14.17 MiB | src/Evariops.Kubernetes/Operators/EntityRuntime.cs:400                                           |
+| AotOperator.GreetingController.ReconcileAsync                    | 1,000 |   5.6 ms |  148.4 ms | < 3.0 ms  |  87.5 ms | 968.9 KiB |  13.87 MiB | samples/AotOperator/GreetingController.cs:20                                                     |
+| Evariops.Kubernetes.KubernetesApi.SendAsync                      | 1,606 |   1.9 ms |   92.3 ms | < 3.0 ms  |  50.2 ms | 414.0 KiB |   7.35 MiB | src/Evariops.Kubernetes.Client/KubernetesApi.cs:258                                              |
+| Evariops.Kubernetes.KubernetesApi.SendCoreAsync                  | 1,606 |  54.6 ms |   90.5 ms | 31.3 ms   |  50.2 ms |  4.04 MiB |   6.94 MiB | src/Evariops.Kubernetes.Client/KubernetesApi.cs:294                                              |
+| Evariops.Kubernetes.KubernetesApi.ApplyCoreAsync                 | 1,004 |   6.7 ms |   84.5 ms | ~3.1 ms   |  50.1 ms | 895.5 KiB |   8.21 MiB | src/Evariops.Kubernetes.Client/KubernetesApi.Verbs.cs:407                                        |
+| Evariops.Kubernetes.Operators.StatusWriter.WriteAsync            | 1,000 |   6.9 ms |   58.1 ms | ~16.2 ms  |  37.4 ms | 389.6 KiB |   4.75 MiB | src/Evariops.Kubernetes/Operators/StatusWriter.cs:114                                            |
+| Evariops.Kubernetes.KubernetesApi.Informer                       |     0 |     0 ns |   48.8 ms | < 3.0 ms  |  62.2 ms |       0 B |   3.88 MiB | src/Evariops.Kubernetes.Client/KubernetesApi.Informers.cs:24                                     |
+| Evariops.Kubernetes.KubernetesApi.PatchCoreAsync                 |   500 |   2.7 ms |   46.0 ms | ~495.2 µs |  20.1 ms | 314.7 KiB |   4.37 MiB | src/Evariops.Kubernetes.Client/KubernetesApi.Verbs.cs:429                                        |
+| Evariops.Kubernetes.ResourceInformer.RunAsync                    |     0 |     0 ns |   42.5 ms | < 3.0 ms  |  50.1 ms |       0 B |   3.85 MiB | src/Evariops.Kubernetes.Client/Informers/ResourceInformer.cs:220                                 |
+| Evariops.Kubernetes.ResourceInformer.WatchAsync                  |     0 |   2.4 ms |   42.5 ms | < 3.0 ms  |  50.1 ms |     128 B |   3.85 MiB | src/Evariops.Kubernetes.Client/Informers/ResourceInformer.cs:338                                 |
+| Evariops.Kubernetes.KubernetesApi.ReadAsync                      | 1,605 |   1.5 ms |   31.8 ms | < 3.0 ms  |  21.8 ms |   8.3 KiB |   4.41 MiB | src/Evariops.Kubernetes.Client/KubernetesApi.cs:508                                              |
+| Evariops.Kubernetes.KubernetesApi.WatchAsync                     |     0 |  11.6 ms |   27.8 ms | 23.1 ms   |  36.3 ms | 352.0 KiB |   3.04 MiB | src/Evariops.Kubernetes.Client/KubernetesApi.Watch.cs:30                                         |
+| Evariops.Kubernetes.Models.V1ObjectMeta.SimdJsonTryRead          | 3,109 |   6.1 ms |   22.9 ms | ~8.0 ms   | ~12.6 ms |  1.19 MiB |   4.76 MiB | (generated) Evariops.Formats.SimdJson.SourceGen….Kubernetes.Models.V1ObjectMeta.SimdJson.g.cs:18 |
+| Evariops.Kubernetes.Internal.JsonCodec.Deserialize               | 1,605 |   5.8 ms |   22.7 ms | ~735.9 µs |  ~8.2 ms | 333.4 KiB |   4.19 MiB | src/Evariops.Kubernetes.Client/Internal/JsonCodec.cs:25                                          |
+
+## Hot paths: the places that burn the most CPU (ten samples or more), from the root
+
+1. `471` Program.<Main>$ > Evariops.Kubernetes.Hosting.OperatorApplication.RunOperatorAsync @53 > Evariops.Kubernetes.Hosting.OperatorHost.StartAsync > Evariops.Kubernetes.Hosting.OperatorHost.RunAsync @269 > Evariops.Kubernetes.Operators.EntityRuntime`1.RunAsync > Evariops.Kubernetes.Operators.EntityRuntime`1.WorkerAsync > Evariops.Kubernetes.Operators.EntityRuntime`1.PassAsync > AotOperator.GreetingController.ReconcileAsync > Evariops.Kubernetes.KubernetesApi.ApplyCoreAsync @38 > Evariops.Kubernetes.KubernetesApi.SendAsync @415 > Evariops.Kubernetes.KubernetesApi.SendCoreAsync @273: 14.4 ms CPU, 32.1 ms work
 
 ## Types allocated (estimated from the runtime's sampling, all threads)
 
@@ -156,44 +174,27 @@ Bytes within about 1/√samples; objects rougher, as a type's objects differ in 
 
 | type                                                                                             | kind  | estimated bytes | estimated objects | samples |
 |:-------------------------------------------------------------------------------------------------|:------|----------------:|------------------:|--------:|
-| String                                                                                           | small |        4.36 MiB |            69,577 |  69,577 |
-| UInt8[]                                                                                          | small |        2.00 MiB |            12,016 |  12,016 |
-| Char[]                                                                                           | small |       819.6 KiB |             4,615 |   4,615 |
-| System_Net_Http_System_Net_Http_Headers_HeaderEntry[]                                            | small |       756.4 KiB |             7,684 |   7,684 |
-| Evariops_Kubernetes_Client_Evariops_Kubernetes_Models_V1ObjectMeta                               | small |       725.2 KiB |             4,036 |   4,036 |
-| System_Runtime_CompilerServices_AsyncTaskMethod…s_Kubernetes_KubernetesApi__SendCoreAsync_d__28> | small |       480.0 KiB |             1,536 |   1,536 |
-| System_Runtime_CompilerServices_AsyncTaskMethod…riops_Kubernetes_KubernetesApi__SendAsync_d__27> | small |       396.0 KiB |             1,536 |   1,536 |
-| Evariops_Kubernetes_Client_Evariops_Kubernetes_Models_V1ManagedFieldsEntry                       | small |       346.8 KiB |             4,036 |   4,036 |
-| System_Action                                                                                    | small |       332.3 KiB |             7,090 |   7,090 |
-| System_Runtime_CompilerServices_AsyncHelpers_Ru…yncTask_1<System_Threading_Tasks_VoidTaskResult> | small |       314.9 KiB |             4,478 |   4,478 |
+| String                                                                                           | small |        5.96 MiB |            71,355 |  71,355 |
+| UInt8[]                                                                                          | small |        2.04 MiB |            12,257 |  12,257 |
+| Int64[]                                                                                          | large |        1.00 MiB |                 8 |       8 |
+| Char[]                                                                                           | small |       844.3 KiB |             4,719 |   4,719 |
+| System_Net_Http_System_Net_Http_Headers_HeaderEntry[]                                            | small |       785.3 KiB |             7,969 |   7,969 |
+| Evariops_Kubernetes_Client_Evariops_Kubernetes_Models_V1ObjectMeta                               | small |       739.1 KiB |             4,113 |   4,113 |
+| System_Runtime_CompilerServices_AsyncTaskMethod…s_Kubernetes_KubernetesApi__SendCoreAsync_d__28> | small |       501.9 KiB |             1,606 |   1,606 |
+| AotOperator_AotOperator_Greeting[]                                                               | small |       490.6 KiB |               491 |     491 |
+| System_Runtime_CompilerServices_AsyncTaskMethod…riops_Kubernetes_KubernetesApi__SendAsync_d__27> | small |       414.0 KiB |             1,606 |   1,606 |
+| System_Action                                                                                    | small |       365.4 KiB |             7,796 |   7,796 |
 
 ## Allocation sites: where each type is allocated, by line
 
 | site                                                                                             | type                                                                                             | objects |     bytes |              places |
 |:-------------------------------------------------------------------------------------------------|:-------------------------------------------------------------------------------------------------|--------:|----------:|--------------------:|
-| System.String.CreateStringFromEncoding (String.cs:552)                                           | String                                                                                           |  59,270 |  3.09 MiB |   0 232 234 252 253 |
-| System.Array.Resize (Array.cs:54)                                                                | UInt8[]                                                                                          |   4,036 |  1.08 MiB | 254 280 288 316 338 |
-| System.Text.StringBuilder..ctor (StringBuilder.cs:165)                                           | Char[]                                                                                           |   3,073 | 624.1 KiB |   0 264 299 321 323 |
-| System.Text.StringBuilder.ToString (StringBuilder.cs:324)                                        | String                                                                                           |   4,074 | 617.1 KiB |   0 126 264 298 299 |
-| Evariops.Kubernetes.Models.V1ObjectMeta.SimdJso…Kubernetes.Models.V1ObjectMeta.SimdJson.g.cs:24) | Evariops_Kubernetes_Client_Evariops_Kubernetes_Models_V1ObjectMeta                               |   3,036 | 545.5 KiB | 253 279 287 315 337 |
-| System.Net.Http.Headers.HttpHeaders.GetValueRefOrAddDefault (HttpHeaders.cs:1542)                | System_Net_Http_System_Net_Http_Headers_HeaderEntry[]                                            |   6,147 | 528.3 KiB |   0 233 264 266 299 |
-| System.Runtime.CompilerServices.AsyncTaskMethod…StateMachineBox (AsyncTaskMethodBuilderT.cs:259) | System_Runtime_CompilerServices_AsyncTaskMethod…s_Kubernetes_KubernetesApi__SendCoreAsync_d__28> |   1,536 | 480.0 KiB |     266 300 324 386 |
-| Evariops.Kubernetes.Models.RawJson.TryReadJson (RawJson.cs:53)                                   | UInt8[]                                                                                          |   4,036 | 399.9 KiB | 254 280 288 316 338 |
-| System.Runtime.CompilerServices.AsyncTaskMethod…StateMachineBox (AsyncTaskMethodBuilderT.cs:259) | System_Runtime_CompilerServices_AsyncTaskMethod…riops_Kubernetes_KubernetesApi__SendAsync_d__27> |   1,536 | 396.0 KiB |     264 299 321 323 |
-| System.String.InternalSubString (String.Manipulation.cs:2558)                                    | String                                                                                           |   2,038 | 382.6 KiB |   0 233 259 266 300 |
-
-## The budget: 77 methods only counted or muted, their time given to their callers
-
-| method                                                | mode             | calls |
-|:------------------------------------------------------|:-----------------|------:|
-| Evariops.Kubernetes.Models.Rfc3339.TryParse           | counted          | 7,144 |
-| Evariops.Kubernetes.Operators.StatusWriter.Contains   | counted          | 5,000 |
-| Evariops.Kubernetes.Operators.StatusWriter.Mix        | counted          | 4,000 |
-| Evariops.Kubernetes.Internal.RequestUri.AppendSegment | counted-at-sites | 3,072 |
-| Evariops.Kubernetes.Models.V1ObjectMeta.SimdJsonRead3 | counted-at-sites | 3,036 |
-| Evariops.Kubernetes.Models.V1ObjectMeta.SimdJsonWrite | counted          | 3,036 |
-| Evariops.Kubernetes.Operators.StatusWriter.Hash       | counted          | 3,000 |
-| Evariops.Kubernetes.Models.Rfc3339.TryFormat          | counted          | 2,144 |
-| Evariops.Kubernetes.CustomResource.WriteJson          | counted          | 2,000 |
-| Evariops.Kubernetes.Operators.EntityRuntime.Remember  | counted          | 2,000 |
-
+| System.String.CreateStringFromEncoding (String.cs:552)                                           | String                                                                                           |  60,666 |  3.91 MiB |    -1 0 341 342 345 |
+| Evariops.Profiling.Frames.GrowHops (Hops.cs:91)                                                  | Int64[]                                                                                          |      12 |  1.25 MiB | 156 436 445 457 492 |
+| System.Array.Resize (Array.cs:54)                                                                | UInt8[]                                                                                          |   4,109 |  1.10 MiB | 345 391 419 512 552 |
+| System.String.JoinCore (String.Manipulation.cs:1089)                                             | String                                                                                           |      64 | 751.3 KiB |                 438 |
+| System.Text.StringBuilder..ctor (StringBuilder.cs:165)                                           | Char[]                                                                                           |   3,149 | 643.0 KiB |   0 362 371 441 460 |
+| System.Text.StringBuilder.ToString (StringBuilder.cs:324)                                        | String                                                                                           |   4,157 | 632.5 KiB |   0 161 362 371 441 |
+| Evariops.Kubernetes.Models.V1ObjectMeta.SimdJso…Kubernetes.Models.V1ObjectMeta.SimdJson.g.cs:24) | Evariops_Kubernetes_Client_Evariops_Kubernetes_Models_V1ObjectMeta                               |   3,109 | 558.6 KiB | 342 388 416 507 549 |
+| System.Net.Http.Headers.HttpHeaders.GetValueRefOrAddDefault (HttpHeaders.cs:1542)                | System_Net_Http_System_Net_Http_Headers_HeaderEntry[]                                            |   6,362 | 546.7 KiB |    -1 0 362 378 449 |
+(cut at 200 lines)
