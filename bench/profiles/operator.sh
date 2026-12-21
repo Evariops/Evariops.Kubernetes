@@ -46,6 +46,11 @@ load="dotnet $root/bench/profiles/bin/Release/net11.0/Evariops.Kubernetes.Profil
 health=$(free_port)
 export KUBECONFIG=$kubeconfig KUBE_CONTEXT=test HEALTH_PORT=$health WEBHOOK_PORT=$(free_port) \
   WEBHOOK_CERT_DIR=$work/certs LEASE_NAMESPACE=default POD_NAME=greetings-0 POD_NAMESPACE=default
-dotnet evprof run "$root/samples/AotOperator" --aot -f net11.0 -q -o "$output" \
+# The ledger's budget lifted: under the default (5 %), which methods evprof only counts to hold it changes from one run
+# to the next (79, then 94 of them), the bytes of those it stops framing leave the reconcile's tree, and its per-call
+# bytes moved by 40 % between two runs of the same code. Lifted, it counts only the smallest methods, always the same
+# four or five: 14.2 and 14.0 KiB per reconcile, the same in two runs. The CPU it reports is the dearer for it.
+# shellcheck disable=SC2086 # EVPROF_ARGS is a list of words on purpose
+dotnet evprof run "$root/samples/AotOperator" --aot -f net11.0 -q -o "$output" ${EVPROF_ARGS:---max-overhead 1} \
   --ready-port "$health" --warmup 2 --per GreetingController.ReconcileAsync \
   --load create="$load create $count" --load update="$load update $count" --load steady="sleep 15"
