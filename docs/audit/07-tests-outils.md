@@ -278,8 +278,10 @@
   | `Evariops.Kubernetes.dll` | 508 928 | 434 176 (**−15 %**) |
 
   Les 821 tests de `Client.Tests` et `Evariops.Kubernetes.Tests` passent sur ces assemblies (3 ignorés : `helm` absent). Et ce que
-  CLI-6 laissait ouvert : le binaire AOT ainsi compilé rejoue le contrat contre un vrai Kubernetes 1.38.0, 77 cas sur 77 sur douze exécutions (jeton et certificat), et
-  `AotOperator` passe son essai complet (webhooks, réconciliation, drain, arrêt sur SIGTERM).
+  CLI-6 laissait ouvert : le binaire AOT ainsi compilé rejoue le contrat contre un vrai Kubernetes 1.38.0, 77 cas sur 77 sur douze exécutions (jeton et certificat), comme le binaire
+  d'aujourd'hui ; `AotOperator` passe son essai complet (webhooks, réconciliation, drain, arrêt sur SIGTERM). Avec un controller manager en
+  plus, deux ou trois cas échouent, mais dans les deux versions : `kube-root-ca.crt`, que Kubernetes écrit dans chaque namespace, s'ajoute aux
+  objets attendus (vérifié sur 150 namespaces : mêmes séquences d'événements, à la même fréquence). La suite n'a jamais prévu ce ConfigMap.
 - **Proposition** : dans `Directory.Build.targets` (`TargetFramework` n'est pas encore connu dans `Directory.Build.props`) :
   ```xml
   <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
