@@ -212,6 +212,9 @@ app.MapOperatorEndpoints(health, webhooks);   // /healthz, /readyz, the webhooks
 return await app.RunOperatorAsync(args);
 ```
 
+`Owns<V1ConfigMap>()` caches every ConfigMap of the cluster, with its data. On a cluster that holds many, put a label on the
+children and select it, or watch `PartialObjectMetadata<V1ConfigMap>` (see [runtime](runtime.md)).
+
 `RunOperatorAsync` is the program's verbs: no argument runs the operator; `generate <folder>` writes its manifests
 (`manifests/`: CRDs, RBAC, Deployment, a disruption budget with several replicas and, when configured, webhooks,
 cert-manager certificates, API priority and fairness) and a Helm chart (`chart/`);
