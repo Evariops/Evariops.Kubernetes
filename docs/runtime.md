@@ -156,6 +156,34 @@ and its indexes. Disposing a handle ends that caller's part only, twice as well 
   process refuses new work and waits up to `Timeout` for what is in flight.
 - **The serving certificate is read again at each TLS handshake**: a rotated Secret is served without a restart.
 
+## Metrics and traces
+
+The meter and the activity source are both named `Evariops.Kubernetes`. An OpenTelemetry exporter to Prometheus writes
+the names with underscores and their unit: `k8s_operator_queue_oldest_seconds`.
+
+| Metric | Unit | Tags | What it says |
+|---|---|---|---|
+| `k8s.client.request.duration` | s | `http.request.method`, `k8s.resource`, `http.response.status_code` | Requests to the API server |
+| `k8s.client.request.retries` | retry | `http.request.method`, `k8s.resource` | Requests sent again |
+| `k8s.client.rate_limiter.duration` | s | `k8s.resource` | Waits in the client's own rate limiter |
+| `k8s.client.watch.events` | event | `k8s.resource`, `k8s.watch.event` | Events received by the watches |
+| `k8s.client.informer.relists` | list | `k8s.resource` | Lists made again after a version the API server no longer knows |
+| `k8s.client.informer.staleness` | s | `k8s.resource` | Time since the informer last heard from the API server: a watch gone silent |
+| `k8s.client.informer.unreadable` | object | `k8s.resource` | Objects left out because they do not read |
+| `k8s.operator.queue.depth` | key | `k8s.kind` | Keys waiting |
+| `k8s.operator.queue.oldest` | s | `k8s.kind` | Age of the oldest key waiting: the workers are saturated |
+| `k8s.operator.queue.in_flight` | key | `k8s.kind` | Passes running |
+| `k8s.operator.reconcile.oldest` | s | `k8s.kind` | Age of the oldest pass running: one hangs |
+| `k8s.operator.reconcile.since_success` | s | `k8s.kind` | Time since a pass last succeeded, or since the runtime acts when none has. No series from a replica that does not lead, nor for a kind without an object. Alert above a few times `Resync` |
+| `k8s.operator.reconcile.duration` | s | `k8s.kind`, `k8s.reconcile.outcome` | Passes of the per-entity runtime |
+| `k8s.events.dropped` | event | `k8s.event.type`, `cause` | Events never written |
+| `k8s.leader.transitions` | transition | `k8s.namespace`, `k8s.lease`, `k8s.leader.transition` | Leaderships taken, lost and released |
+| `k8s.certificate.rotations` | rotation | `k8s.certificate`, `k8s.certificate.outcome` | Mounted certificates taken or refused |
+
+`k8s.kind` is the kind for the per-entity runtime, the name for a `Reconciler`. Two runtimes, or two informers, of one
+kind give one series: the sum of the counts, the oldest of the ages. Nothing is measured per object: a series each would
+be the application's to choose, from its controller.
+
 ## In one table
 
 | Concern | Guarantee | Where |

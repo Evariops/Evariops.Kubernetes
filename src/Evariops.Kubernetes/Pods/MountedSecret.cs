@@ -168,7 +168,7 @@ public static class MountedSecret
 /// the volume's content at once by repointing its <c>..data</c> link, which the poll (and, sooner, the watcher) sees; the
 /// new content is read whole from its timestamped folder and given to the reader, and only a content the reader takes
 /// replaces the current one. A content that does not read, or that the reader refuses, leaves the last coherent one in
-/// place and is told once.
+/// place and is told once; one the reader fails on for another reason is read again at each poll.
 /// </summary>
 /// <remarks>
 /// The previous value is not disposed when a new one replaces it: a TLS handshake under way may still use it.
@@ -274,7 +274,7 @@ public sealed class MountedSecret<T> : IDisposable
             {
                 content = MountedSecret.Read(Directory);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 _log.Warning($"The mounted volume {Directory} does not read; the content in place is kept.", exception);
                 return false;
@@ -295,6 +295,12 @@ public sealed class MountedSecret<T> : IDisposable
             {
                 _refused = content.Version;
                 _log.Warning($"The mounted volume {Directory} changed to {content.Version}, which is refused: {exception.Message}. The content in place ({_version}) is kept.");
+                return false;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // No refusal: the reader's own failure. On the thread of the timer or of the watcher, it would end the process.
+                _log.Error($"The mounted volume {Directory} changed to {content.Version}, and its reader failed. The content in place ({_version}) is kept; it is read again at the next poll.", exception);
                 return false;
             }
             Volatile.Write(ref _current, taken);

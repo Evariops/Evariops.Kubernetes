@@ -35,6 +35,26 @@ keep-alive pings, the field manager of the writes that name none, the `User-Agen
 serves the whole process; `api.Impersonating(new Impersonation(user, [group]))` gives a client that acts as someone else
 over the same connections.
 
+**One group at most.** The API server wants a header per group, and `HttpClient` folds them into one. For people whose
+directory gives them several, map each to one role of the application and act as that role
+(`services.AddKubernetesImpersonation`, `RbacRules.Impersonates`); or ask the API server whether this person, with all
+their groups, may do it, then act as the application:
+
+```csharp
+V1SubjectAccessReview review = await api.CreateAsync(new V1SubjectAccessReview
+{
+    Spec = new V1SubjectAccessReviewSpec
+    {
+        User = user, Groups = groups,
+        ResourceAttributes = new V1ResourceAttributes { Group = "apps", Resource = "deployments", Verb = "patch", Namespace = ns, Name = name },
+    },
+}, cancellationToken: ct);
+if (review.Status?.Allowed != true) { return Results.Forbid(); }
+```
+
+The second way needs the right to `create` `subjectaccessreviews.authorization.k8s.io`. The API server's audit and the
+admission policies then see the application, not the person: keep who did what in the application's own audit.
+
 ## Reading and writing
 
 ```csharp
