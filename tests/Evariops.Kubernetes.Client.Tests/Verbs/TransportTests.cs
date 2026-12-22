@@ -96,6 +96,32 @@ public sealed class TransportTests : IDisposable
         Assert.Equal(TimeSpan.FromSeconds(5), _clock.GetUtcNow() - before);
     }
 
+    // The API server of a cluster under stress takes the connection and says nothing: the watch asked for would never begin.
+    [Fact]
+    public async Task A_watch_that_is_not_answered_is_a_timeout_and_one_that_is_lasts()
+    {
+        // The system's clock on both sides: the test's would pass the end the API server gives a watch.
+        using var server = new FakeApiServer(TimeProvider.System);
+        using KubernetesApi api = server.CreateClient(o => new KubernetesApiOptions { Server = o.Server, RequestTimeout = TimeSpan.FromMilliseconds(100) });
+        server.Inject(FakeFault.Hang("GET"));
+        KubernetesTransportException exception = await Assert.ThrowsAsync<KubernetesTransportException>(async () =>
+        {
+            await foreach (WatchEvent<V1ConfigMap> _ in api.WatchAsync<V1ConfigMap>("default", cancellationToken: TestContext.Current.CancellationToken))
+            {
+            }
+        });
+        Assert.True(exception.IsTimeout);
+
+        await using IAsyncEnumerator<WatchEvent<V1ConfigMap>> watch = api.WatchAsync<V1ConfigMap>("default", cancellationToken: TestContext.Current.CancellationToken)
+            .GetAsyncEnumerator(TestContext.Current.CancellationToken);
+        ValueTask<bool> next = watch.MoveNextAsync();
+        await Task.Delay(400, TestContext.Current.CancellationToken);
+        Assert.False(next.IsCompleted);
+        server.Seed(ConfigMap("a"));
+        Assert.True(await next);
+        Assert.Equal("a", watch.Current.Object!.Metadata!.Name);
+    }
+
     [Fact]
     public async Task A_read_whose_body_is_cut_short_is_retried()
     {
@@ -112,7 +138,8 @@ public sealed class TransportTests : IDisposable
     [Fact]
     public async Task A_body_that_stalls_is_a_timeout_and_never_a_cancellation()
     {
-        using KubernetesApi api = Client(o => new KubernetesApiOptions { Server = o.Server, RequestTimeout = TimeSpan.FromSeconds(5), ReadRetries = 1, TimeProvider = _clock });
+        // The system's clock: the test's would pass the deadline before the request left.
+        using KubernetesApi api = Client(o => new KubernetesApiOptions { Server = o.Server, RequestTimeout = TimeSpan.FromMilliseconds(200), ReadRetries = 1, TimeProvider = TimeProvider.System });
         _server.Seed(ConfigMap("a"));
         _server.Inject(FakeFault.StallResponse("GET"));
         _server.Inject(FakeFault.StallResponse("GET"));

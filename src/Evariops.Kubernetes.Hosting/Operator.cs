@@ -80,8 +80,11 @@ public static class KubernetesServiceCollectionExtensions
             services.TryAddSingleton(sp => new EventRecorder(sp.GetRequiredService<KubernetesApi>(), events));
             state.Rbac.Events();
         }
-        if (options.Crds is not null)
+        if (options.Crds is { } crds)
         {
+            // In the services: a runtime resolved before the host starts finds its gate too.
+            services.TryAddSingleton(sp => new CrdInstaller(sp.GetRequiredService<KubernetesApi>(), crds,
+                new CrdInstallerOptions { FieldManager = options.FieldManagerName, Force = options.ForceCrds }, sp.GetService<ILeadership>()));
             state.Rbac.InstallsCrds();
         }
         services.AddHostedService(static sp => new OperatorHost(sp, sp.GetRequiredService<OperatorState>(),
@@ -229,7 +232,11 @@ public sealed class OperatorBuilder
 
     /// <summary>
     /// A controller of <typeparamref name="T"/>, in the per-entity model: resolved from the services, its finalizer too if
-    /// it implements <see cref="IEntityFinalizer{T}"/>. RBAC: reconciles <typeparamref name="T"/>.
+    /// it implements <see cref="IEntityFinalizer{T}"/>. RBAC: reconciles <typeparamref name="T"/>. Its runtime is in the
+    /// services: another loop, an agent's stream or a leader-scoped service wakes a key with
+    /// <see cref="EntityRuntime{T}.Enqueue"/>, since a change of the status alone wakes none (the controller itself asks
+    /// with <c>RequeueAfter</c>, and cannot take its own runtime in its constructor). A type registered twice, for
+    /// two namespaces, has two runtimes: <c>GetServices</c> gives both, <c>GetRequiredService</c> the last.
     /// </summary>
     /// <typeparam name="T">The resource.</typeparam>
     /// <typeparam name="TController">The controller.</typeparam>
@@ -241,17 +248,20 @@ public sealed class OperatorBuilder
         where TController : class, IEntityController<T>
     {
         Services.TryAddSingleton<TController>();
-        var registration = new RuntimeRegistration<T>(sp =>
+        var registration = new RuntimeRegistration<T>();
+        Services.AddOwn(registration, sp =>
         {
             TController controller = sp.GetRequiredService<TController>();
             EntityRuntimeOptions options = new() { FieldManager = _state.Options.FieldManagerName! };
             options = configure?.Invoke(options) ?? options;
-            if (_state.Installer is { } installer && options.SchemaGate is null && _state.InstalledCrd(T.Descriptor))
+            if (sp.GetService<CrdInstaller>() is { } installer && options.SchemaGate is null && _state.InstalledCrd(T.Descriptor))
             {
                 options = options with { SchemaGate = installer.Gate };
             }
-            return new EntityRuntime<T>(sp.GetRequiredService<KubernetesApi>(), controller, controller as IEntityFinalizer<T>,
+            var runtime = new EntityRuntime<T>(sp.GetRequiredService<KubernetesApi>(), controller, controller as IEntityFinalizer<T>,
                 sp.GetService<ILeadership>(), options);
+            registration.Own(runtime);
+            return runtime;
         });
         _state.Parts.Add(registration);
         _state.Rbac.Reconciles<T>();
@@ -272,13 +282,14 @@ public sealed class OperatorBuilder
         where TReconciler : class, IReconciler
     {
         ArgumentNullException.ThrowIfNull(create);
-        Services.TryAddSingleton(sp => create(sp, new ReconcilerOptions
+        var registration = new ReconcilerRegistration<TReconciler>();
+        Services.AddOwn(registration, sp => create(sp, new ReconcilerOptions
         {
             Leadership = sp.GetService<ILeadership>(),
             Log = sp.GetService<IKubernetesLog>() ?? NullKubernetesLog.Instance,
             TimeProvider = sp.GetRequiredService<KubernetesApi>().Options.TimeProvider,
         }));
-        _state.Parts.Add(new ReconcilerRegistration<TReconciler>());
+        _state.Parts.Add(registration);
         _last = null;
         return this;
     }
@@ -286,26 +297,29 @@ public sealed class OperatorBuilder
     /// <summary>A kind of child the last controller owns: its changes go to its parent. RBAC: owns <typeparamref name="TChild"/>.</summary>
     /// <typeparam name="TChild">The child.</typeparam>
     /// <param name="options">How the children are watched and routed.</param>
+    /// <param name="matters">Which changes of a child matter to its parent; <see cref="OwnedChanges.Default{T}"/> by default, <see cref="OwnedChanges.Pod"/> for pods.</param>
     /// <returns>This builder.</returns>
-    public OperatorBuilder Owns<TChild>(OwnsOptions? options = null) where TChild : class, IKubernetesResource<TChild>
+    public OperatorBuilder Owns<TChild>(OwnsOptions? options = null, ResourceChangeFilter<TChild>? matters = null) where TChild : class, IKubernetesResource<TChild>
     {
         RuntimeRegistration last = _last ?? throw new InvalidOperationException("Owns follows an AddController.");
-        last.Owns<TChild>(options);
+        last.Owns(options, matters);
         _state.Rbac.Owns<TChild>();
         return this;
     }
 
     /// <summary>
     /// An informer of <typeparamref name="T"/> in the services, started by the host and part of its readiness. RBAC: watches
-    /// <typeparamref name="T"/>.
+    /// <typeparamref name="T"/>. Added twice, for two namespaces, it is two informers: <c>GetServices</c> gives both,
+    /// <c>GetRequiredService</c> the last.
     /// </summary>
     /// <typeparam name="T">The resource.</typeparam>
     /// <param name="options">The informer's namespace, selectors and lists.</param>
     /// <returns>This builder.</returns>
     public OperatorBuilder AddInformer<T>(InformerOptions? options = null) where T : class, IKubernetesResource<T>
     {
-        Services.TryAddSingleton(sp => sp.GetRequiredService<KubernetesApi>().Informer<T>(options));
-        _state.Parts.Add(new InformerRegistration<T>());
+        var registration = new InformerRegistration<T>();
+        Services.AddOwn(registration, sp => sp.GetRequiredService<KubernetesApi>().Informer<T>(options));
+        _state.Parts.Add(registration);
         _state.Rbac.Watches<T>();
         return this;
     }

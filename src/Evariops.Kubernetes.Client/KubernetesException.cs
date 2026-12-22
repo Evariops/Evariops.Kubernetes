@@ -60,8 +60,8 @@ public sealed class KubernetesTransportException : KubernetesException
     {
     }
 
-    internal KubernetesTransportException(string message, Exception innerException, bool timeout, bool whileReading)
-        : base(message, innerException)
+    internal KubernetesTransportException(string message, Exception? innerException, bool timeout, bool whileReading)
+        : base(message, innerException!)
     {
         IsTimeout = timeout;
         WhileReading = whileReading;

@@ -78,7 +78,8 @@ if (pods.TryGet("shop", "web-0", out V1Pod? cached)) { /* no request */ }
 var onNode = pods.GetByIndex("node", "node-1");
 ```
 
-The cached objects are shared: treat them as read-only.
+The cached objects are shared: treat them as read-only. The informer is yours to dispose; the watch behind it is shared
+with whoever asked for the same resource, scope and selectors.
 
 ## Custom resources
 

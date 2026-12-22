@@ -93,6 +93,77 @@ public sealed class OwnershipTests : IAsyncDisposable
         Assert.Equal(3, _controller.Passes);
     }
 
+    // Taken away, a child was missed at the next resync only: the parent heard nothing.
+    [Fact]
+    public async Task A_child_that_changes_hands_wakes_the_parent_that_loses_it_and_the_one_that_gets_it()
+    {
+        (ReconcileDriver<Gadget> driver, Gadget parent) = await StartAsync(r => r.Owns<V1ConfigMap>(new OwnsOptions { Watch = new InformerOptions { Namespace = Ns } }));
+        Gadget other = await _api.CreateAsync(Gadget.Of(Ns, "other"), cancellationToken: Ct);
+        V1ConfigMap child = Child("child", parent);
+        child.Metadata!.Generation = 1; // a child whose changes its generation counts: an owner is not one of them
+        child = await _api.CreateAsync(child, cancellationToken: Ct);
+        await Eventually(() => driver.Runtime.Queue.Depth == 2, "both parents known");
+        await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
+
+        child.Metadata!.OwnerReferences = null;
+        OwnerReferences.SetController(child, other);
+        child = await _api.ReplaceAsync(child, cancellationToken: Ct);
+        await Eventually(() => driver.Runtime.Queue.Depth == 2, "the loser and the taker queued");
+        await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
+
+        child.Metadata!.OwnerReferences = null;
+        await _api.ReplaceAsync(child, cancellationToken: Ct);
+        await Eventually(() => driver.Runtime.Queue.Depth == 1, "the loser queued, for a child nobody owns now");
+    }
+
+    [Fact]
+    public async Task A_refused_watch_of_children_is_said_by_the_readiness_and_comes_back()
+    {
+        using KubernetesApi api = _server.CreateClient(o => o with { TimeProvider = TimeProvider.System, ReadRetries = 0 });
+        await using var runtime = new EntityRuntime<Gadget>(api, _controller, options: new EntityRuntimeOptions { Watch = new InformerOptions { Namespace = Ns }, Resync = TimeSpan.Zero });
+        runtime.Owns<V1ConfigMap>(new OwnsOptions { Watch = new InformerOptions { Namespace = Ns } });
+        IProbe ready = runtime.ReadinessProbe();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        Task run = runtime.RunAsync(stop.Token);
+        await EventuallyAsync(async () => (await ready.CheckAsync(Ct)).Status == ProbeStatus.Healthy, "ready");
+        await Eventually(() => _server.ActiveWatches == 2, "both watches");
+
+        for (int i = 0; i < 4; i++)
+        {
+            _server.Inject(FakeFault.Respond(System.Net.HttpStatusCode.Forbidden, "GET", "configmaps"));
+        }
+        _server.BreakWatches();
+        string said = "";
+        await EventuallyAsync(async () =>
+        {
+            ProbeResult result = await ready.CheckAsync(Ct);
+            said = result.Description;
+            return result.Status == ProbeStatus.Degraded && said.Contains("the owned configmaps is refused", StringComparison.Ordinal);
+        }, "degraded: " + said);
+        await EventuallyAsync(async () => (await ready.CheckAsync(Ct)).Status == ProbeStatus.Healthy, "ready again");
+
+        // Its parent hears its children again.
+        Gadget parent = await _api.CreateAsync(Gadget.Of(Ns, "parent"), cancellationToken: Ct);
+        await Eventually(() => _controller.Passes == 1, "the parent's first pass");
+        await _api.CreateAsync(Child("child", parent), cancellationToken: Ct);
+        await Eventually(() => _controller.Passes == 2, "the pass of the child's creation");
+        await stop.CancelAsync();
+        await run;
+    }
+
+    private static async Task EventuallyAsync(Func<Task<bool>> condition, string what)
+    {
+        for (int i = 0; i < 1000; i++)
+        {
+            if (await condition())
+            {
+                return;
+            }
+            await Task.Delay(10, Ct);
+        }
+        Assert.Fail(what);
+    }
+
     [Fact]
     public async Task A_child_of_a_parent_of_the_same_name_but_another_uid_wakes_nothing()
     {

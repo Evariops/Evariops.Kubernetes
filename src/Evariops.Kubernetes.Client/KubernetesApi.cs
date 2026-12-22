@@ -314,7 +314,7 @@ public sealed partial class KubernetesApi : IDisposable
 
             Deadline? deadline = null;
             CancellationToken token = cancellationToken;
-            if (kind != RequestKind.Stream && Options.RequestTimeout != Timeout.InfiniteTimeSpan)
+            if (Options.RequestTimeout != Timeout.InfiniteTimeSpan)
             {
                 deadline = new Deadline(Options.RequestTimeout, Options.TimeProvider, cancellationToken);
                 token = deadline.Token;
@@ -407,6 +407,12 @@ public sealed partial class KubernetesApi : IDisposable
                 deadline?.Dispose();
                 await RetryDelayAsync(attempt++, null, method, resource, cancellationToken).ConfigureAwait(false);
                 continue;
+            }
+            if (kind == RequestKind.Stream)
+            {
+                // A stream is answered at once, and lasts: only its beginning has a deadline.
+                deadline?.Dispose();
+                return new Response(message, null, cancellationToken, attempt);
             }
             return new Response(message, deadline, token, attempt);
         }

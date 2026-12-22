@@ -52,7 +52,7 @@ public sealed class ProbeTests : IDisposable
     }
 
     [Fact]
-    public async Task The_informer_probe_waits_for_the_sync_and_fails_on_a_silent_watch()
+    public async Task The_informer_probe_waits_for_the_sync_and_says_a_silent_watch()
     {
         ResourceInformer<Gadget>? informer = null;
         IProbe probe = Probes.Informer("gadget-informer", () => informer, staleAfter: TimeSpan.FromMinutes(1), _time);
@@ -65,8 +65,9 @@ public sealed class ProbeTests : IDisposable
 
         // Two minutes without an event or a bookmark: past the probe's minute, short of the watchdog's three.
         _time.Advance(TimeSpan.FromMinutes(2));
+        // Late, and still ready: every replica would leave the Service at once, its webhooks with it.
         ProbeResult silent = await probe.CheckAsync(Ct);
-        Assert.Equal(ProbeStatus.Unhealthy, silent.Status);
+        Assert.Equal(ProbeStatus.Degraded, silent.Status);
         Assert.Contains("silent", silent.Description, StringComparison.Ordinal);
 
         await _api.CreateAsync(Gadget.Of("shop", "a"), cancellationToken: Ct);
@@ -75,6 +76,36 @@ public sealed class ProbeTests : IDisposable
             await Task.Delay(10, Ct);
         }
         Assert.Equal(ProbeStatus.Healthy, (await probe.CheckAsync(Ct)).Status);
+    }
+
+    [Fact]
+    public async Task The_informer_probe_says_a_refused_resource_and_objects_that_do_not_read()
+    {
+        using KubernetesApi api = _server.CreateClient(o => o with { TimeProvider = TimeProvider.System, ReadRetries = 0 });
+        for (int i = 0; i < 2; i++)
+        {
+            _server.Inject(FakeFault.Respond(System.Net.HttpStatusCode.Forbidden, "GET", "gadgets"));
+        }
+        await using ResourceInformer<Gadget> optional = api.Informer<Gadget>(new InformerOptions { Namespace = "shop", Optional = true });
+        await using ResourceInformer<Gadget> needed = api.Informer<Gadget>(new InformerOptions { Namespace = "shop" });
+        for (int i = 0; i < 500 && !needed.IsUnavailable; i++)
+        {
+            await Task.Delay(5, Ct);
+        }
+        Assert.Equal(ProbeStatus.Unhealthy, (await Probes.Informer("needed", () => needed).CheckAsync(Ct)).Status);
+        Assert.Equal(ProbeStatus.Degraded, (await Probes.Informer("optional", () => optional).CheckAsync(Ct)).Status);
+        await needed.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        Assert.Equal(ProbeStatus.Healthy, (await Probes.Informer("needed", () => needed).CheckAsync(Ct)).Status);
+
+        await api.CreateAsync(Gadget.Of("shop", "bad"), cancellationToken: Ct);
+        await api.PatchAsync<PartialObjectMetadata<Gadget>>("shop", "bad", KubernetesPatch.FromJson(PatchType.Merge, """{"spec":{"size":"large"}}"""), cancellationToken: Ct);
+        for (int i = 0; i < 500 && needed.Unreadable.Count == 0; i++)
+        {
+            await Task.Delay(5, Ct);
+        }
+        ProbeResult unread = await Probes.Informer("needed", () => needed).CheckAsync(Ct);
+        Assert.Equal(ProbeStatus.Degraded, unread.Status);
+        Assert.Contains("1 gadgets do not read (shop/bad", unread.Description, StringComparison.Ordinal);
     }
 
     [Fact]

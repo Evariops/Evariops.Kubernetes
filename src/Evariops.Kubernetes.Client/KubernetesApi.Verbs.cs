@@ -44,14 +44,22 @@ public sealed partial class KubernetesApi
 
     // A page of a pager: its limit from the sizer, its size in bytes given back to it.
     private async ValueTask<KubernetesList<T>> ListPageAsync<T>(string? ns, ListOptions? options, string? continueToken, PageSizer pages,
-        CancellationToken cancellationToken)
+        List<UnreadableItem>? unreadable, CancellationToken cancellationToken)
         where T : class, IKubernetesResource<T>
     {
         ResourceDescriptor descriptor = T.Descriptor;
         using PooledBody? fetched = await FetchAsync(RequestUri.Of(_server, descriptor, ns, null, null, ListQuery(options, continueToken, pages.Next)), "list",
             descriptor, ns, null, null, descriptor.IsMetadataOnly ? AcceptPartialObjectMetadataList : null, cancellationToken).ConfigureAwait(false);
         PooledBody body = fetched!.Value;
-        KubernetesList<T> page = JsonCodec.Deserialize<KubernetesList<T>>(body.Span);
+        KubernetesList<T> page;
+        try
+        {
+            page = JsonCodec.Deserialize<KubernetesList<T>>(body.Span);
+        }
+        catch (KubernetesSerializationException) when (unreadable is not null)
+        {
+            page = UntypedList.Read<T>(body.Span, unreadable);
+        }
         pages.Read(body.Span.Length, page.Items.Count);
         return page;
     }
@@ -85,20 +93,27 @@ public sealed partial class KubernetesApi
     /// <param name="options">The selectors and the page size.</param>
     /// <param name="cancellationToken">Cancels the requests.</param>
     /// <returns>Every item, and the version of the snapshot in <c>metadata.resourceVersion</c>.</returns>
-    public async ValueTask<KubernetesList<T>> ListAllAsync<T>(string? ns = null, ListOptions? options = null,
+    public ValueTask<KubernetesList<T>> ListAllAsync<T>(string? ns = null, ListOptions? options = null,
         CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+        => ListReadableAsync<T>(ns, options, null, cancellationToken);
+
+    /// <summary>The whole list; the items that do not read go to <paramref name="unreadable"/> when it is given, and fail the list otherwise.</summary>
+    internal async ValueTask<KubernetesList<T>> ListReadableAsync<T>(string? ns, ListOptions? options, List<UnreadableItem>? unreadable,
+        CancellationToken cancellationToken)
         where T : class, IKubernetesResource<T>
     {
         for (int restart = 0; ; restart++)
         {
+            unreadable?.Clear();
             var pages = new PageSizer(options ?? ListOptions.Default);
-            KubernetesList<T> all = await ListPageAsync<T>(ns, options, null, pages, cancellationToken).ConfigureAwait(false);
+            KubernetesList<T> all = await ListPageAsync<T>(ns, options, null, pages, unreadable, cancellationToken).ConfigureAwait(false);
             string? next = all.Metadata?.Continue;
             try
             {
                 while (!string.IsNullOrEmpty(next))
                 {
-                    KubernetesList<T> page = await ListPageAsync<T>(ns, options, next, pages, cancellationToken).ConfigureAwait(false);
+                    KubernetesList<T> page = await ListPageAsync<T>(ns, options, next, pages, unreadable, cancellationToken).ConfigureAwait(false);
                     all.Items.AddRange(page.Items);
                     next = page.Metadata?.Continue;
                 }
@@ -174,7 +189,7 @@ public sealed partial class KubernetesApi
         var pages = new PageSizer(options ?? ListOptions.Default);
         do
         {
-            KubernetesList<T> page = await ListPageAsync<T>(ns, options, next, pages, cancellationToken).ConfigureAwait(false);
+            KubernetesList<T> page = await ListPageAsync<T>(ns, options, next, pages, null, cancellationToken).ConfigureAwait(false);
             foreach (T item in page.Items)
             {
                 yield return item;

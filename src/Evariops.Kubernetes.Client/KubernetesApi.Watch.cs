@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using Evariops.Formats.SimdJson;
 using Evariops.Kubernetes.Diagnostics;
 using Evariops.Kubernetes.Internal;
+using Evariops.Kubernetes.Models;
 
 namespace Evariops.Kubernetes;
 
@@ -24,8 +25,13 @@ public sealed partial class KubernetesApi
     /// <returns>The events.</returns>
     /// <exception cref="KubernetesApiException">The API server refused the watch.</exception>
     /// <exception cref="KubernetesTransportException">The connection was lost; the end the API server gives is no exception.</exception>
-    public async IAsyncEnumerable<WatchEvent<T>> WatchAsync<T>(string? ns = null, WatchOptions? options = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public IAsyncEnumerable<WatchEvent<T>> WatchAsync<T>(string? ns = null, WatchOptions? options = null, CancellationToken cancellationToken = default)
+        where T : class, IKubernetesResource<T>
+        => WatchAsync<T>(ns, options, null, cancellationToken);
+
+    /// <summary>The watch, as an informer hears it with <paramref name="hooks"/>: an object that does not read is an event of its own, not the end.</summary>
+    internal async IAsyncEnumerable<WatchEvent<T>> WatchAsync<T>(string? ns, WatchOptions? options, WatchHooks? hooks,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
         where T : class, IKubernetesResource<T>
     {
         ResourceDescriptor descriptor = T.Descriptor;
@@ -51,6 +57,7 @@ public sealed partial class KubernetesApi
         {
             throw await ErrorAsync(response, "WATCH", Describe(descriptor, ns, null)).ConfigureAwait(false);
         }
+        hooks?.Opened(response.Message.Version);
 
         Stream stream = await response.Message.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         PipeReader reader = PipeReader.Create(stream, new StreamPipeReaderOptions(bufferSize: 64 * 1024, minimumReadSize: 4 * 1024));
@@ -81,7 +88,7 @@ public sealed partial class KubernetesApi
                     {
                         continue;
                     }
-                    WatchEvent<T> next = Decode<T>(parser, line);
+                    WatchEvent<T> next = Decode<T>(parser, line, hooks is not null);
                     if (parser.RetainedBytes > KeptWatchParserBytes)
                     {
                         // An event far larger than the others: its buffers do not stay for the watch's life.
@@ -99,7 +106,7 @@ public sealed partial class KubernetesApi
                 {
                     if (!IsBlank(buffer))
                     {
-                        yield return Decode<T>(parser, buffer); // a last event without its newline
+                        yield return Decode<T>(parser, buffer, hooks is not null); // a last event without its newline
                     }
                     yield break;
                 }
@@ -146,19 +153,19 @@ public sealed partial class KubernetesApi
     }
 
     // A line in one segment is read in place; one across segments is copied into a pooled buffer first (ALLOC-2).
-    private static WatchEvent<T> Decode<T>(SimdJsonParser parser, ReadOnlySequence<byte> line)
+    private static WatchEvent<T> Decode<T>(SimdJsonParser parser, ReadOnlySequence<byte> line, bool tolerant)
         where T : class, IKubernetesResource<T>
     {
         if (line.IsSingleSegment)
         {
-            return Decode<T>(parser, line.FirstSpan);
+            return Decode<T>(parser, line.FirstSpan, tolerant);
         }
         int length = checked((int)line.Length);
         byte[] rented = ArrayPool<byte>.Shared.Rent(length);
         try
         {
             line.CopyTo(rented);
-            return Decode<T>(parser, rented.AsSpan(0, length));
+            return Decode<T>(parser, rented.AsSpan(0, length), tolerant);
         }
         finally
         {
@@ -166,7 +173,7 @@ public sealed partial class KubernetesApi
         }
     }
 
-    internal static WatchEvent<T> Decode<T>(SimdJsonParser parser, ReadOnlySpan<byte> line)
+    internal static WatchEvent<T> Decode<T>(SimdJsonParser parser, ReadOnlySpan<byte> line, bool tolerant = false)
         where T : class, IKubernetesResource<T>
     {
         // One parse: the error path gets SimdJson's exception, which names the JSON path at fault, without a throw.
@@ -174,7 +181,13 @@ public sealed partial class KubernetesApi
         {
             return envelope.Event;
         }
-        throw new KubernetesSerializationException($"A watch event of {T.Descriptor} does not read: {exception?.Message ?? "unreadable"}",
+        var fault = new KubernetesSerializationException($"A watch event of {T.Descriptor} does not read: {exception?.Message ?? "unreadable"}",
             exception!);
+        if (tolerant && parser.TryDeserialize(line, out WatchEnvelope<PartialObjectMetadata<T>> partial, out _) == SimdJsonError.None
+            && partial.Event.Object?.Metadata is { Name.Length: > 0 } identity)
+        {
+            return new WatchEvent<T>(partial.Event.Type, identity, fault);
+        }
+        throw fault;
     }
 }

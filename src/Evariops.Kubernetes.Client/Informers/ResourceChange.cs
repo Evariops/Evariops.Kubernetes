@@ -40,8 +40,8 @@ public readonly struct ResourceChange<T>
     public T Current { get; }
 
     /// <summary>
-    /// Whether this deletion was found by listing again after a gap, rather than seen: <see cref="Current"/> is then the
-    /// last state the cache knew, possibly older than the object's last.
+    /// Whether this deletion was found after a gap, by listing again or by another object under its name, rather than
+    /// seen: <see cref="Current"/> is then the last state the cache knew, possibly older than the object's last.
     /// </summary>
     public bool IsMissedDeletion { get; }
 }
@@ -57,8 +57,8 @@ public static class ResourcePredicates
 {
     /// <summary>
     /// Whether a change concerns what a controller acts on (PLAN L2, <c>SpecChange</c>): the generation (the spec, for
-    /// resources that count it), labels, annotations, finalizers or the deletion timestamp. A status-only change is not
-    /// one.
+    /// resources that count it), labels, annotations, finalizers or the deletion timestamp; or another object under the
+    /// same name (its <c>uid</c>), whose generation starts again at one. A status-only change is not one.
     /// </summary>
     /// <typeparam name="T">The resource.</typeparam>
     /// <param name="change">The change.</param>
@@ -77,6 +77,7 @@ public static class ResourcePredicates
             return true;
         }
         return before.Generation != after.Generation
+            || before.Uid != after.Uid
             || before.DeletionTimestamp != after.DeletionTimestamp
             || !SameMap(before.Labels, after.Labels)
             || !SameMap(before.Annotations, after.Annotations)

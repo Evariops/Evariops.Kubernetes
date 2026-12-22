@@ -28,13 +28,16 @@ public static class KubernetesTelemetry
         "k8s.client.watch.events", "{event}", "Events received by the watches, by resource and type.");
 
     internal static readonly Counter<long> InformerRelists = Meter.CreateCounter<long>(
-        "k8s.client.informer.relists", "{list}", "Lists made again by the informers after a 410, by resource.");
+        "k8s.client.informer.relists", "{list}", "Lists made again by the informers whose version the API server no longer knows, by resource.");
 
     // The informers that run, for the staleness gauge: time since each one last heard from the API server.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<IInformerHealth, byte> s_informers = new();
 
     internal static readonly ObservableGauge<double> InformerStaleness = Meter.CreateObservableGauge(
         "k8s.client.informer.staleness", Staleness, "s", "Time since each informer last heard from the API server (an event or a bookmark).");
+
+    internal static readonly ObservableGauge<int> InformerUnreadable = Meter.CreateObservableGauge(
+        "k8s.client.informer.unreadable", Unreadable, "{object}", "Objects that do not read as the type of their informer.");
 
     internal static void Track(IInformerHealth informer) => s_informers.TryAdd(informer, 0);
 
@@ -53,14 +56,26 @@ public static class KubernetesTelemetry
         return measurements;
     }
 
+    private static List<Measurement<int>> Unreadable()
+    {
+        var measurements = new List<Measurement<int>>(s_informers.Count);
+        foreach (KeyValuePair<IInformerHealth, byte> pair in s_informers)
+        {
+            measurements.Add(new Measurement<int>(pair.Key.Unreadable, new KeyValuePair<string, object?>("k8s.resource", pair.Key.Resource)));
+        }
+        return measurements;
+    }
+
     internal static readonly Counter<long> RequestRetries = Meter.CreateCounter<long>(
         "k8s.client.request.retries", "{retry}", "Requests sent again after a throttling, a server error or a lost connection.");
 }
 
-/// <summary>What the staleness gauge reads of an informer.</summary>
+/// <summary>What the gauges read of an informer.</summary>
 internal interface IInformerHealth
 {
     string Resource { get; }
 
     TimeSpan? SinceLastObserved { get; }
+
+    int Unreadable { get; }
 }

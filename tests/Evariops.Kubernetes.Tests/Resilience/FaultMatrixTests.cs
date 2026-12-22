@@ -105,6 +105,49 @@ public sealed class FaultMatrixTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Faults))]
+    public async Task The_informer_as_it_lists_and_as_it_watches(Fault fault)
+    {
+        // Its delays are of seconds: on a clock that runs twenty times faster, its deadline of 2 s is the others' 100 ms.
+        using KubernetesApi api = _server.CreateClient(o => o with
+        {
+            TimeProvider = new HurriedClock(20),
+            RequestTimeout = TimeSpan.FromSeconds(2),
+            ReadRetries = 0,
+            RateLimit = null,
+            Log = _log,
+        });
+        await _api.CreateAsync(Gadget.Of("shop", "a"), cancellationToken: Ct);
+        Inject(fault, "GET", "gadgets");
+        await using ResourceInformer<Gadget> informer = api.Informer<Gadget>(new InformerOptions { Namespace = "shop", ListMode = InformerListMode.Paginated });
+        await SurvivesAsync(Idle, () => new(informer.TryGet("shop", "a", out _) && informer.IsWatching));
+
+        // And once it watches: each request it makes again meets one of the faults.
+        Inject(fault, "GET", "gadgets");
+        for (int i = 0; i < 2000 && _server.PendingFaults > 0; i++)
+        {
+            _server.BreakWatches();
+            await Task.Delay(5, Ct);
+        }
+        await _api.CreateAsync(Gadget.Of("shop", "b"), cancellationToken: Ct);
+        await SurvivesAsync(Idle, () => new(informer.TryGet("shop", "b", out _)));
+
+        static async Task Idle(CancellationToken stop) => await Task.Delay(Timeout.InfiniteTimeSpan, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public async Task The_heartbeat(Fault fault)
+    {
+        var heartbeat = new LeaseHeartbeat(_api, new LeaseHeartbeatOptions { Namespace = "ops", LeaseName = "node", Holder = "agent", CallTimeout = TimeSpan.FromMilliseconds(100) });
+        await heartbeat.BeatAsync(Ct);
+        string? before = _server.Get<V1Lease>("ops", "node")!.Metadata!.ResourceVersion;
+        Inject(fault, "PATCH", "leases");
+        await SurvivesAsync(stop => heartbeat.RunAsync(TimeSpan.FromMilliseconds(20), stop),
+            () => new(_server.Get<V1Lease>("ops", "node")!.Metadata!.ResourceVersion != before), mostRequests: 1000);
+    }
+
+    [Theory]
+    [MemberData(nameof(Faults))]
     public async Task The_event_recorder(Fault fault)
     {
         Gadget gadget = await _api.CreateAsync(Gadget.Of("shop", "a"), cancellationToken: Ct);

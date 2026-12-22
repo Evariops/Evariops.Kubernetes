@@ -88,6 +88,9 @@ public static class OwnedChanges
 internal interface IOwnedWatch : IAsyncDisposable
 {
     void Start();
+
+    /// <summary>What keeps the children's changes from reaching their parents for now; <see langword="null"/> when nothing does.</summary>
+    string? Fault { get; }
 }
 
 /// <summary>
@@ -133,28 +136,54 @@ internal sealed class OwnedWatch<TChild, TParent> : IOwnedWatch
         }
     }
 
+    public string? Fault => _informer switch
+    {
+        null => null,
+        { IsUnavailable: true } => $"the watch of the owned {TChild.Descriptor.Plural} is refused, or they are not served",
+        { IsSynced: false } => $"the watch of the owned {TChild.Descriptor.Plural} has not synced",
+        { Unreadable: { Count: > 0 } unreadable } => $"{unreadable.Count} owned {TChild.Descriptor.Plural} do not read ({unreadable[0].Key}: {unreadable[0].Reason})",
+        _ => null,
+    };
+
     private void OnChange(in ResourceChange<TChild> change)
     {
-        if (!_matters(change))
+        string? uid = ParentOf(change.Current);
+        // A child that changes hands concerns the parent that loses it, whatever else changed.
+        string? before = change.Previous is { } previous ? ParentOf(previous) : uid;
+        bool moved = before != uid;
+        if (moved && before is not null)
+        {
+            Wake(before);
+        }
+        if (!moved && !_matters(change))
         {
             return;
         }
-        TChild child = change.Current;
+        if (uid is null)
+        {
+            Leak(change.Current);
+            return;
+        }
+        Wake(uid);
+    }
+
+    private void Wake(string uid)
+    {
+        if (_runtime.KeyOfUid(uid) is { } key)
+        {
+            _runtime.Enqueue(key, _options.Urgent);
+        }
+    }
+
+    private string? ParentOf(TChild child)
+    {
         string? uid = OwnerReferences.ControllerUid(child, TParent.Descriptor);
         if (uid is null && _options.OwnerUidLabel is { } uidLabel && child.Metadata?.Labels is { } labels && labels.TryGetValue(uidLabel, out string? labelled)
             && (_options.OwnerKindLabel is not { } kindLabel || (labels.TryGetValue(kindLabel, out string? kind) && kind == TParent.Descriptor.Kind)))
         {
             uid = labelled;
         }
-        if (uid is null)
-        {
-            Leak(child);
-            return;
-        }
-        if (_runtime.KeyOfUid(uid) is { } key)
-        {
-            _runtime.Enqueue(key, _options.Urgent);
-        }
+        return uid;
     }
 
     /// <summary>A child selected as managed that names no parent: it would be watched and never routed.</summary>

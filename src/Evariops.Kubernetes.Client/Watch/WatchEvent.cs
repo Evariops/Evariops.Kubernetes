@@ -38,6 +38,21 @@ public readonly struct WatchEvent<T>
         IsInitialEventsEnd = initialEventsEnd;
     }
 
+    /// <summary>An event whose object does not read: its metadata alone, and why.</summary>
+    internal WatchEvent(WatchEventType type, V1ObjectMeta identity, KubernetesSerializationException fault)
+    {
+        Type = type;
+        ResourceVersion = identity.ResourceVersion;
+        Identity = identity;
+        Fault = fault;
+    }
+
+    /// <summary>The metadata of an object that does not read; <see cref="Object"/> is then <see langword="null"/>. For an informer alone.</summary>
+    internal V1ObjectMeta? Identity { get; }
+
+    /// <summary>Why the object does not read.</summary>
+    internal KubernetesSerializationException? Fault { get; }
+
     /// <summary>What the event says.</summary>
     public WatchEventType Type { get; }
 

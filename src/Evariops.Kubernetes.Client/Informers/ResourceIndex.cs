@@ -4,9 +4,11 @@ namespace Evariops.Kubernetes.Internal;
 /// A named index of an informer: the objects filed under each key, kept up to date by difference (PLAN L2): an update
 /// whose keys did not change touches nothing and allocates nothing. Used under the informer's lock.
 /// </summary>
-internal sealed class ResourceIndex<T>(ResourceIndexer<T> indexer)
+internal sealed class ResourceIndex<T>(string name, ResourceIndexer<T> indexer)
     where T : class, IKubernetesResource<T>
 {
+    public string Name => name;
+
     private readonly Dictionary<string, HashSet<ResourceKey>> _byKey = new(StringComparer.Ordinal);
     private readonly Dictionary<ResourceKey, string[]> _keysOf = [];
     private readonly List<string> _scratch = [];
