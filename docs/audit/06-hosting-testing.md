@@ -4,8 +4,8 @@
 > le premier démarrage dort environ 2 s pour une CRD que l'API sert en 25 à 43 ms (HOS-1), un certificat inutilisable laisse le pod « Ready »
 > (HOS-2), une admission mutante est quadratique en nombre de membres (HOS-3).
 > **Testing** est juste, mais son faux serveur clone tout, balaie tout et resérialise par watch. À moins de quelques centaines d'objets, cela
-> ne se voit pas : la suite du dépôt dure 20 s avant et après mon prototype. À 10 000 objets, une liste vide coûte 0,8 ms et une suppression 20 ms.
-> Un prototype (états immuables, octets en cache, rangement par ressource) passe les 496 tests et divise ces coûts par 4 à 42, GC exclu.
+> ne se voit pas : la suite du dépôt dure 20 s avant et après mon prototype. À 10 000 objets, une liste vide coûte 0,8 ms, et une suppression 20 ms avec `GarbageCollection`.
+> Un prototype (états immuables, octets en cache, rangement par ressource) passe les 496 tests et divise lectures, listes et diffusion aux watches par 3 à 42 (pas la GC, ni l'apply).
 
 Conditions : 4 cœurs partagés avec d'autres agents. Les octets sont déterministes ; les temps valent par leurs **rapports**. JIT .NET 11, sauf
 mention AOT. « Prototype » : une copie modifiée hors du dépôt ; rien n'a changé dans `src/`.
@@ -20,10 +20,11 @@ mention AOT. « Prototype » : une copie modifiée hors du dépôt ; rien n'a ch
 
   | Jusqu'à `/readyz` = 200 | Mesures |
   |---|---|
-  | CRD absente, machine calme | 1 718, 2 099, 2 214, 2 381, 3 095 ms |
-  | CRD déjà là (redémarrage), machine calme | **204, 206, 250 ms** |
-  | CRD absente, machine chargée, code actuel (7 essais alternés) | médiane **1 963 ms** (1 832 à 2 569) |
-  | CRD absente, machine chargée, prototype (7 essais alternés) | médiane **736 ms** (526 à 1 829) |
+  | CRD absente, première série | 1 718, 2 099, 2 214, 2 381, 3 095 ms |
+  | CRD déjà là (redémarrage), première série | **204, 206, 250 ms** |
+  | CRD absente, code actuel, 8 essais alternés avec le prototype | médiane **2 042 ms** (1 581 à 2 408) |
+  | CRD absente, prototype | médiane **490 ms** (304 à 571, et un à 1 456) : **×4,2** |
+  | CRD déjà là, code actuel, dans la même série | 268, 304, 308 ms |
   | Plancher du serveur : `POST` de la CRD → premier `LIST` en 200 | 25, 26, 26, 43 ms |
 
 - **Coût actuel**, lu dans le journal d'un démarrage de 3,1 s :
@@ -45,9 +46,11 @@ mention AOT. « Prototype » : une copie modifiée hors du dépôt ; rien n'a ch
   await Task.WhenAny(Task.Delay(pause, _time, wake.Token), _leadership.WaitForLeadershipAsync(wake.Token));
   ```
   et `AddInformer<T>` d'une CRD installée attend `installer.Gate`, comme `AddController`.
-  **Piège mesuré** : pendant environ 10 ms après `Established`, l'API répond 429 avec `Retry-After: 1` (stockage en initialisation). Ouvrir la
-  porte trop tôt coûte 1 s. Mon prototype attend 100 ms fixes, et 2 essais sur 7 ont quand même pris le 429. La bonne condition est
-  « un `LIST limit=1` ne répond plus 429 », sans nouvel essai du client. Garantie à garder : seul le leader applique.
+  **Piège mesuré** : l'une des premières requêtes vers une CRD neuve reçoit souvent un 429 `Retry-After: 1`, même longtemps après `Established` (vu
+  2,7 s après l'apply) ; le client dort alors 1 s, avec raison. Attendre 100 ms avant d'ouvrir la porte n'y change rien (2 essais sur 7 touchés).
+  Le prototype fait donc lui-même un `LIST limit=1` avec `retryThrottled: false`, déjà offert par `KubernetesApi.SendAsync`, et le refait
+  toutes les 10 ms. Il reste 1 essai sur 8 où le watch reçoit son propre 429 juste après.
+  Suite `Evariops.Kubernetes.Tests` avec ce prototype : 496 tests, 0 échec, 3 ignorés, comme avant. Garantie à garder : seul le leader applique.
 
 ### HOS-2 — [BUG] Un certificat de webhook absent ou invalide laisse le pod « Ready »
 - **Où** : `src/Evariops.Kubernetes.Hosting/Webhooks.cs:217` (singleton paresseux), `:223-230` (résolu dans `OnConnection`)
@@ -172,7 +175,7 @@ mention AOT. « Prototype » : une copie modifiée hors du dépôt ; rien n'a ch
 ### HOS-9 — Un premier échec de la sonde de l'API est retenu 10 s
 - **Où** : `src/Evariops.Kubernetes/Operators/Probes.cs:143-204` (`_askedAt` posé aussi sur échec, patience de 800 ms)
 - **Gravité** : basse     **Chemin** : froid
-- **Preuve** : lecture. Non observé dans mes 40 démarrages : l'API locale répond toujours à temps.
+- **Preuve** : lecture. Non observé dans la soixantaine de démarrages mesurés : l'API locale répond toujours à temps.
 - **Coût actuel** : une première réponse à plus de 800 ms (API froide, premier TLS) repousse la readiness de 10 s au plus.
 - **Proposition** : tant que `_reached` est faux, retenir un échec 1 s et non `cacheFor`. Le cache long protège l'API une fois l'opérateur prêt.
 
@@ -245,7 +248,7 @@ Les constats qui suivent ne valent donc que pour des tests de volume, ce qu'un o
 - **Proposition** : (1) un magasin par ressource, trié : une page commence par une recherche dichotomique et s'arrête au namespace suivant ;
   (2) **un état rangé n'est plus jamais modifié**, ses octets UTF-8 sont calculés une fois et servis à GET, LIST et WATCH.
   Deux endroits modifient aujourd'hui un état en place et doivent copier d'abord : `Delete` (`FakeApiServer.Handlers.cs:846-862`) et `CollectLocked`
-  (`:740-775`). Le prototype tient en un fichier de 90 lignes et une quinzaine de retouches ; 496 tests, 0 échec, comme avant.
+  (`:740-775`). Le prototype tient en un fichier de 90 lignes et une quinzaine de retouches ; 496 tests, 0 échec, 3 ignorés, comme avant.
 
 ### TST-3 — Une écriture clone l'objet deux fois pour l'historique, puis le clone et le resérialise pour chaque watch, sous le verrou global
 - **Où** : `src/Evariops.Kubernetes.Testing/FakeApiServer.Watch.cs:86-95` (`Emit`), `:289-300` (`Send`)
@@ -289,7 +292,7 @@ Les constats qui suivent ne valent donc que pour des tests de volume, ce qu'un o
   | 30 | 490 µs, 287 Ko | 44 µs, 20 Ko |
 
 - **Proposition** : `result.Remove(k); if (v is not null) result[k] = MergePatch(current, v);` : retiré, `current` n'a plus de parent et se rattache
-  tel quel. Une ligne, sans risque. `Ownership.Merge` (`Ownership.cs:265-281`) a le même défaut (`present.DeepClone()`, puis reclone des membres).
+  tel quel. Une ligne, sans risque. `Ownership.Merge` (`Ownership.cs:265-281`) a le même défaut (`present.DeepClone()`, puis reclone des membres ; lecture).
 
 ### TST-7 — Un apply sans changement alloue 262 Ko, dont les trois quarts en ensembles de champs
 - **Où** : `src/Evariops.Kubernetes.Testing/Internal/Ownership.cs:149-186` (`Apply`), `:342-366` (`Prune`) ; `Internal/MergeSchema.cs:147-166` (`ElementOf`)
