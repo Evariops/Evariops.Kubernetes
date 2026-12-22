@@ -97,8 +97,8 @@ and its indexes. Disposing a handle ends that caller's part only, twice as well 
 - **A pass that throws** comes back after `RetryBase` (1 s), doubled up to `RetryMax` (10 s).
 - **Damping**: `DampingBurst` (10) passes at once, then one per `DampingPeriod` (1 s): a runaway decision is held, real
   work is not felt.
-- **Each key keeps a trace** of its last `TraceDepth` (32) passes, readable with `GetTrace`; a key idle for
-  `ForgetAfter` (6 h) is forgotten.
+- **Each key keeps a trace** of its last `TraceDepth` (32) transitions, passes in a row that rest for the same reason
+  counted as one, readable with `GetTrace`; a key idle for `ForgetAfter` (6 h) is forgotten.
 - **A pass that does nothing allocates nothing.**
 
 ## Status, Events, owned resources
@@ -107,7 +107,8 @@ and its indexes. Disposing a handle ends that caller's part only, twice as well 
   one, and neither sends a request: a controller that writes the same status at each pass would wake itself at each write.
   A status another writer changed since is written again.
 - **A status is written as a merge patch of what changed** under the `resourceVersion` read, or by server-side apply
-  under the application's field manager. **A 409 is written again only if the stored status is still the one this
+  under the application's field manager (a map that lost its last entry is then left out, and goes: the API server refuses
+  an apply that empties one on a custom resource). **A 409 is written again only if the stored status is still the one this
   process wrote last**; otherwise the pass reads again.
 - **Recording an Event never waits and never throws.** One worker writes them, at a bounded rate. The same object, type,
   reason and action make the same Event: a repeat raises its `series`; a new note replaces it. Its name is
