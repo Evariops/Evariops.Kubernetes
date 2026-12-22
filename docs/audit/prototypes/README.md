@@ -3,6 +3,8 @@
 Des preuves, pas des livraisons : ils montrent que la correction proposée tient et passe les tests. Tous s'appliquent sur `366e997` avec
 `git apply`.
 
+Depuis la correction des 14 bogues, les deux patches de la file (`ope-*`) ne s'appliquent plus tels quels : OPE-1 a changé la même ligne.
+
 | Patch | Constats | Ce qui a été vérifié |
 |---|---|---|
 | [`ope-1-2-timer.patch`](ope-1-2-timer.patch) | OPE-1, OPE-2 | `Evariops.Kubernetes.Tests` : 493 réussis, 3 ignorés |
@@ -22,5 +24,6 @@ Des preuves, pas des livraisons : ils montrent que la correction proposée tient
 L'échec est `A_renewal_costs_the_clients_replace_and_nothing_more` : un renouvellement coûte maintenant 192 B de **moins** qu'un `ReplaceAsync`
 ordinaire (COO-8), et le test exige un écart d'au moins 0. C'est sa borne basse qui est à revoir.
 
-**Avant d'intégrer** : `coo-3-5-8.patch` ne corrige pas COO-4, et son raccourci sur `_refused` le conserve : les deux sont à traiter ensemble. `hos-1-6-tst-2-3.patch` a été compilé sans `TreatWarningsAsErrors`, et porte des membres marqués `PROTOTYPE`, dont une
+**Avant d'intégrer** : COO-4 est corrigé depuis, et `coo-3-5-8.patch` touche le même code : le rejouer avec le test
+`A_certificate_not_valid_yet_is_taken_once_it_is`. `hos-1-6-tst-2-3.patch` a été compilé sans `TreatWarningsAsErrors`, et porte des membres marqués `PROTOTYPE`, dont une
 option publique (`InformerOptions.StartAfter`) à rendre interne. Rien n'a été essayé en `net10.0` ni par `Contract.Tests`.

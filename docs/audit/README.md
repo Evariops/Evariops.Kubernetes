@@ -1,7 +1,9 @@
 # Audit de performance
 
-> **Statut : terminé.** 135 constats en sept lots, dont 14 bogues, tous reproduits ou mesurés. Aucune ligne de `src/` ni de `tests/` n'a
-> été modifiée. Commencer par la [synthèse](#synthèse).
+> **Statut : terminé.** 135 constats en sept lots, dont 14 bogues, tous reproduits ou mesurés. Commencer par la [synthèse](#synthèse).
+>
+> **Les 14 bogues sont corrigés depuis**, chacun avec un test qui échoue sur le code audité. Chaque constat concerné dit comment. Le
+> reste, les gains de performance, n'est pas commencé : le rapport décrit toujours le commit audité.
 
 Commit audité : `366e997`. Date : 2026-12-22.
 
@@ -53,7 +55,9 @@ qui attendent, et une dizaine d'algorithmes quadratiques.
 
 ### 1. Les bogues d'abord
 
-| Constat | Ce qui arrive | Correction |
+Tous corrigés depuis. La dernière colonne est ce que l'audit proposait ; ce qui a été fait est dans chaque constat.
+
+| Constat | Ce qui arrivait | Correction proposée |
 |---|---|---|
 | [OPE-1](03-operateurs.md) | Un délai de plus de 15 min 22 s (`RequeueAfter` d'une heure, par exemple) fait tourner la file à vide, 241 % d'un cœur mesurés, tant que l'échéance est à plus de 15 min 22 s | une dizaine de lignes, essayée |
 | [HOS-2](06-hosting-testing.md) | Certificat de webhook absent ou faux : le pod est « Ready », toutes les connexions sont coupées | ouvrir au démarrage |

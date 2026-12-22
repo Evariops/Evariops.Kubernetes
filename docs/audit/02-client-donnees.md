@@ -96,6 +96,8 @@ else { /* ramener scale à un multiple de 3 (m *= 10), puis diviser par 1000 tan
   À la lecture : une mantisse `ulong`, une échelle, puis `new decimal(lo, mid, hi, negative, scale)` ou un décalage pour `Ki`...`Ei`. Équivalence vérifiée sur 2 000 000 de quantités tirées au hasard : 89 % des lectures et 61 % des écritures passent par le chemin rapide, 0 écart de valeur, de format ou de texte.
 
 ### DAT-5 — [BUG] `ResourceQuantity` lit des valeurs qu'il ne sait pas écrire : `OverflowException`
+
+> **Corrigé depuis** : une valeur trop grande pour compter ses nano-unités est arrondie, vers le haut, à la plus fine unité qu'un `decimal` sait compter. Le test aléatoire a montré un second défaut : l'écriture produisait des nombres de 29 chiffres que la lecture refusait ; elle les accepte quand ils tiennent dans un `decimal`. Tests : `Whatever_quantity_reads_also_writes_and_reads_back_the_same` (100 000 tirages), `Quantities_at_the_edges_of_a_decimal_read_and_write`.
 - **Où** : `src/Evariops.Kubernetes.Client/Models/ResourceQuantity.cs:262` (`value / unit`), par `WriteJson:358` et `ToString:399`
 - **Gravité** : basse     **Chemin** : froid (valeur absurde), mais posée par un tiers
 - **Preuve** : mesuré, 21 916 cas sur 2 000 000 de quantités tirées au hasard, bornées à 10^18 en mantisse. Reproduction : `ResourceQuantity.Parse("104911551000.1110Pi").ToString()` lève `System.OverflowException`
