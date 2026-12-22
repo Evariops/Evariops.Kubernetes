@@ -71,9 +71,11 @@ public static class Probes
     }
 
     /// <summary>
-    /// A readiness probe of an informer: unhealthy until it has synced, while its resource is unavailable, or when it
-    /// has observed nothing (no event, no bookmark) for <paramref name="staleAfter"/>; the API server sends a bookmark
-    /// about every minute.
+    /// A readiness probe of an informer: unhealthy until it has synced, unless its resource is optional and not there.
+    /// Degraded once synced when its resource is not served any more, when it has observed nothing (no event, no
+    /// bookmark, which the API server sends about every minute) for <paramref name="staleAfter"/>, or when objects do not
+    /// read: the cache is late or partial, and taking the pod out of its Service would only take its webhooks with it, on
+    /// every replica at once.
     /// </summary>
     /// <typeparam name="T">The resource.</typeparam>
     /// <param name="name">The probe's name.</param>
@@ -82,6 +84,11 @@ public static class Probes
     /// <param name="time">The clock; the system's by default.</param>
     /// <returns>The probe.</returns>
     public static IProbe Informer<T>(string name, Func<ResourceInformer<T>?> informer, TimeSpan? staleAfter = null, TimeProvider? time = null)
+        where T : class, IKubernetesResource<T>
+        => Informer(name, informer, staleAfter, time, null);
+
+    /// <summary>The probe of an informer, degraded too by what <paramref name="fault"/> says beside it.</summary>
+    internal static IProbe Informer<T>(string name, Func<ResourceInformer<T>?> informer, TimeSpan? staleAfter, TimeProvider? time, Func<string?>? fault)
         where T : class, IKubernetesResource<T>
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
@@ -94,19 +101,30 @@ public static class Probes
             {
                 return new(new ProbeResult(ProbeStatus.Unhealthy, $"The informer of {T.Descriptor} is not started."));
             }
+            // Two informers of a kind, one per namespace, have probes of the same name.
+            string where = string.IsNullOrEmpty(current.Options.Namespace) ? "" : " in " + current.Options.Namespace;
+            if (current.IsUnavailable)
+            {
+                return new(new ProbeResult(current.IsSynced || current.Options.Optional ? ProbeStatus.Degraded : ProbeStatus.Unhealthy,
+                    $"{T.Descriptor} is refused or not served by the API server{(current.IsSynced ? $": {current.Count} cached, no longer kept up to date" : "")}."));
+            }
             if (!current.IsSynced)
             {
                 return new(new ProbeResult(ProbeStatus.Unhealthy, $"The informer of {T.Descriptor} has not synced."));
             }
-            if (current.IsUnavailable)
-            {
-                return new(new ProbeResult(ProbeStatus.Unhealthy, $"{T.Descriptor} is not served by the API server."));
-            }
             if (current.LastObservedAt is { } observed && clock.GetUtcNow() - observed is var silence && silence > stale)
             {
-                return new(new ProbeResult(ProbeStatus.Unhealthy, $"The watch of {T.Descriptor} has been silent for {Seconds(silence)}."));
+                return new(new ProbeResult(ProbeStatus.Degraded, $"The watch of {T.Descriptor} has been silent for {Seconds(silence)}."));
             }
-            return new(new ProbeResult(ProbeStatus.Healthy, $"{current.Count} {T.Descriptor.Plural} cached."));
+            if (current.Unreadable is { Count: > 0 } unreadable)
+            {
+                return new(new ProbeResult(ProbeStatus.Degraded, $"{unreadable.Count} {T.Descriptor.Plural} do not read ({unreadable[0].Key}: {unreadable[0].Reason}); {current.Count} cached."));
+            }
+            if (fault?.Invoke() is { } said)
+            {
+                return new(new ProbeResult(ProbeStatus.Degraded, $"{current.Count} {T.Descriptor.Plural} cached{where}; {said}."));
+            }
+            return new(new ProbeResult(ProbeStatus.Healthy, $"{current.Count} {T.Descriptor.Plural} cached{where}."));
         });
     }
 

@@ -83,6 +83,9 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
     private readonly TimeProvider _time;
     private readonly ConcurrentDictionary<ResourceKey, T> _lastSeen = new();
     private readonly ConcurrentDictionary<string, ResourceKey> _keyByUid = new(StringComparer.Ordinal);
+
+    // The objects deleted whose name another took before a pass told the controller.
+    private readonly ConcurrentDictionary<ResourceKey, T> _replaced = new();
     private readonly string _kind;
     private readonly List<IOwnedWatch> _owned = [];
     private ResourceInformer<T>? _informer;
@@ -140,13 +143,27 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
         => Probes.Queue(_kind.ToLowerInvariant() + "-queue", Queue, Options.PassTimeout + TimeSpan.FromMinutes(1), backlogAfter);
 
     /// <summary>
-    /// The readiness probe of this runtime: its informer started, synced, its resource served, and heard from within
-    /// <paramref name="staleAfter"/>. A follower is ready too: its cache is warm for the takeover.
+    /// The readiness probe of this runtime: its informer started and synced. Degraded, not unready, when its resource is
+    /// not served any more, when the watch has been silent for <paramref name="staleAfter"/>, when objects do not read, or
+    /// when the watch of an owned resource is refused: its parents then miss their children's changes. A follower is ready
+    /// too: its cache is warm for the takeover.
     /// </summary>
     /// <param name="staleAfter">How long the watch may stay silent; 5 minutes by default.</param>
     /// <returns>The probe, named after the kind: <c>gadget-informer</c>.</returns>
     public IProbe ReadinessProbe(TimeSpan? staleAfter = null)
-        => Probes.Informer(_kind.ToLowerInvariant() + "-informer", () => _informer, staleAfter, _time);
+        => Probes.Informer(_kind.ToLowerInvariant() + "-informer", () => _informer, staleAfter, _time, OwnedFault);
+
+    private string? OwnedFault()
+    {
+        foreach (IOwnedWatch owned in _owned)
+        {
+            if (owned.Fault is { } fault)
+            {
+                return fault;
+            }
+        }
+        return null;
+    }
 
     string IQueueGauge.Kind => _kind;
 
@@ -318,6 +335,7 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
         if (known && previous!.Metadata?.Uid is { } previousUid && previousUid != item.Metadata?.Uid)
         {
             _keyByUid.TryRemove(previousUid, out _);
+            _replaced[key] = previous;
         }
         _lastSeen[key] = item;
         // A key is a struct: a write of the same value would still allocate a node of the dictionary.
@@ -399,13 +417,28 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
     {
         CancellationToken cancellationToken = context.CancellationToken;
         ResourceInformer<T> informer = _informer ?? throw new InvalidOperationException("The runtime does not run.");
-        if (!informer.TryGet(key.Namespace, key.Name, out T? entity) || entity is null)
+        bool exists = informer.TryGet(key.Namespace, key.Name, out T? entity);
+        if (exists)
+        {
+            Remember(key, entity!);
+        }
+        if (_replaced.TryGetValue(key, out T? replaced))
+        {
+            // Deleted, and created again before this pass: the end of the first is told before the second is looked at.
+            await _controller.DeletedAsync(replaced, context).ConfigureAwait(false);
+            _replaced.TryRemove(KeyValuePair.Create(key, replaced));
+        }
+        if (!exists || entity is null)
         {
             // Gone: the controller hears it once, with the last known state, which is dropped only once it heard it.
             if (_lastSeen.TryGetValue(key, out T? last))
             {
                 await _controller.DeletedAsync(last, context).ConfigureAwait(false);
-                _lastSeen.TryRemove(key, out _);
+                // Unless another took its name meanwhile: Remember then has it among the replaced, told already.
+                if (!_lastSeen.TryRemove(KeyValuePair.Create(key, last)))
+                {
+                    _replaced.TryRemove(KeyValuePair.Create(key, last));
+                }
                 if (last.Metadata?.Uid is { } uid)
                 {
                     _keyByUid.TryRemove(uid, out _);
@@ -414,7 +447,6 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
             Queue.Forget(key);
             return true;
         }
-        Remember(key, entity);
 
         if (entity.Metadata?.DeletionTimestamp is null)
         {

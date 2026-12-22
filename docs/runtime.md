@@ -7,7 +7,8 @@ and against Kubernetes 1.36, 1.37 and 1.38.
 
 ## The client
 
-- **Every request has a deadline** (`KubernetesApiOptions.RequestTimeout`), watches and exec streams excepted.
+- **Every request has a deadline** (`KubernetesApiOptions.RequestTimeout`), its body included. A watch or an exec stream
+  has it for its beginning only: once answered, it lasts.
 - **A 401 fetches the token again** and tries once more: a projected service-account token, or an `exec` plugin's, that
   rotated is not an outage.
 - **A 429 is retried after its `Retry-After`** (capped at 30 s), whatever the verb: the API server refused the request
@@ -24,23 +25,30 @@ and against Kubernetes 1.36, 1.37 and 1.38.
 ## Informers
 
 `KubernetesApi.Informer<T>(options)` keeps a cache of a resource's objects and tells its subscribers what changed. One
-informer is shared per resource, scope and selectors, per client; the last holder to dispose it stops it.
+watch is shared per type, scope and selectors, per client; each caller has a handle of its own, with its subscriptions
+and its indexes. Disposing a handle ends that caller's part only, twice as well as once; the last one stops the watch.
 
-- **List, then watch, then resume.** After a bookmark, a rotation by the server or a silent connection (three bookmark
-  intervals without a byte), the watch resumes from the last version it saw, without listing again. Only a 410 lists
-  again.
-- **Deletions missed while disconnected are found.** A new list is compared with the cache; what went away is reported
-  as deleted, with its last known state.
+- **List, then watch, then resume.** After a cut, a rotation by the server or a silent connection (three bookmark
+  intervals without a byte), the watch resumes from the last version it saw, without listing again. It lists again when
+  that version is no longer served (410), or no longer exists (an etcd restored from a backup).
+- **A list is the truth.** It is compared with the cache: what went away is reported as deleted, with its last known
+  state, and what it holds replaces what was cached, even with a lower version.
+- **An object replaced while disconnected is two changes**: the deletion of the old one, then the addition of the new one.
+  Another `uid` is another object, whatever its name.
 - **Only real changes reach the subscribers.** An event older than the cached object is ignored (an API server that
   replays its state as ADDED after a reconnection included). The deletion of an old incarnation (another `uid`) leaves
   the new one in place.
 - **A subscriber that throws is logged and isolated** from the others.
-- **An optional informer** (`Optional`) stops quietly on a 404 or a 403: a resource that is not installed, such as an
-  optional CRD, disables its own watch only.
+- **An object the model does not read stops nothing.** It is left out of the cache, logged once per version, and listed in
+  `Unreadable` and in the probe, which is then degraded; the other objects go on. It is back once it reads.
+- **A refusal is not the end.** After a 403 or a 404, the informer asks again, every 30 s at most: a right granted late, a
+  CRD installed after the operator, need no restart. `IsUnavailable` says so meanwhile. With `Optional`, the absence is
+  expected: it is logged at debug level and the readiness stands.
 - **A lasting failure is loud.** Failures are logged at debug level, then as warnings after `WarnAfterFailures` (5) in a
   row.
-- **Its freshness is visible**: `LastObservedAt` (an event or a bookmark) feeds `/readyz`, so a watch that went quiet is a
-  probe failure, not a silence.
+- **Its state is visible**: `IsWatching`, `LastObservedAt` (an event or a bookmark), `IsUnavailable` and `Unreadable` feed
+  `/readyz`. Before its first list, an informer is not ready; after it, one whose watch is refused, silent or incomplete is
+  degraded: it still serves its cache, and the probe says what is wrong with it.
 
 ## The work queue
 
@@ -103,8 +111,10 @@ informer is shared per resource, scope and selectors, per client; the last holde
   Normal before Warning, and every one dropped is counted.
 - **Owned resources** (`Owns<TChild>()`): one watch per child type, shared by every parent kind. A child is routed to its
   parent by its controller owner reference, group, kind **and uid** (a child of a deleted and recreated parent does not
-  wake the new one). Secrets are watched as metadata alone. A child deleted while the watch was down still wakes its
-  parent.
+  wake the new one). A child that loses its owner reference, or changes hands, wakes the parent it had. A child deleted
+  while the watch was down still wakes its parent. A watch of children that is refused or silent degrades the runtime's
+  readiness. `Owns<PartialObjectMetadata<V1Secret>>()` keeps no secret value in the cache; `Owns<V1Secret>()` does.
+- **Another loop wakes a key** through the runtime, which is in the services: `EntityRuntime<T>.Enqueue(key)`.
 
 ## Leadership
 
@@ -136,7 +146,8 @@ informer is shared per resource, scope and selectors, per client; the last holde
 ## Hosting
 
 - `/healthz` is the liveness: the queues' ages and the leader-scoped services' heartbeats.
-- `/readyz` is the readiness: the API server reachable, the informers synced, the watches fresh.
+- `/readyz` is the readiness: the API server reachable, the informers synced, their watches and those of the owned
+  resources open and fresh.
 - **Drain at `preStop`**: readiness falls, the endpoints have `EndpointPropagation` to leave the Service, then the
   process refuses new work and waits up to `Timeout` for what is in flight.
 - **The serving certificate is read again at each TLS handshake**: a rotated Secret is served without a restart.
@@ -150,6 +161,8 @@ informer is shared per resource, scope and selectors, per client; the last holde
 | The API server pushes back | 429 honoured, client-side rate limit | `KubernetesApi` |
 | A write's answer is lost | not retried: the caller reads again | `KubernetesApi` |
 | The watch disconnects | resume from the last version; 410 → relist | `ResourceInformer<T>` |
+| A watch is refused | asked again, every 30 s at most; degraded meanwhile | `ResourceInformer<T>` |
+| One object does not read | left out, reported; the others go on | `ResourceInformer<T>` |
 | Deletions happen while disconnected | found by difference, with their last state | `ResourceInformer<T>` |
 | No concurrent passes on one object | one pass in flight per key | `WorkQueue<TKey>` |
 | Errors back off | exponential, jittered, capped, damped | `WorkQueue<TKey>`, `Reconciler` |

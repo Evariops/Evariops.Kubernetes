@@ -156,15 +156,15 @@ From mssql-operator's `OwnedResourceWatcher`, generalized as `Owns<TChild>()`:
   child of a deleted and recreated parent does not wake the new one.
 - Children that carry no owner reference by design (key Secrets, which outlive their resource, and a StatefulSet's
   PVCs) are routed by owner labels (kind, uid) that the application names.
-- **Secrets are watched as metadata alone**: no Secret data in the cache, nor the last-applied annotation, which can
-  hold it.
+- **Secrets can be watched as metadata alone**, with `Owns<PartialObjectMetadata<V1Secret>>()`: no Secret data in the
+  cache, nor the last-applied annotation, which can hold it. The application chooses: some controllers read what they own.
 - Status-only churn of a child is ignored. A pod is the exception: its readiness, phase, node, deletion and disruption
   signals count, because a pod's generation (Kubernetes 1.33 and later) hides them.
 - A child deleted while the watch was down wakes its parent. The informer's difference after a relist reports it, and
   the parent is remembered per child, because a deletion seen only as an absence carries no owner reference anymore.
   The mapping is dropped with the child.
 - A child labelled as managed but without a usable controller reference is a labelling leak: it is logged loudly.
-- A child type that is not served (404, for example Cilium absent) disables its watch only.
+- A child type that is not served (404, for example Cilium absent) leaves its watch waiting for it, and nothing else.
 
 The node signals (cordon, disruption taints) that mssql-operator watches for its drain are domain logic. They stay in
 the application, which can build them on an informer of nodes.

@@ -256,6 +256,48 @@ public sealed class EntityRuntimeTests : IAsyncDisposable
         Assert.True(driver.Passes[^1].Success);
     }
 
+    // Same name, same generation 1: the cache held the new object, and no pass ever looked at it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_resource_created_again_is_told_deleted_then_reconciled(bool duringAGap)
+    {
+        await _admin.CreateAsync(Gadget.Of(Ns, "a"), cancellationToken: Ct);
+        ReconcileDriver<Gadget> driver = await StartAsync(new EntityRuntimeOptions { Resync = TimeSpan.Zero }, finalizer: false);
+        await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
+        _controller.Calls.Clear();
+
+        if (duringAGap)
+        {
+            _server.Inject(FakeFault.LoseRequest("GET", "gadgets"));
+            _server.BreakWatches();
+        }
+        string first = Stored("a").Metadata!.Uid!;
+        await _admin.DeleteAsync<Gadget>(Ns, "a", cancellationToken: Ct);
+        Gadget again = Gadget.Of(Ns, "a");
+        again.Spec!.Size = 2;
+        again = await _admin.CreateAsync(again, cancellationToken: Ct);
+        if (duringAGap)
+        {
+            _server.Compact();
+        }
+        for (int i = 0; i < 500 && !(driver.Runtime.Informer!.TryGet(Ns, "a", out Gadget? cached) && cached.Metadata!.Uid == again.Metadata!.Uid); i++)
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(100)); // the backoff of the reconnection
+            await Task.Delay(5, Ct);
+        }
+        await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
+
+        Assert.Equal(["deleted a size 1", "reconcile a size 2"], _controller.Calls);
+        Assert.Null(driver.Runtime.KeyOfUid(first));
+        Assert.Equal(new ResourceKey(Ns, "a"), driver.Runtime.KeyOfUid(again.Metadata!.Uid!));
+
+        // And its own deletion, once.
+        await _admin.DeleteAsync<Gadget>(Ns, "a", cancellationToken: Ct);
+        await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
+        Assert.Equal(["deleted a size 1", "reconcile a size 2", "deleted a size 2"], _controller.Calls);
+    }
+
     [Fact]
     public async Task The_workers_run_only_while_the_leadership_holds()
     {

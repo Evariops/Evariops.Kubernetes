@@ -454,6 +454,8 @@ Evariops.Kubernetes.Coordination.LeaseHeartbeat.RunAsync(System.TimeSpan interva
 Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor
 Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor.DisposeAsync() -> System.Threading.Tasks.ValueTask
 Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor.IsSynced.get -> bool
+Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor.IsWatching.get -> bool
+Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor.LastObservedAt.get -> System.DateTimeOffset?
 Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor.LeaseHeartbeatMonitor(Evariops.Kubernetes.KubernetesApi! api, string! ns, string! labelSelector) -> void
 Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor.RenewalOf(string! lease) -> System.DateTimeOffset?
 Evariops.Kubernetes.Coordination.LeaseHeartbeatMonitor.SilenceOf(string! lease) -> System.TimeSpan?

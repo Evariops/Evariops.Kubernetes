@@ -174,17 +174,23 @@ public sealed class LeaseHeartbeat
 /// never compared with this process's clock.
 /// </summary>
 /// <remarks>
-/// A lease found at the first list vouches for nothing until its node renews it: a node dead before this process started
-/// leaves a lease that never changes.
+/// <para>A lease found at the first list vouches for nothing until its node renews it: a node dead before this process
+/// started leaves a lease that never changes.</para>
+/// <para>A silence counts only the time this process was watching: while its own watch is down, it says nothing of any
+/// node, and an API server out for ten minutes, during which no node could renew its lease either, silences none of
+/// them. A connection that died without a word is found out after the client's pings
+/// (<see cref="KubernetesApiOptions.KeepAlivePingDelay"/> and <see cref="KubernetesApiOptions.KeepAlivePingTimeout"/>, 45
+/// s): until anything is heard from the watch, another node's renewal included, the last 45 s are not counted. On a
+/// cluster where one node alone beats, its silence is therefore known 45 s late.</para>
 /// </remarks>
 public sealed class LeaseHeartbeatMonitor : IAsyncDisposable
 {
     private readonly ResourceInformer<V1Lease> _informer;
-    private readonly TimeProvider _time;
     private readonly ConcurrentDictionary<string, Seen> _seen = new(StringComparer.Ordinal);
     private readonly IDisposable _subscription;
 
-    private readonly record struct Seen(string Version, long ChangedAt);
+    /// <summary>The version last seen, and when it was, in time watched; <see langword="null"/> before a change.</summary>
+    private readonly record struct Seen(string Version, TimeSpan? ChangedAt);
 
     /// <summary>Starts watching the heartbeat leases of a namespace.</summary>
     /// <param name="api">The client.</param>
@@ -195,7 +201,6 @@ public sealed class LeaseHeartbeatMonitor : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(api);
         ArgumentException.ThrowIfNullOrEmpty(ns);
         ArgumentException.ThrowIfNullOrEmpty(labelSelector);
-        _time = api.Options.TimeProvider;
         _informer = api.Informer<V1Lease>(new InformerOptions { Namespace = ns, LabelSelector = labelSelector });
         _subscription = _informer.Subscribe(Observe);
     }
@@ -208,17 +213,23 @@ public sealed class LeaseHeartbeatMonitor : IAsyncDisposable
     /// <returns>A task that completes once synced.</returns>
     public Task WaitForSyncAsync(CancellationToken cancellationToken = default) => _informer.WaitForSyncAsync(cancellationToken);
 
-    /// <summary>Whether the lease changed within <paramref name="maxAge"/>, as this process saw it.</summary>
+    /// <summary>Whether the watch is open now. When it is not, no silence grows, and no renewal is seen: the nodes are as they were.</summary>
+    public bool IsWatching => _informer.IsWatching;
+
+    /// <summary>When this process last heard from the API server about these leases; <see langword="null"/> before.</summary>
+    public DateTimeOffset? LastObservedAt => _informer.LastObservedAt;
+
+    /// <summary>Whether the lease changed within <paramref name="maxAge"/> of watching, as this process saw it.</summary>
     /// <param name="lease">The lease's name.</param>
     /// <param name="maxAge">How recent the last change must be.</param>
     /// <returns>Whether the node vouches for itself.</returns>
     public bool Vouches(string lease, TimeSpan maxAge) => SilenceOf(lease) is { } silence && silence <= maxAge;
 
-    /// <summary>How long since this process saw the lease change; <see langword="null"/> before a change was seen.</summary>
+    /// <summary>How long this process has watched since it saw the lease change; <see langword="null"/> before a change was seen.</summary>
     /// <param name="lease">The lease's name.</param>
     /// <returns>The silence, or <see langword="null"/>.</returns>
     public TimeSpan? SilenceOf(string lease)
-        => _seen.TryGetValue(lease, out Seen seen) && seen.ChangedAt != 0 ? _time.GetElapsedTime(seen.ChangedAt) : null;
+        => _seen.TryGetValue(lease, out Seen seen) && seen.ChangedAt is { } at ? _informer.SeenFor - at : null;
 
     /// <summary>The holder's last <c>renewTime</c>, as a change token; <see langword="null"/> when the lease is unknown.</summary>
     /// <param name="lease">The lease's name.</param>
@@ -242,10 +253,10 @@ public sealed class LeaseHeartbeatMonitor : IAsyncDisposable
             return;
         }
         string version = change.Current.Metadata?.ResourceVersion ?? "";
-        long now = _time.GetTimestamp();
-        // Found at the first list: known, not yet vouched for (0).
+        TimeSpan now = _informer.SeenFor;
+        // Found at the first list: known, not yet vouched for.
         _seen.AddOrUpdate(name,
-            static (_, state) => new Seen(state.Version, state.Added ? 0 : state.Now),
+            static (_, state) => new Seen(state.Version, state.Added ? null : state.Now),
             static (_, current, state) => current.Version == state.Version ? current : new Seen(state.Version, state.Now),
             (Version: version, Now: now, Added: change.Kind == ResourceChangeKind.Added));
     }

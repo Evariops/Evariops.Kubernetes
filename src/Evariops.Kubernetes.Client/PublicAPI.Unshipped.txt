@@ -4423,12 +4423,14 @@ Evariops.Kubernetes.ResourceInformer<T>.DisposeAsync() -> System.Threading.Tasks
 Evariops.Kubernetes.ResourceInformer<T>.GetByIndex(string! name, string! key) -> System.Collections.Generic.List<T!>!
 Evariops.Kubernetes.ResourceInformer<T>.IsSynced.get -> bool
 Evariops.Kubernetes.ResourceInformer<T>.IsUnavailable.get -> bool
+Evariops.Kubernetes.ResourceInformer<T>.IsWatching.get -> bool
 Evariops.Kubernetes.ResourceInformer<T>.LastObservedAt.get -> System.DateTimeOffset?
 Evariops.Kubernetes.ResourceInformer<T>.Options.get -> Evariops.Kubernetes.InformerOptions!
 Evariops.Kubernetes.ResourceInformer<T>.ResourceVersion.get -> string?
 Evariops.Kubernetes.ResourceInformer<T>.Snapshot() -> System.Collections.Generic.List<T!>!
 Evariops.Kubernetes.ResourceInformer<T>.Subscribe(Evariops.Kubernetes.ResourceChangeHandler<T!>! handler) -> System.IDisposable!
 Evariops.Kubernetes.ResourceInformer<T>.TryGet(string? ns, string! name, out T? value) -> bool
+Evariops.Kubernetes.ResourceInformer<T>.Unreadable.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.UnreadableResource!>!
 Evariops.Kubernetes.ResourceInformer<T>.WaitForSyncAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Evariops.Kubernetes.ResourceKey
 Evariops.Kubernetes.ResourceKey.Deconstruct(out string? Namespace, out string! Name) -> void
@@ -4450,6 +4452,17 @@ Evariops.Kubernetes.ResourceSubresources.Status = 1 -> Evariops.Kubernetes.Resou
 Evariops.Kubernetes.StatusSectionAttribute
 Evariops.Kubernetes.StatusSectionAttribute.StatusSectionAttribute(System.Type! writer) -> void
 Evariops.Kubernetes.StatusSectionAttribute.Writer.get -> System.Type!
+Evariops.Kubernetes.UnreadableResource
+Evariops.Kubernetes.UnreadableResource.<Clone>$() -> Evariops.Kubernetes.UnreadableResource!
+Evariops.Kubernetes.UnreadableResource.Deconstruct(out Evariops.Kubernetes.ResourceKey Key, out string? ResourceVersion, out string! Reason) -> void
+Evariops.Kubernetes.UnreadableResource.Equals(Evariops.Kubernetes.UnreadableResource? other) -> bool
+Evariops.Kubernetes.UnreadableResource.Key.get -> Evariops.Kubernetes.ResourceKey
+Evariops.Kubernetes.UnreadableResource.Key.init -> void
+Evariops.Kubernetes.UnreadableResource.Reason.get -> string!
+Evariops.Kubernetes.UnreadableResource.Reason.init -> void
+Evariops.Kubernetes.UnreadableResource.ResourceVersion.get -> string?
+Evariops.Kubernetes.UnreadableResource.ResourceVersion.init -> void
+Evariops.Kubernetes.UnreadableResource.UnreadableResource(Evariops.Kubernetes.ResourceKey Key, string? ResourceVersion, string! Reason) -> void
 Evariops.Kubernetes.WatchEvent<T>
 Evariops.Kubernetes.WatchEvent<T>.IsGone.get -> bool
 Evariops.Kubernetes.WatchEvent<T>.IsInitialEventsEnd.get -> bool
@@ -4546,6 +4559,9 @@ override Evariops.Kubernetes.Models.ResourceQuantity.ToString() -> string!
 override Evariops.Kubernetes.ResourceDescriptor.ToString() -> string!
 override Evariops.Kubernetes.ResourceKey.GetHashCode() -> int
 override Evariops.Kubernetes.ResourceKey.ToString() -> string!
+override Evariops.Kubernetes.UnreadableResource.Equals(object? obj) -> bool
+override Evariops.Kubernetes.UnreadableResource.GetHashCode() -> int
+override Evariops.Kubernetes.UnreadableResource.ToString() -> string!
 override Evariops.Kubernetes.WatchOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.WatchOptions.GetHashCode() -> int
 override Evariops.Kubernetes.WatchOptions.ToString() -> string!
@@ -4691,6 +4707,8 @@ static Evariops.Kubernetes.ResourceKey.Of(Evariops.Kubernetes.IKubernetesObject!
 static Evariops.Kubernetes.ResourceKey.operator !=(Evariops.Kubernetes.ResourceKey left, Evariops.Kubernetes.ResourceKey right) -> bool
 static Evariops.Kubernetes.ResourceKey.operator ==(Evariops.Kubernetes.ResourceKey left, Evariops.Kubernetes.ResourceKey right) -> bool
 static Evariops.Kubernetes.ResourcePredicates.IsSpecChange<T>(in Evariops.Kubernetes.ResourceChange<T!> change) -> bool
+static Evariops.Kubernetes.UnreadableResource.operator !=(Evariops.Kubernetes.UnreadableResource? left, Evariops.Kubernetes.UnreadableResource? right) -> bool
+static Evariops.Kubernetes.UnreadableResource.operator ==(Evariops.Kubernetes.UnreadableResource? left, Evariops.Kubernetes.UnreadableResource? right) -> bool
 static Evariops.Kubernetes.WatchOptions.Default.get -> Evariops.Kubernetes.WatchOptions!
 static Evariops.Kubernetes.WatchOptions.operator !=(Evariops.Kubernetes.WatchOptions? left, Evariops.Kubernetes.WatchOptions? right) -> bool
 static Evariops.Kubernetes.WatchOptions.operator ==(Evariops.Kubernetes.WatchOptions? left, Evariops.Kubernetes.WatchOptions? right) -> bool

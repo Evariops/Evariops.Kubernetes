@@ -19,8 +19,6 @@ internal sealed class OperatorState(OperatorOptions options)
 
     public List<WebhookRegistration> Webhooks { get; } = [];
 
-    public CrdInstaller? Installer { get; set; }
-
     public IReadOnlyList<OperatorPart> Running { get; set; } = [];
 
     public IProbe? ApiServer { get; set; }
@@ -119,27 +117,43 @@ internal abstract class PartRegistration
     public abstract OperatorPart Create(IServiceProvider services, OperatorState state);
 }
 
-internal abstract class RuntimeRegistration : PartRegistration
+internal static class RegistrationServices
 {
-    public abstract void Owns<TChild>(OwnsOptions? options) where TChild : class, IKubernetesResource<TChild>;
+    /// <summary>
+    /// The service of one registration: the part finds its own by its key, and the application by its type, so that a
+    /// type registered twice (one per namespace) is two services rather than the first one twice.
+    /// </summary>
+    public static void AddOwn<TService>(this IServiceCollection services, PartRegistration registration, Func<IServiceProvider, TService> create)
+        where TService : class
+    {
+        services.AddKeyedSingleton(registration, (sp, _) => create(sp));
+        services.AddSingleton(sp => sp.GetRequiredKeyedService<TService>(registration));
+    }
 }
 
-internal sealed class RuntimeRegistration<T>(Func<IServiceProvider, EntityRuntime<T>> factory) : RuntimeRegistration
+internal abstract class RuntimeRegistration : PartRegistration
+{
+    public abstract void Owns<TChild>(OwnsOptions? options, ResourceChangeFilter<TChild>? matters) where TChild : class, IKubernetesResource<TChild>;
+}
+
+internal sealed class RuntimeRegistration<T> : RuntimeRegistration
     where T : class, IKubernetesResource<T>
 {
     private readonly List<Action<EntityRuntime<T>>> _owned = [];
 
-    public override void Owns<TChild>(OwnsOptions? options) => _owned.Add(runtime => runtime.Owns<TChild>(options));
+    public override void Owns<TChild>(OwnsOptions? options, ResourceChangeFilter<TChild>? matters) => _owned.Add(runtime => runtime.Owns(options, matters));
 
-    public override OperatorPart Create(IServiceProvider services, OperatorState state)
+    /// <summary>Gives a new runtime its owned resources, declared after its registration.</summary>
+    public void Own(EntityRuntime<T> runtime)
     {
-        EntityRuntime<T> runtime = factory(services);
         foreach (Action<EntityRuntime<T>> owned in _owned)
         {
             owned(runtime);
         }
-        return new RuntimePart<T>(runtime);
     }
+
+    public override OperatorPart Create(IServiceProvider services, OperatorState state)
+        => new RuntimePart<T>(services.GetRequiredKeyedService<EntityRuntime<T>>(this));
 }
 
 internal sealed class RuntimePart<T>(EntityRuntime<T> runtime) : OperatorPart
@@ -161,7 +175,7 @@ internal sealed class RuntimePart<T>(EntityRuntime<T> runtime) : OperatorPart
 internal sealed class ReconcilerRegistration<TReconciler> : PartRegistration
     where TReconciler : class, IReconciler
 {
-    public override OperatorPart Create(IServiceProvider services, OperatorState state) => new ReconcilerPart(services.GetRequiredService<TReconciler>());
+    public override OperatorPart Create(IServiceProvider services, OperatorState state) => new ReconcilerPart(services.GetRequiredKeyedService<TReconciler>(this));
 }
 
 internal sealed class ReconcilerPart(IReconciler reconciler) : OperatorPart
@@ -179,7 +193,7 @@ internal sealed class InformerRegistration<T> : PartRegistration
     where T : class, IKubernetesResource<T>
 {
     public override OperatorPart Create(IServiceProvider services, OperatorState state)
-        => new InformerPart<T>(services.GetRequiredService<ResourceInformer<T>>(), services.GetRequiredService<KubernetesApi>().Options.TimeProvider);
+        => new InformerPart<T>(services.GetRequiredKeyedService<ResourceInformer<T>>(this), services.GetRequiredService<KubernetesApi>().Options.TimeProvider);
 }
 
 internal sealed class InformerPart<T>(ResourceInformer<T> informer, TimeProvider time) : OperatorPart
@@ -189,12 +203,9 @@ internal sealed class InformerPart<T>(ResourceInformer<T> informer, TimeProvider
 
     public override IProbe Readiness { get; } = Probes.Informer(T.Descriptor.Kind.ToLowerInvariant() + "-informer", () => informer, time: time);
 
-    public override async Task RunAsync(CancellationToken cancellationToken)
-    {
-        // The informer runs by itself; the part keeps it in the host's life.
-        await informer.WaitForSyncAsync(cancellationToken).ConfigureAwait(false);
-        await Task.Delay(Timeout.InfiniteTimeSpan, time, cancellationToken).ConfigureAwait(false);
-    }
+    // The informer runs by itself, and says in its readiness when its resource is not there; the part keeps it in the
+    // host's life.
+    public override Task RunAsync(CancellationToken cancellationToken) => Task.Delay(Timeout.InfiniteTimeSpan, time, cancellationToken);
 }
 
 internal sealed class LeaderScopedRegistration<TService>(string name, TimeSpan heartbeat) : PartRegistration
@@ -276,10 +287,9 @@ internal sealed class OperatorHost(IServiceProvider services, OperatorState stat
         _leadership = services.GetService<ILeadership>();
         _elector = services.GetService<LeaderElector>();
         var parts = new List<OperatorPart>();
-        if (state.Options.Crds is { } crds)
+        if (services.GetService<CrdInstaller>() is { } installer)
         {
-            state.Installer = new CrdInstaller(api, crds, new CrdInstallerOptions { FieldManager = state.Options.FieldManagerName!, Force = state.Options.ForceCrds }, _leadership);
-            parts.Add(new DelegatePart("CRD installer", state.Installer.RunAsync, mayComplete: true, actsAsLeader: _leadership is not null));
+            parts.Add(new DelegatePart("CRD installer", installer.RunAsync, mayComplete: true, actsAsLeader: _leadership is not null));
         }
         if (state.Options.EventOptions is not null)
         {

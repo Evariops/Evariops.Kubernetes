@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Evariops.Kubernetes.Coordination;
 using Evariops.Kubernetes.Diagnostics;
@@ -42,8 +43,11 @@ public sealed class OperatorHostTests : IAsyncDisposable
     {
         public TaskCompletionSource<string> Reconciled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public ConcurrentQueue<string> Passes { get; } = new();
+
         public ValueTask<ReconcileResult> ReconcileAsync(Thing entity, ReconcileContext context)
         {
+            Passes.Enqueue(entity.Metadata!.Namespace + "/" + entity.Metadata.Name);
             Reconciled.TrySetResult(entity.Metadata!.Name!);
             return new(ReconcileResult.Done);
         }
@@ -138,6 +142,15 @@ public sealed class OperatorHostTests : IAsyncDisposable
         return (response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
     }
 
+    private static async Task EventuallyAsync(Func<bool> condition)
+    {
+        for (int i = 0; i < 1000 && !condition(); i++)
+        {
+            await Task.Delay(10, Ct);
+        }
+        Assert.True(condition());
+    }
+
     private async Task EventuallyAsync(string path, HttpStatusCode expected)
     {
         for (int i = 0; i < 500 && (await GetAsync(path)).Status != expected; i++)
@@ -163,6 +176,93 @@ public sealed class OperatorHostTests : IAsyncDisposable
         Assert.Contains("api-server: Healthy", body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await GetAsync("/healthz")).Status);
         Assert.Equal(HttpStatusCode.OK, (await GetAsync("/act")).Status);
+    }
+
+    private static Thing ThingOf(string ns, string name) => new() { Metadata = new V1ObjectMeta { Name = name, Namespace = ns } };
+
+    private static V1ConfigMap ConfigMapOf(string ns, string name) => new() { Metadata = new V1ObjectMeta { Name = name, Namespace = ns } };
+
+    // The second registration used to be the first one again: a namespace nobody watched, without a word.
+    [Fact]
+    public async Task A_type_registered_for_two_namespaces_is_watched_in_both()
+    {
+        _server.Register<Thing>();
+        _server.Seed(ThingOf("east", "a"));
+        _server.Seed(ThingOf("west", "b"));
+        _server.Seed(ThingOf("north", "c"));
+        _server.Seed(ConfigMapOf("east", "x"));
+        _server.Seed(ConfigMapOf("west", "y"));
+        await StartAsync(_ => { }, op => op
+            .AddController<Thing, ThingController>(o => o with { Watch = o.Watch with { Namespace = "east" } })
+            .AddController<Thing, ThingController>(o => o with { Watch = o.Watch with { Namespace = "west" } })
+            .AddInformer<V1ConfigMap>(new InformerOptions { Namespace = "east" })
+            .AddInformer<V1ConfigMap>(new InformerOptions { Namespace = "west" }));
+
+        await EventuallyAsync("/readyz", HttpStatusCode.OK);
+        IServiceProvider services = _app!.Services;
+        ThingController controller = services.GetRequiredService<ThingController>();
+        await EventuallyAsync(() => controller.Passes.Contains("east/a") && controller.Passes.Contains("west/b"));
+        Assert.DoesNotContain("north/c", controller.Passes);
+        Assert.Equal(2, services.GetServices<EntityRuntime<Thing>>().Distinct().Count());
+        ResourceInformer<V1ConfigMap>[] informers = [.. services.GetServices<ResourceInformer<V1ConfigMap>>()];
+        Assert.Equal(2, informers.Length);
+        Assert.True(informers[0].TryGet("east", "x", out _));
+        Assert.True(informers[1].TryGet("west", "y", out _));
+        Assert.Same(informers[1], services.GetRequiredService<ResourceInformer<V1ConfigMap>>());
+    }
+
+    // An agent's stream tells of a change the API server knows nothing of: it had no way to wake the key.
+    [Fact]
+    public async Task The_runtime_in_the_services_is_the_one_that_runs_and_wakes_a_key()
+    {
+        _server.Register<Thing>();
+        _server.Seed(ThingOf("shop", "a"));
+        await StartAsync(_ => { }, op => op.AddController<Thing, ThingController>());
+        ThingController controller = _app!.Services.GetRequiredService<ThingController>();
+        await EventuallyAsync(() => controller.Passes.Count == 1);
+
+        _app.Services.GetRequiredService<EntityRuntime<Thing>>().Enqueue(new ResourceKey("shop", "a"));
+
+        await EventuallyAsync(() => controller.Passes.Count == 2);
+    }
+
+    [Fact]
+    public async Task An_owned_resource_wakes_its_parent_for_the_changes_that_matter()
+    {
+        _server.Register<Thing>();
+        Thing parent = _server.Seed(ThingOf("shop", "a"));
+        await StartAsync(_ => { }, op => op.AddController<Thing, ThingController>()
+            .Owns<V1ConfigMap>(matters: static (in ResourceChange<V1ConfigMap> change) => change.Current?.Data?.ContainsKey("matters") != false));
+        ThingController controller = _app!.Services.GetRequiredService<ThingController>();
+        await EventuallyAsync("/readyz", HttpStatusCode.OK);
+        await EventuallyAsync(() => controller.Passes.Count == 1);
+        using KubernetesApi api = _server.CreateClient();
+        V1ConfigMap child = ConfigMapOf("shop", "child");
+        child.Metadata!.OwnerReferences = [OwnerReferences.ControllerReferenceTo(parent)];
+        child = await api.CreateAsync(child, cancellationToken: Ct);
+        await EventuallyAsync(() => controller.Passes.Count == 2);
+
+        child.Data = new Dictionary<string, string> { ["idle"] = "1" };
+        child = await api.ReplaceAsync(child, cancellationToken: Ct);
+        await Task.Delay(300, Ct);
+        Assert.Equal(2, controller.Passes.Count);
+
+        child.Data = new Dictionary<string, string> { ["matters"] = "1" };
+        await api.ReplaceAsync(child, cancellationToken: Ct);
+        await EventuallyAsync(() => controller.Passes.Count == 3);
+    }
+
+    // It stopped the whole operator, for a CRD the cluster may well not have.
+    [Fact]
+    public async Task An_optional_resource_that_is_absent_stops_nothing()
+    {
+        await StartAsync(_ => { }, op => op.AddInformer<Thing>(new InformerOptions { Optional = true }));
+
+        await EventuallyAsync("/readyz", HttpStatusCode.OK);
+        await EventuallyAsync(() => GetAsync("/readyz").GetAwaiter().GetResult().Body.Contains("thing-informer: Degraded", StringComparison.Ordinal));
+        await Task.Delay(200, Ct);
+        Assert.False(_app!.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested);
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync("/readyz")).Status);
     }
 
     [Fact]

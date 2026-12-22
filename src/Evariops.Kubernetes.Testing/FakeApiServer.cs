@@ -324,6 +324,7 @@ public sealed partial class FakeApiServer : HttpMessageHandler
     {
         var response = new HttpResponseMessage(result.Status)
         {
+            Version = HttpVersion.Version20, // as the API server answers
             Content = result.Content is { } stream
                 ? new StreamContent(stream)
                 : new ByteArrayContent(result.Body is null ? [] : Encoding.UTF8.GetBytes(result.Body.ToJsonString())),

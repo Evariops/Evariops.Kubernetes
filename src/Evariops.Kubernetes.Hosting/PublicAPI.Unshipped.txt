@@ -17,7 +17,7 @@ Evariops.Kubernetes.Hosting.OperatorBuilder.AddLeaderScoped<TService>(string! na
 Evariops.Kubernetes.Hosting.OperatorBuilder.AddMutatingWebhook<T>(System.Func<System.IServiceProvider!, Evariops.Kubernetes.Admission.AdmissionMutator<T!>!>! mutator, Evariops.Kubernetes.Hosting.WebhookOptions? options = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
 Evariops.Kubernetes.Hosting.OperatorBuilder.AddReconciler<TReconciler>(System.Func<System.IServiceProvider!, Evariops.Kubernetes.Operators.ReconcilerOptions!, TReconciler!>! create) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
 Evariops.Kubernetes.Hosting.OperatorBuilder.AddValidatingWebhook<T>(System.Func<System.IServiceProvider!, Evariops.Kubernetes.Admission.AdmissionValidator<T!>!>! validator, Evariops.Kubernetes.Hosting.WebhookOptions? options = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
-Evariops.Kubernetes.Hosting.OperatorBuilder.Owns<TChild>(Evariops.Kubernetes.Operators.OwnsOptions? options = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+Evariops.Kubernetes.Hosting.OperatorBuilder.Owns<TChild>(Evariops.Kubernetes.Operators.OwnsOptions? options = null, Evariops.Kubernetes.Operators.ResourceChangeFilter<TChild!>? matters = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
 Evariops.Kubernetes.Hosting.OperatorBuilder.Rbac(System.Action<Evariops.Kubernetes.Manifests.RbacRules!>! configure) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
 Evariops.Kubernetes.Hosting.OperatorBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 Evariops.Kubernetes.Hosting.OperatorDrain

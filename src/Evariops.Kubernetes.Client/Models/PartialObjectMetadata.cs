@@ -7,12 +7,15 @@ namespace Evariops.Kubernetes;
 /// The metadata of a <typeparamref name="T"/>, without the rest of it (PLAN ALLOC-12): reads, lists, watches and
 /// informers of this type ask the API server for <c>PartialObjectMetadata</c>, so that a Secret's labels come without
 /// its data and a Pod's owners without its spec. <c>api.Informer&lt;PartialObjectMetadata&lt;V1Secret&gt;&gt;()</c> is an
-/// informer of metadata alone. Meant for reading: write <typeparamref name="T"/> itself.
+/// informer of metadata alone. Meant for reading: write <typeparamref name="T"/> itself. The annotation in which
+/// <c>kubectl apply</c> keeps the whole object, a Secret's values included, is left out.
 /// </summary>
 /// <typeparam name="T">The resource whose metadata is read.</typeparam>
 public sealed class PartialObjectMetadata<T> : IKubernetesResource<PartialObjectMetadata<T>>
     where T : class, IKubernetesResource<T>
 {
+    private const string LastApplied = "kubectl.kubernetes.io/last-applied-configuration";
+
     /// <summary>The descriptor of <typeparamref name="T"/>, read as metadata alone.</summary>
     public static ResourceDescriptor Descriptor => T.Descriptor.MetadataOnly();
 
@@ -44,6 +47,7 @@ public sealed class PartialObjectMetadata<T> : IKubernetesResource<PartialObject
                 {
                     return false;
                 }
+                metadata?.Annotations?.Remove(LastApplied);
                 partial.Metadata = metadata;
             }
             else if (name.SequenceEqual("apiVersion"u8) && reader.TokenType == SimdJsonTokenType.String)

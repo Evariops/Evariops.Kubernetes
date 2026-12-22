@@ -41,8 +41,10 @@ public sealed record InformerOptions
     public TimeSpan BookmarkInterval { get; init; } = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// For a resource that may not exist, or that the client may not read: a 404 or a 403 stops the informer, which
-    /// reports itself <see cref="ResourceInformer{T}.IsUnavailable"/>, instead of trying again.
+    /// For a resource that may not exist, or that the client may not read: a 404 or a 403 is not a fault then. <see
+    /// cref="ResourceInformer{T}.WaitForSyncAsync"/> throws instead of waiting for it, the log says it once, and the
+    /// readiness of the operator does not wait for it. The informer asks again all the same (<see
+    /// cref="ResourceInformer{T}.IsUnavailable"/>): a CRD may be installed later, and a 403 may be a moment's.
     /// </summary>
     public bool Optional { get; init; }
 

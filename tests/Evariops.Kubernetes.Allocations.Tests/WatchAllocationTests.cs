@@ -46,10 +46,10 @@ public sealed class WatchAllocationTests
     public void Distributing_an_event_allocates_nothing()
     {
         using var api = new KubernetesApi(new KubernetesApiOptions { Server = new Uri("https://api.invalid"), Handler = new StaticHandler([]), RateLimit = null });
-        var informer = new ResourceInformer<V1Pod>(api, InformerOptions.Default, default);
-        informer.AddIndex("node", ResourceIndexers.ByField<V1Pod>(static pod => pod.Spec?.NodeName));
+        var informer = new InformerCore<V1Pod>(api, InformerOptions.Default, default);
+        informer.AddIndex(new ResourceIndex<V1Pod>("node", ResourceIndexers.ByField<V1Pod>(static pod => pod.Spec?.NodeName)));
         int seen = 0;
-        using IDisposable subscription = informer.Subscribe((in ResourceChange<V1Pod> _) => seen++);
+        informer.Subscribe((in ResourceChange<V1Pod> _) => seen++);
         // One event per call, each newer than the last: an object per version, made before the measure.
         const int Count = 200 + Measure.Iterations;
         var events = new WatchEvent<V1Pod>[Count];
@@ -73,7 +73,9 @@ public sealed class WatchAllocationTests
         Assert.Equal(Count, seen);
         Assert.InRange(bytes, 0, WatchBudgets.EventDistribution);
 
-        WatchEvent<V1Pod> bookmark = KubernetesApi.Decode<V1Pod>(parser, Bookmark);
+        // Past the events: a bookmark behind them would say that the history was rewritten.
+        WatchEvent<V1Pod> bookmark = KubernetesApi.Decode<V1Pod>(parser, Encoding.UTF8.GetBytes(
+            """{"type":"BOOKMARK","object":{"kind":"Pod","apiVersion":"v1","metadata":{"resourceVersion":"999999"}}}"""));
         long bookmarkBytes = Measure.Bytes(() => informer.Apply(bookmark, null));
         Measure.Report($"BOOKMARK distribution: {bookmarkBytes} B");
         Assert.Equal(0, bookmarkBytes);

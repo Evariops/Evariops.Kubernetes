@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
+using Evariops.Kubernetes.Diagnostics;
 using Evariops.Kubernetes.Models;
 using Evariops.Kubernetes.Testing;
 
@@ -61,6 +62,29 @@ public sealed class InformerTests : IDisposable
         Assert.Equal(["Added c >v", "Updated a v>w", "Deleted b >v"], all[2..]);
         Assert.Equal(2, informer.Count);
         Assert.Equal(_server.ResourceVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), informer.ResourceVersion);
+    }
+
+    // kubectl apply writes the whole Secret there: metadata alone would have cached its values.
+    [Theory]
+    [InlineData(InformerListMode.Streamed)]
+    [InlineData(InformerListMode.Paginated)]
+    public async Task A_cache_of_metadata_holds_no_value_of_a_secret(InformerListMode mode)
+    {
+        _server.Seed(new V1Secret
+        {
+            Metadata = new V1ObjectMeta
+            {
+                Name = "a",
+                Namespace = "default",
+                Annotations = new() { ["kubectl.kubernetes.io/last-applied-configuration"] = """{"data":{"password":"aHVudGVyMg=="}}""", ["team"] = "shop" },
+            },
+            Data = new() { ["password"] = "hunter2"u8.ToArray() },
+        });
+        await using ResourceInformer<PartialObjectMetadata<V1Secret>> informer = _api.Informer<PartialObjectMetadata<V1Secret>>(new InformerOptions { Namespace = "default", ListMode = mode });
+        await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        Assert.True(informer.TryGet("default", "a", out PartialObjectMetadata<V1Secret>? secret));
+        Assert.Equal(new KeyValuePair<string, string>("team", "shop"), Assert.Single(secret.Metadata!.Annotations!));
     }
 
     [Fact]
@@ -148,17 +172,23 @@ public sealed class InformerTests : IDisposable
         ResourceInformer<V1ConfigMap> first = _api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", LabelSelector = "app=x" });
         ResourceInformer<V1ConfigMap> second = _api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", LabelSelector = "app=x" });
         ResourceInformer<V1ConfigMap> other = _api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", LabelSelector = "app=y" });
-        Assert.Same(first, second);
-        Assert.NotSame(first, other);
         await Eventually(() => _server.ActiveWatches == 2, "two watches");
+        await second.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        // Released twice by its holder: the other one's share is not touched.
+        await first.DisposeAsync();
         await first.DisposeAsync();
         await Task.Delay(100, Ct);
         Assert.Equal(2, _server.ActiveWatches);
+        Assert.False(first.IsSynced);
+        Assert.True(second.IsSynced);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => first.WaitForSyncAsync(Ct));
+        Assert.Throws<ObjectDisposedException>(() => first.Subscribe((in ResourceChange<V1ConfigMap> _) => { }));
         await second.DisposeAsync();
         await Eventually(() => _server.ActiveWatches == 1, "the shared one stopped with its last holder");
         await other.DisposeAsync();
         await Eventually(() => _server.ActiveWatches == 0, "none left");
-        Assert.NotSame(first, _api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", LabelSelector = "app=x" }));
+        await using ResourceInformer<V1ConfigMap> again = _api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", LabelSelector = "app=x" });
+        await again.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
     }
 
     [Fact]
@@ -176,11 +206,219 @@ public sealed class InformerTests : IDisposable
     }
 
     [Fact]
-    public async Task An_optional_resource_that_is_not_served_stops_the_informer()
+    public async Task The_holders_of_a_watch_have_their_own_subscriptions_and_indexes()
+    {
+        _server.Seed(Map("a", new() { ["tier"] = "web" }));
+        var options = new InformerOptions { Namespace = "default" };
+        ResourceInformer<V1ConfigMap> first = _api.Informer<V1ConfigMap>(options);
+        await using ResourceInformer<V1ConfigMap> second = _api.Informer<V1ConfigMap>(options);
+        await second.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        int seenByFirst = 0;
+        int seenBySecond = 0;
+        first.Subscribe((in ResourceChange<V1ConfigMap> _) => Interlocked.Increment(ref seenByFirst));
+        second.Subscribe((in ResourceChange<V1ConfigMap> _) => Interlocked.Increment(ref seenBySecond));
+        // The same name, two indexes.
+        first.AddIndex("by", ResourceIndexers.ByLabel<V1ConfigMap>("tier"));
+        second.AddIndex("by", ResourceIndexers.ByField<V1ConfigMap>(static map => map.Metadata!.Name));
+        Assert.Single(first.GetByIndex("by", "web"));
+        Assert.Empty(second.GetByIndex("by", "web"));
+        Assert.Single(second.GetByIndex("by", "a"));
+
+        await first.DisposeAsync();
+        await _api.CreateAsync(Map("b"), cancellationToken: Ct);
+        await Eventually(() => seenBySecond == 2, "the second one still hears");
+        Assert.Equal(1, seenByFirst);
+        Assert.Single(second.GetByIndex("by", "b"));
+    }
+
+    [Fact]
+    public async Task Informers_shared_and_released_at_once_always_run()
+    {
+        var options = new InformerOptions { Namespace = "default" };
+        _server.Seed(Map("a"));
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
+        {
+            for (int i = 0; i < 50; i++)
+            {
+                await using ResourceInformer<V1ConfigMap> informer = _api.Informer<V1ConfigMap>(options);
+                await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(20), Ct);
+                Assert.True(informer.TryGet("default", "a", out V1ConfigMap? _));
+            }
+        }, Ct)));
+        await Eventually(() => _server.ActiveWatches == 0, "none left");
+    }
+
+    [Fact]
+    public async Task A_resource_read_as_two_types_has_two_informers()
+    {
+        _server.Seed(new V1Pod { Metadata = new V1ObjectMeta { Name = "p", Namespace = "default" }, Spec = new V1PodSpec { NodeName = "n", Containers = [] } });
+        var options = new InformerOptions { Namespace = "default" };
+        await using ResourceInformer<V1Pod> pods = _api.Informer<V1Pod>(options);
+        await using ResourceInformer<PodPlacement> placements = _api.Informer<PodPlacement>(options);
+        await pods.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        await placements.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        Assert.True(placements.TryGet("default", "p", out PodPlacement? placement));
+        Assert.Equal("n", placement.Spec!.NodeName);
+    }
+
+    [Theory]
+    [InlineData(InformerListMode.Streamed)]
+    [InlineData(InformerListMode.Paginated)]
+    public async Task A_watch_whose_connection_is_cut_resumes_without_listing_again(InformerListMode mode)
+    {
+        var asked = new Asked(_server);
+        using KubernetesApi api = _server.CreateClient(o => o with { TimeProvider = TimeProvider.System, Handler = asked, ReadRetries = 0 });
+        await using ResourceInformer<V1ConfigMap> informer = api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", ListMode = mode });
+        await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        for (int i = 0; i < 5; i++)
+        {
+            await Eventually(() => _server.ActiveWatches == 1, "watching");
+            _server.BreakWatches();
+            _server.Seed(Map("m" + i));
+            string name = "m" + i;
+            await Eventually(() => informer.TryGet("default", name, out _), "what changed during the cut");
+        }
+        Assert.Equal(1, asked.Lists);
+    }
+
+    /// <summary>Counts the lists, streamed or not.</summary>
+    private sealed class Asked(HttpMessageHandler server) : DelegatingHandler(server)
+    {
+        private int _lists;
+
+        public int Lists => _lists;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            string query = request.RequestUri!.Query;
+            if (query.Contains("sendInitialEvents=true", StringComparison.Ordinal) || !query.Contains("watch=1", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref _lists);
+            }
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task An_optional_resource_that_is_not_served_is_waited_for_until_it_is()
     {
         await using ResourceInformer<Unserved> informer = _api.Informer<Unserved>(new InformerOptions { Optional = true });
-        await Assert.ThrowsAsync<InvalidOperationException>(() => informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        InvalidOperationException absent = await Assert.ThrowsAsync<InvalidOperationException>(() => informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        Assert.True(Assert.IsType<KubernetesApiException>(absent.InnerException).IsNotFound);
         Assert.True(informer.IsUnavailable);
+        Assert.False(informer.IsSynced);
+
+        // The CRD is installed later.
+        _server.Register<Unserved>();
+        await Eventually(() => informer.IsSynced, "served now");
+        Assert.False(informer.IsUnavailable);
+        await informer.WaitForSyncAsync(Ct);
+    }
+
+    // One 403 at a reconnection froze the cache for the life of the process, IsSynced still true.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_refusal_that_passes_leaves_the_cache_as_it_was_then_lets_it_catch_up(bool optional)
+    {
+        var log = new Lines();
+        using KubernetesApi api = _server.CreateClient(o => o with { TimeProvider = TimeProvider.System, ReadRetries = 0, Log = log });
+        _server.Seed(Map("a"));
+        await using ResourceInformer<V1ConfigMap> informer = api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", Optional = optional });
+        await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        await Eventually(() => _server.ActiveWatches == 1 && informer.IsWatching, "watching");
+
+        for (int i = 0; i < 3; i++)
+        {
+            _server.Inject(FakeFault.Respond(HttpStatusCode.Forbidden, "GET", "configmaps"));
+        }
+        _server.BreakWatches();
+        _server.Seed(Map("b"));
+        await Eventually(() => informer.IsUnavailable, "refused");
+        Assert.True(informer.TryGet("default", "a", out _));
+        Assert.False(informer.IsWatching);
+        Assert.Contains(log.Entries, l => l.Level == KubernetesLogLevel.Warning && l.Message.Contains("its cache stays as it was", StringComparison.Ordinal));
+
+        await Eventually(() => informer.TryGet("default", "b", out _), "caught up");
+        Assert.False(informer.IsUnavailable);
+        Assert.True(informer.IsWatching);
+    }
+
+    private sealed class Lines : IKubernetesLog
+    {
+        public ConcurrentQueue<(KubernetesLogLevel Level, string Message)> Entries { get; } = new();
+
+        public bool IsEnabled(KubernetesLogLevel level) => true;
+
+        public void Write(KubernetesLogLevel level, string category, string message, Exception? exception) => Entries.Enqueue((level, message));
+    }
+
+    // One custom resource whose field no longer fits its type kept an operator from ever starting.
+    [Theory]
+    [InlineData(InformerListMode.Streamed)]
+    [InlineData(InformerListMode.Paginated)]
+    public async Task An_object_that_does_not_read_does_not_hide_the_others(InformerListMode mode)
+    {
+        _server.Register<Models.Gadget>();
+        var log = new Lines();
+        using KubernetesApi api = _server.CreateClient(o => o with { TimeProvider = TimeProvider.System, Log = log });
+        foreach (string name in new[] { "bad", "good" })
+        {
+            await api.CreateAsync(new Models.Gadget { Metadata = new V1ObjectMeta { Name = name }, Spec = new Models.GadgetSpec { Size = 1 } }, cancellationToken: Ct);
+        }
+        await SetAsync(api, "bad", """{"spec":{"size":"large"}}""");
+        await using ResourceInformer<Models.Gadget> informer = api.Informer<Models.Gadget>(new InformerOptions { ListMode = mode });
+        await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        Assert.True(informer.TryGet(null, "good", out _));
+        Assert.False(informer.TryGet(null, "bad", out _));
+        UnreadableResource unreadable = Assert.Single(informer.Unreadable);
+        Assert.Equal("bad", unreadable.Key.Name);
+        Assert.Contains("size", unreadable.Reason, StringComparison.Ordinal);
+        Assert.Single(log.Entries, l => l.Level == KubernetesLogLevel.Error);
+
+        // One that reads, then does not: its last readable state stays, and it is no deletion.
+        var changes = new ConcurrentQueue<string>();
+        using IDisposable subscription = informer.Subscribe((in ResourceChange<Models.Gadget> change) => changes.Enqueue($"{change.Kind} {change.Key.Name}"));
+        await SetAsync(api, "good", """{"spec":{"size":"huge"}}""");
+        await Eventually(() => informer.Unreadable.Count == 2, "good does not read any more");
+        Assert.True(informer.TryGet(null, "good", out Models.Gadget? kept));
+        Assert.Equal(1, kept.Spec!.Size);
+
+        // Repaired, both read; an unreadable one deleted is deleted.
+        await SetAsync(api, "bad", """{"spec":{"size":3}}""");
+        await Eventually(() => informer.TryGet(null, "bad", out Models.Gadget? bad) && bad.Spec!.Size == 3, "bad reads");
+        await api.DeleteAsync<PartialObjectMetadata<Models.Gadget>>(null, "good", cancellationToken: Ct);
+        await Eventually(() => !informer.TryGet(null, "good", out _), "good is gone");
+        Assert.Empty(informer.Unreadable);
+        Assert.Equal(["Added good", "Added bad", "Deleted good"], changes);
+    }
+
+    /// <summary>A write the API server takes and the type does not: read back as metadata alone.</summary>
+    private static async Task SetAsync(KubernetesApi api, string name, string patch)
+        => await api.PatchAsync<PartialObjectMetadata<Models.Gadget>>(null, name, KubernetesPatch.FromJson(PatchType.Merge, patch), cancellationToken: Ct);
+
+    [Fact]
+    public async Task An_object_created_again_while_nothing_watched_is_a_deletion_then_an_addition()
+    {
+        await _api.CreateAsync(Map("a", value: "first"), cancellationToken: Ct);
+        using KubernetesApi api = _server.CreateClient(o => o with { TimeProvider = TimeProvider.System, ReadRetries = 0 });
+        await using ResourceInformer<V1ConfigMap> informer = api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default" });
+        await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        await Eventually(() => _server.ActiveWatches == 1, "watching");
+        var changes = new ConcurrentQueue<string>();
+        using IDisposable subscription = informer.Subscribe((in ResourceChange<V1ConfigMap> change)
+            => changes.Enqueue($"{change.Kind} {change.Current.Data!["k"]} {change.IsMissedDeletion}"));
+
+        _server.Inject(FakeFault.LoseRequest("GET", "configmaps"));
+        _server.BreakWatches();
+        using KubernetesApi admin = _server.CreateClient(o => o with { TimeProvider = TimeProvider.System });
+        await admin.DeleteAsync<V1ConfigMap>("default", "a", cancellationToken: Ct);
+        await admin.CreateAsync(Map("a", value: "second"), cancellationToken: Ct);
+        _server.Compact(); // the events of the gap are gone: only a list tells
+
+        await Eventually(() => changes.Count == 3, "the gap told");
+        Assert.Equal(["Added first False", "Deleted first True", "Added second False"], changes);
     }
 
     [Fact]
@@ -215,6 +453,11 @@ public sealed class InformerTests : IDisposable
         Assert.True(ResourcePredicates.IsSpecChange(new ResourceChange<V1ConfigMap>(ResourceChangeKind.Updated, key, before, relabelled, false)));
         Assert.True(ResourcePredicates.IsSpecChange(new ResourceChange<V1ConfigMap>(ResourceChangeKind.Updated, key, before, deleting, false)));
         Assert.True(ResourcePredicates.IsSpecChange(new ResourceChange<V1ConfigMap>(ResourceChangeKind.Added, key, null, before, false)));
+        // Another object under the same name: its generation starts again at one.
+        V1ConfigMap recreated = Map("a", new() { ["x"] = "1" });
+        recreated.Metadata!.Generation = 1;
+        recreated.Metadata.Uid = "another";
+        Assert.True(ResourcePredicates.IsSpecChange(new ResourceChange<V1ConfigMap>(ResourceChangeKind.Updated, key, before, recreated, false)));
     }
 }
 
@@ -281,9 +524,41 @@ public sealed class ScriptedInformerTests
         Assert.Equal(1, server.Lists);
     }
 
+    private const string Gone = """{"type":"ERROR","object":{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Expired","code":410}}""";
+
+    private static string List(string version, string item, string value)
+        => "{\"apiVersion\":\"v1\",\"kind\":\"ConfigMapList\",\"metadata\":{\"resourceVersion\":\"" + version
+            + "\"},\"items\":[{\"metadata\":{\"name\":\"a\",\"namespace\":\"default\",\"uid\":\"u1\",\"resourceVersion\":\"" + item + "\"},\"data\":{\"k\":\"" + value + "\"}}]}";
+
+    // An etcd restored from a backup: the versions go back, and what the cache holds never was.
+    [Theory]
+    [InlineData("410")]
+    [InlineData("bookmark")]
+    [InlineData("ahead")]
+    public async Task After_a_restored_etcd_the_list_is_the_state_older_versions_included(string sign)
+    {
+        string first = sign switch
+        {
+            "410" => Gone,
+            "bookmark" => """{"type":"BOOKMARK","object":{"kind":"ConfigMap","apiVersion":"v1","metadata":{"resourceVersion":"7"}}}""",
+            _ => """{"type":"ERROR","object":{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Timeout","message":"Too large resource version: 10, current: 7","code":504}}""",
+        };
+        var server = new ScriptedServer(List("10", "10", "never"), [first]) { NextList = List("7", "5", "restored"), NextWatch = [] };
+        using KubernetesApi api = server.Client();
+        await using ResourceInformer<V1ConfigMap> informer = api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", ListMode = InformerListMode.Paginated });
+        await InformerTests.Eventually(() => informer.TryGet("default", "a", out V1ConfigMap? a) && a.Data!["k"] == "restored", "the restored state");
+        Assert.Equal("7", informer.ResourceVersion);
+    }
+
     /// <summary>One list answer; each watch sends the lines, then stays open, silent, until the client leaves.</summary>
     private sealed class ScriptedServer(string list, string[] watch, bool refuseStreamedList = false) : HttpMessageHandler
     {
+        /// <summary>The answer of the lists after the first; the same when left out.</summary>
+        public string? NextList { get; init; }
+
+        /// <summary>The lines of the watches after the first; the same when left out.</summary>
+        public string[]? NextWatch { get; init; }
+
         private int _watches;
         private int _lists;
 
@@ -314,12 +589,11 @@ public sealed class ScriptedInformerTests
             }
             if (!query.Contains("watch=1", StringComparison.Ordinal))
             {
-                Interlocked.Increment(ref _lists);
-                return Task.FromResult(Json(HttpStatusCode.OK, list));
+                return Task.FromResult(Json(HttpStatusCode.OK, Interlocked.Increment(ref _lists) == 1 ? list : NextList ?? list));
             }
-            Interlocked.Increment(ref _watches);
+            string[] lines = Interlocked.Increment(ref _watches) == 1 ? watch : NextWatch ?? watch;
             LastWatch = query;
-            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new OpenStream(string.Concat(watch.Select(l => l + "\n")))) };
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new OpenStream(string.Concat(lines.Select(l => l + "\n")))) };
             return Task.FromResult(response);
         }
 
