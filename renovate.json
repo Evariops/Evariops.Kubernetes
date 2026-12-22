@@ -26,6 +26,18 @@
   },
   "customManagers": [
     {
+      "description": "CI pins prek inline (pipx run prek==X).",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/ci\\.yml$/"
+      ],
+      "matchStrings": [
+        "prek==(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "prek",
+      "datasourceTemplate": "pypi"
+    },
+    {
       "description": "CI pins zizmor inline (pipx run zizmor==X); the pre-commit manager cannot see it.",
       "customType": "regex",
       "managerFilePatterns": [
