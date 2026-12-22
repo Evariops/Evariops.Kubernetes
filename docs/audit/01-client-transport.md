@@ -214,19 +214,19 @@ en cache est encore valide pour un dixième de sa vie. Servir le jeton courant e
 
 ### CLI-D4 — `DeepCopy` par aller-retour JSON
 `KubernetesResources.cs:16` : 10,8 µs et 4 512 B pour un pod, soit une écriture et une lecture complètes. La copie est ce que la
-bibliothèque demande de faire avant toute modification. Une copie engendrée champ à champ coûterait les mêmes octets et une fraction
-du temps ; elle partagerait les chaînes, donc allouerait aussi bien moins. Instruit dans le lot 2.
+bibliothèque demande de faire avant toute modification. Une copie engendrée champ à champ partagerait les chaînes,
+immuables : bien moins d'octets, et une fraction du temps (non prototypé ici). Instruit dans le lot 2.
 
 ## Challengé et conservé
 
 - **Pas de compression** (`AutomaticDecompression.None`) : bon choix dans le cluster, où le CPU coûte plus que le réseau. Une option servirait
   hors du cluster.
 - **`HttpMessageInvoker` plutôt que `HttpClient`** : évite un `CancellationTokenSource` lié et la mise en tampon.
-- **Un `AuthenticationHeaderValue` par jeton** : correct ; le verrou est pris une fois par requête, sans contention mesurable.
+- **Un `AuthenticationHeaderValue` par jeton** : correct ; le verrou, pris une fois par requête, est négligeable devant elle (lecture).
 - **Décodage par segment, copie seulement si la ligne est à cheval** : correct.
 - **`ConcurrentDictionary` du cache** : lecture sans verrou (38 ns), et mise à jour en place sans allocation.
 - **`ResourceChange<T>` par `in`, délégué dédié** : aucune copie ni allocation dans la distribution (0 B mesuré).
-- **Journalisation par gestionnaire d'interpolation** : 0 B au niveau éteint, vérifié en IL.
+- **Journalisation par gestionnaire d'interpolation** : rien n'est formaté au niveau éteint (lecture ; 0 B selon `docs/performance.md`).
 - **Informer en liste diffusée (`sendInitialEvents`) par défaut** : le bon choix, il évite les grandes pages et leurs parseurs.
 - **Partager les sous-arbres inchangés après décodage** : essayé, **sans gain fiable** (pauses GC de 899 et 853 ms sans, 887 et 620 ms avec,
   300 000 événements). Le gain est en amont, dans ce qu'on ne décode pas (CLI-1, CLI-D1).
