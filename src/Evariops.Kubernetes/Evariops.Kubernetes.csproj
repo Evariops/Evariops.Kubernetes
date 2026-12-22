@@ -21,7 +21,6 @@
     <InternalsVisibleTo Include="Evariops.Kubernetes.Testing" />
     <InternalsVisibleTo Include="Evariops.Kubernetes.Tests" />
     <InternalsVisibleTo Include="Evariops.Kubernetes.Allocations.Tests" />
-    <InternalsVisibleTo Include="Evariops.Kubernetes.Bench" />
   </ItemGroup>
 
   <ItemGroup>

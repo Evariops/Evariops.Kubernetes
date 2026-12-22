@@ -608,6 +608,27 @@ public sealed class ScriptedInformerTests
         Assert.Equal(1, server.Lists);
     }
 
+    // Found by the audit's own reproductions: an answer that brings an event and ends was asked again at once, 250,000 times a
+    // second, for as long as the server did it.
+    [Fact]
+    public async Task A_watch_that_ends_as_soon_as_it_starts_is_not_asked_again_at_once_whatever_it_brought()
+    {
+        var clock = new ManualTimeProvider(DateTimeOffset.UtcNow);
+        var server = new ScriptedServer(List("10", "10", "v"), [Line("MODIFIED", "a", "11")]) { EndsAtOnce = true };
+        using KubernetesApi api = server.Client(clock);
+        await using ResourceInformer<V1ConfigMap> informer = api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", ListMode = InformerListMode.Paginated });
+        DateTimeOffset start = clock.GetUtcNow();
+        await Wait.Until(() =>
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(50));
+            return server.Watches >= 60;
+        });
+        // A wait is of 100 ms on average, on a clock that only this test moves: 60 of them are never as short as 3 s.
+        Assert.InRange(server.Watches, 60, (int)((clock.GetUtcNow() - start) / TimeSpan.FromMilliseconds(50)));
+        Assert.Equal("11", informer.ResourceVersion);
+        Assert.Equal(1, server.Lists);
+    }
+
     private const string Gone = """{"type":"ERROR","object":{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Expired","code":410}}""";
 
     private static string List(string version, string item, string value)
@@ -643,6 +664,9 @@ public sealed class ScriptedInformerTests
         /// <summary>The lines of the watches after the first; the same when left out.</summary>
         public string[]? NextWatch { get; init; }
 
+        /// <summary>Each watch ends after its lines, where it stays open otherwise.</summary>
+        public bool EndsAtOnce { get; init; }
+
         private int _watches;
         private int _lists;
 
@@ -677,8 +701,8 @@ public sealed class ScriptedInformerTests
             }
             string[] lines = Interlocked.Increment(ref _watches) == 1 ? watch : NextWatch ?? watch;
             LastWatch = query;
-            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new OpenStream(string.Concat(lines.Select(l => l + "\n")))) };
-            return Task.FromResult(response);
+            string body = string.Concat(lines.Select(l => l + "\n"));
+            return Task.FromResult(EndsAtOnce ? Json(HttpStatusCode.OK, body) : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new OpenStream(body)) });
         }
 
         private static HttpResponseMessage Json(HttpStatusCode code, string body)
