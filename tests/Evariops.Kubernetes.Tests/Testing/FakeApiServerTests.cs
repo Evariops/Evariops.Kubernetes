@@ -119,4 +119,62 @@ public sealed class FakeApiServerTests : IDisposable
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    // In etcd's order, which the pages follow: '-' comes before '/', and '/' before '1'.
+    [Theory]
+    [InlineData(500)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task Every_object_is_on_one_page_when_a_namespace_starts_as_another(int limit)
+    {
+        foreach ((string ns, string name) in new[] { ("shop1", "c"), ("shop", "z"), ("shop-staging", "b"), ("shop-staging", "a") })
+        {
+            _server.Seed(new V1ConfigMap { Metadata = new V1ObjectMeta { Name = name, Namespace = ns } });
+        }
+
+        KubernetesList<V1ConfigMap> all = await _api.ListAllAsync<V1ConfigMap>(null, new ListOptions { Limit = limit }, Ct);
+
+        Assert.Equal(["shop-staging/a", "shop-staging/b", "shop/z", "shop1/c"], all.Items.Select(m => m.Metadata!.Namespace + "/" + m.Metadata.Name));
+    }
+
+    [Theory]
+    [InlineData("a=b,")]
+    [InlineData("a=b, ")]
+    [InlineData("a in b")]
+    [InlineData("a in (b")]
+    [InlineData("=x")]
+    public async Task A_malformed_label_selector_is_a_bad_request(string selector)
+    {
+        KubernetesApiException listed = await Assert.ThrowsAsync<KubernetesApiException>(async ()
+            => await _api.ListAsync<V1ConfigMap>("shop", new ListOptions { LabelSelector = selector }, cancellationToken: Ct));
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, listed.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_fault_is_taken_by_a_request_it_matches_and_no_other()
+    {
+        for (int round = 0; round < 20_000; round++)
+        {
+            _server.Inject(FakeFault.Respond(System.Net.HttpStatusCode.Conflict, "GET"));
+            _server.Inject(FakeFault.Respond(System.Net.HttpStatusCode.Conflict, "DELETE"));
+            using var start = new Barrier(3);
+            int refused = 0;
+            await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => Task.Run(async () =>
+            {
+                start.SignalAndWait(Ct);
+                try
+                {
+                    await _api.GetAsync<V1ConfigMap>("shop", "missing", Ct);
+                }
+                catch (KubernetesApiException)
+                {
+                    Interlocked.Increment(ref refused);
+                }
+            }, Ct)));
+            Assert.Equal((round, 1, 1), (round, refused, _server.PendingFaults));
+            _server.ClearFaults();
+        }
+    }
 }

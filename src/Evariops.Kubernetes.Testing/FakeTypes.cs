@@ -176,8 +176,17 @@ internal readonly record struct StoreKey(string Resource, string? Namespace, str
         {
             return c;
         }
-        c = string.CompareOrdinal(Namespace, other.Namespace);
-        return c != 0 ? c : string.CompareOrdinal(Name, other.Name);
+        return Namespace == other.Namespace ? string.CompareOrdinal(Name, other.Name) : ComparePaths(Namespace ?? "", other.Namespace ?? "");
+    }
+
+    // As etcd orders its keys, by the path "namespace/name": '-' comes before '/', so that shop-staging comes before shop.
+    // A page goes on after the path its token holds, which must be the order of the walk.
+    private static int ComparePaths(string left, string right)
+    {
+        int common = left.AsSpan().CommonPrefixLength(right);
+        char l = common < left.Length ? left[common] : '/';
+        char r = common < right.Length ? right[common] : '/';
+        return l != r ? l.CompareTo(r) : string.CompareOrdinal(left, right);
     }
 }
 

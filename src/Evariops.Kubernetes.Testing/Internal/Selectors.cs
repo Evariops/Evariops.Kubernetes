@@ -77,6 +77,11 @@ internal sealed class LabelSelector
                     throw new FormatException($"Unable to parse the label selector '{text}' at {i}.");
                 }
                 i++;
+                SkipSpaces(text, ref i);
+                if (i >= text.Length)
+                {
+                    throw new FormatException($"Unable to parse the label selector '{text}': a requirement is expected after ','.");
+                }
             }
         }
         return selector;
@@ -182,7 +187,7 @@ internal sealed class FieldSelector
         {
             return selector;
         }
-        foreach (string part in text.Split(','))
+        foreach (string part in text.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
             int not = part.IndexOf("!=", StringComparison.Ordinal);
             int eq = part.IndexOf('=');
