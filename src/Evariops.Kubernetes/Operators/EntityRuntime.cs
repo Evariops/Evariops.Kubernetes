@@ -219,8 +219,8 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
             CancellationTokenSource? linked = null;
             if (_leadership is not null)
             {
-                await _leadership.WaitForLeadershipAsync(cancellationToken).ConfigureAwait(false);
-                linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _leadership.LeadershipEnded);
+                (_, CancellationToken ended) = await NextLeadership.WaitAsync(_leadership, cancellationToken).ConfigureAwait(false);
+                linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ended);
                 leading = linked.Token;
             }
             using (linked)
@@ -288,7 +288,7 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
         await informer.WaitForSyncAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>A new context for a pass run by hand.</summary>
+    /// <summary>A new context, a worker's or that of a pass run by hand: the failpoints with it.</summary>
     internal ReconcileContext NewContext() => new(_api, _leadership, _log) { Failpoints = Options.Failpoints };
 
     /// <summary>The next pass number.</summary>
@@ -330,7 +330,7 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
     private async Task WorkerAsync(CancellationToken cancellationToken)
     {
         await Task.Yield();
-        var context = new ReconcileContext(_api, _leadership, _log);
+        ReconcileContext context = NewContext();
         var deadline = new CallDeadline(Options.PassTimeout, _time);
         while (!cancellationToken.IsCancellationRequested)
         {

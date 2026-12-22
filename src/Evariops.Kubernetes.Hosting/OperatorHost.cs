@@ -28,6 +28,15 @@ internal sealed class OperatorState(OperatorOptions options)
     /// <summary>Set when the application stops, or lost its leadership: the readiness falls first.</summary>
     public bool Stopping { get; set; }
 
+    /// <summary>The requests in flight that only the leader answers (<c>RequireLeader</c>): work done under the leadership, as a pass is.</summary>
+    public int LeaderRequests => Volatile.Read(ref _leaderRequests);
+
+    private int _leaderRequests;
+
+    public void EnterLeaderRequest() => Interlocked.Increment(ref _leaderRequests);
+
+    public void ExitLeaderRequest() => Interlocked.Decrement(ref _leaderRequests);
+
     /// <summary>How the process exits by force; replaced in tests.</summary>
     public Action<int> Exit { get; set; } = Environment.Exit;
 
@@ -90,6 +99,12 @@ internal abstract class OperatorPart
     /// <summary>Whether the part may finish before the application stops without stopping it.</summary>
     public virtual bool MayComplete => false;
 
+    /// <summary>
+    /// Whether the part acts under the leadership: it must have stopped before another process may lead, or the process
+    /// exits by force.
+    /// </summary>
+    public virtual bool ActsAsLeader => false;
+
     public virtual IProbe? Liveness => null;
 
     public virtual IProbe? Readiness => null;
@@ -136,6 +151,8 @@ internal sealed class RuntimePart<T>(EntityRuntime<T> runtime) : OperatorPart
 
     public override IProbe Readiness { get; } = runtime.ReadinessProbe();
 
+    public override bool ActsAsLeader => true;
+
     public override Task RunAsync(CancellationToken cancellationToken) => runtime.RunAsync(cancellationToken);
 
     public override ValueTask DisposeAsync() => runtime.DisposeAsync();
@@ -152,6 +169,8 @@ internal sealed class ReconcilerPart(IReconciler reconciler) : OperatorPart
     public override string Name => "reconciler " + reconciler.Name;
 
     public override IProbe Liveness { get; } = reconciler.LivenessProbe();
+
+    public override bool ActsAsLeader => true;
 
     public override Task RunAsync(CancellationToken cancellationToken) => reconciler.RunAsync(cancellationToken);
 }
@@ -207,6 +226,8 @@ internal sealed class LeaderScopedPart : OperatorPart
 
     public override bool MayComplete => !_elected;
 
+    public override bool ActsAsLeader => _elected;
+
     public override Task RunAsync(CancellationToken cancellationToken) => _loop.RunAsync(cancellationToken);
 
     private sealed class Gated(string name, ILeaderScopedService service, ILeadership? leadership, TimeProvider time, IKubernetesLog? log)
@@ -216,8 +237,10 @@ internal sealed class LeaderScopedPart : OperatorPart
     }
 }
 
-internal sealed class DelegatePart(string name, Func<CancellationToken, Task> run, bool mayComplete = false) : OperatorPart
+internal sealed class DelegatePart(string name, Func<CancellationToken, Task> run, bool mayComplete = false, bool actsAsLeader = false) : OperatorPart
 {
+    public override bool ActsAsLeader => actsAsLeader;
+
     public override string Name => name;
 
     public override bool MayComplete => mayComplete;
@@ -227,29 +250,36 @@ internal sealed class DelegatePart(string name, Func<CancellationToken, Task> ru
 
 /// <summary>
 /// Runs the operator's parts under one leadership scope (PLAN L7). When the leadership is lost, the readiness falls first,
-/// then the application stops, then the process exits by force if it has not stopped in time; a part that ends stops
-/// the application.
+/// the parts stop, then the application; the process exits by force if what acts under the leadership has not stopped
+/// within the delay the lease leaves it. A part that ends stops the application. At a stop asked for, the lease is held
+/// until the parts have stopped, then handed over: the next leader does not wait for it to expire.
 /// </summary>
 internal sealed class OperatorHost(IServiceProvider services, OperatorState state, IHostApplicationLifetime lifetime, ILogger logger) : IHostedService
 {
+    /// <summary>The delay without an elector to give one: the leadership is the application's, its lease unknown here.</summary>
+    private static readonly TimeSpan DefaultExitDelay = TimeSpan.FromSeconds(10);
+
     private readonly CancellationTokenSource _stopping = new();
+    private readonly CancellationTokenSource _electing = new();
     private readonly List<Task> _tasks = [];
+    private readonly List<Task> _acting = [];
+    private Task _election = Task.CompletedTask;
+    private ILeadership? _leadership;
+    private LeaderElector? _elector;
     private int _lost;
+    private volatile bool _led;
     private volatile bool _stopped;
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
         KubernetesApi api = services.GetRequiredService<KubernetesApi>();
-        ILeadership? leadership = services.GetService<ILeadership>();
+        _leadership = services.GetService<ILeadership>();
+        _elector = services.GetService<LeaderElector>();
         var parts = new List<OperatorPart>();
         if (state.Options.Crds is { } crds)
         {
-            state.Installer = new CrdInstaller(api, crds, new CrdInstallerOptions { FieldManager = state.Options.FieldManagerName!, Force = state.Options.ForceCrds }, leadership);
-            parts.Add(new DelegatePart("CRD installer", state.Installer.RunAsync, mayComplete: true));
-        }
-        if (services.GetService<LeaderElector>() is { } elector)
-        {
-            parts.Add(new DelegatePart("leader election", elector.RunAsync));
+            state.Installer = new CrdInstaller(api, crds, new CrdInstallerOptions { FieldManager = state.Options.FieldManagerName!, Force = state.Options.ForceCrds }, _leadership);
+            parts.Add(new DelegatePart("CRD installer", state.Installer.RunAsync, mayComplete: true, actsAsLeader: _leadership is not null));
         }
         if (state.Options.EventOptions is not null)
         {
@@ -263,30 +293,34 @@ internal sealed class OperatorHost(IServiceProvider services, OperatorState stat
         state.Running = parts;
         state.ApiServer = Probes.ApiServer("api-server", api);
         lifetime.ApplicationStopping.Register(() => state.Stopping = true);
-        HostLog.Starting(logger, state.Options.FieldManagerName!, state.Parts.Count, leadership is null ? "off" : "on");
+        HostLog.Starting(logger, state.Options.FieldManagerName!, state.Parts.Count, _leadership is null ? "off" : "on");
         foreach (OperatorPart part in parts)
         {
-            _tasks.Add(RunAsync(part));
+            Task run = RunAsync(part, _stopping.Token);
+            _tasks.Add(run);
+            if (part.ActsAsLeader)
+            {
+                _acting.Add(run);
+            }
         }
-        if (leadership is not null)
-        {
-            _tasks.Add(WatchAsync(leadership));
-        }
+        // Both outlive the parts: a leadership lost while they stop still bounds the time they have.
+        Task watch = _leadership is null ? Task.CompletedTask : WatchAsync(_leadership);
+        _election = _elector is null ? watch : Task.WhenAll(watch, RunAsync(new DelegatePart("leader election", _elector.RunAsync), _electing.Token));
         return Task.CompletedTask;
     }
 
-    private async Task RunAsync(OperatorPart part)
+    private async Task RunAsync(OperatorPart part, CancellationToken stopping)
     {
         await Task.Yield();
         try
         {
-            await part.RunAsync(_stopping.Token).ConfigureAwait(false);
-            if (!_stopping.IsCancellationRequested && !part.MayComplete)
+            await part.RunAsync(stopping).ConfigureAwait(false);
+            if (!stopping.IsCancellationRequested && !part.MayComplete)
             {
                 Ended(part, null);
             }
         }
-        catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
         {
         }
         catch (LeadershipLostException)
@@ -304,10 +338,13 @@ internal sealed class OperatorHost(IServiceProvider services, OperatorState stat
     {
         try
         {
-            await leadership.WaitForLeadershipAsync(_stopping.Token).ConfigureAwait(false);
-            await Task.Delay(Timeout.InfiniteTimeSpan, leadership.LeadershipEnded).ConfigureAwait(false);
+            await leadership.WaitForLeadershipAsync(_electing.Token).ConfigureAwait(false);
+            CancellationToken ended = leadership.LeadershipEnded;
+            _led = true;
+            using var over = CancellationTokenSource.CreateLinkedTokenSource(ended, _electing.Token);
+            await Task.Delay(Timeout.InfiniteTimeSpan, over.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!_stopping.IsCancellationRequested)
+        catch (OperationCanceledException) when (!_electing.IsCancellationRequested)
         {
             Lost();
         }
@@ -322,6 +359,12 @@ internal sealed class OperatorHost(IServiceProvider services, OperatorState stat
         {
             return;
         }
+        if (exception is null && _led && _leadership is { IsLeader: false })
+        {
+            // It stopped with the leadership it acted under, and said so first.
+            Lost();
+            return;
+        }
         state.Stopping = true;
         state.ExitCode = OperatorState.PartEndedCode;
         HostLog.PartEnded(logger, part.Name, exception);
@@ -330,22 +373,36 @@ internal sealed class OperatorHost(IServiceProvider services, OperatorState stat
 
     private void Lost()
     {
-        if (Interlocked.Exchange(ref _lost, 1) != 0 || _stopping.IsCancellationRequested)
+        if (Interlocked.Exchange(ref _lost, 1) != 0)
         {
             return;
         }
+        if (!_stopping.IsCancellationRequested)
+        {
+            state.ExitCode = OperatorState.LeadershipLostCode;
+        }
         state.Stopping = true;
-        state.ExitCode = OperatorState.LeadershipLostCode;
-        TimeSpan delay = state.Options.ExitDelay;
+        TimeSpan delay = _elector?.Options.ExitDelay ?? state.Options.ExitDelay ?? DefaultExitDelay;
         HostLog.LeadershipLost(logger, delay);
+        // On a thread of its own: what does not stop may be what holds the pool's threads.
+        new Thread(() => ExitAfter(delay)) { IsBackground = true, Name = "exit after the leadership" }.Start();
+        // At once, not when the host gets here: it stops its web server first, which waits for the requests in flight.
+        try
+        {
+            _stopping.Cancel();
+        }
+        catch (AggregateException exception)
+        {
+            // A callback registered on the stop threw: the stop stands.
+            HostLog.StopCallbackFailed(logger, exception);
+        }
         lifetime.StopApplication();
-        _ = ExitAfterAsync(delay);
     }
 
-    private async Task ExitAfterAsync(TimeSpan delay)
+    private void ExitAfter(TimeSpan delay)
     {
-        await Task.Delay(delay).ConfigureAwait(false);
-        if (!_stopped)
+        Thread.Sleep(delay);
+        if (!_stopped && (state.LeaderRequests > 0 || !_acting.TrueForAll(static task => task.IsCompleted)))
         {
             HostLog.ForcedExit(logger, delay);
             state.Exit(OperatorState.LeadershipLostCode);
@@ -356,12 +413,28 @@ internal sealed class OperatorHost(IServiceProvider services, OperatorState stat
     {
         state.Stopping = true;
         await _stopping.CancelAsync().ConfigureAwait(false);
+        bool complete = false;
         try
         {
+            // The parts first, under a lease still renewed: another process must not lead while one of them finishes.
             await Task.WhenAll(_tasks).WaitAsync(cancellationToken).ConfigureAwait(false);
+            complete = state.LeaderRequests == 0;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+        }
+        await _electing.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            await _election.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (complete && _lost == 0 && _elector is not null)
+            {
+                await _elector.ReleaseAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Out of time: the lease expires on its own.
         }
         foreach (OperatorPart part in state.Running)
         {

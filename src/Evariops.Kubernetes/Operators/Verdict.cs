@@ -131,6 +131,9 @@ public enum PassNote
 
     /// <summary>The pass threw: <see cref="VerdictTraceEntry{TAction, TBlocker}.Failure"/>.</summary>
     Failed,
+
+    /// <summary>The leadership ended during the pass, which was cancelled: its action may have been taken.</summary>
+    LeadershipLost,
 }
 
 /// <summary>One pass of a key, in its trace: when, why, what was decided on what, and what it did.</summary>
@@ -150,4 +153,13 @@ public readonly record struct VerdictTraceEntry<TAction, TBlocker>(
     ActionResult? Result,
     PassNote Note,
     string? Observation,
-    Exception? Failure);
+    Exception? Failure)
+{
+    /// <summary>The passes this entry stands for: more than one for passes in a row that had the same cause and did nothing for the same reason; the last is described.</summary>
+    public int Passes { get; init; } = 1;
+
+    /// <summary>Whether the next pass says again what this one said, and neither did anything.</summary>
+    internal bool IsSameRest(in VerdictTraceEntry<TAction, TBlocker> next)
+        => Cause == next.Cause && Note == PassNote.None && next.Note == PassNote.None && Verdict is { IsAct: false } said && next.Verdict is { IsAct: false } says
+            && said.Equals(says) && string.Equals(Observation, next.Observation, StringComparison.Ordinal);
+}

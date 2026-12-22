@@ -1,4 +1,6 @@
+using System.Net;
 using Evariops.Kubernetes.Diagnostics;
+using Evariops.Kubernetes.Internal;
 using Evariops.Kubernetes.Models;
 
 namespace Evariops.Kubernetes.Coordination;
@@ -27,7 +29,7 @@ public sealed class EpochCounter
         ArgumentNullException.ThrowIfNull(api);
         ArgumentException.ThrowIfNullOrEmpty(ns);
         ArgumentException.ThrowIfNullOrEmpty(leaseName);
-        _api = api;
+        _api = api.Unthrottled(); // a lease does not wait behind the reads of a busy pass
         Namespace = ns;
         LeaseName = leaseName;
         _log = new KubernetesLog(api.Options.Log, "Evariops.Kubernetes.Coordination");
@@ -44,11 +46,13 @@ public sealed class EpochCounter
 
     /// <summary>
     /// Takes a new value: one more than the greater of the counter and <paramref name="seen"/>. A write that loses the
-    /// race to another is read again and tried again, five times at most.
+    /// race to another, fails on the server's side or loses its answer is read again and tried again, five times at most: a value whose write
+    /// landed without its answer is skipped, which costs nothing to a counter that only grows.
     /// </summary>
     /// <param name="seen">The highest value the caller found stamped elsewhere; 0 when none.</param>
     /// <param name="cancellationToken">Cancels the advance.</param>
     /// <returns>The value taken.</returns>
+    /// <exception cref="KubernetesTransportException">The API server gave no answer, five times in a row for a write.</exception>
     /// <exception cref="KubernetesConflictException">Other writers moved the counter five times in a row.</exception>
     /// <exception cref="InvalidOperationException">The counter would exceed the lease's 32-bit field.</exception>
     public async ValueTask<long> AdvanceAsync(long seen = 0, CancellationToken cancellationToken = default)
@@ -85,6 +89,11 @@ public sealed class EpochCounter
                 Interlocked.Exchange(ref _current, next);
                 _log.Information($"The counter of {Namespace}/{LeaseName} is now {next}.");
                 return next;
+            }
+            catch (KubernetesException exception) when (attempt < MaxAttempts && exception is KubernetesTransportException or KubernetesApiException { StatusCode: >= HttpStatusCode.InternalServerError })
+            {
+                _log.Debug($"The write of the counter of {Namespace}/{LeaseName} failed, or got no answer (attempt {attempt}: {exception.Message}); reading it again.");
+                await Task.Delay(Backoff.Delay(attempt, TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(1)), _api.Options.TimeProvider, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (attempt < MaxAttempts && exception is KubernetesConflictException or KubernetesApiException { IsConflict: true })
             {

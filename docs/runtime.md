@@ -110,13 +110,20 @@ informer is shared per resource, scope and selectors, per client; the last holde
 
 - **One lease, one scope.** The runtimes, the reconcilers, the owned-resource watches and the leader-scoped services start
   when the lease is taken and stop together when it is lost.
-- **Fail-stop on loss.** A process that loses its lease never campaigns again in-process: readiness falls first, then the
-  application stops, then the process exits after `ForcedExitAfter` if the stop stalls. It exits with code 3 (1 when a
+- **Fail-stop on loss.** A process that loses its lease never campaigns again in-process: readiness falls first, the
+  passes, the leader-scoped services and the requests in flight behind `RequireLeader()` are cancelled, then the
+  application stops. What acts under the leadership has the election's `ExitDelay` to stop (a second by default,
+  `ForcedExitAfter` changes it); past it, the process exits by force. That delay is the one the lease's timing is checked
+  with at the start: one that would let two leaders act is refused. It exits with code 3 (1 when a
   part of the operator ended on its own, 0 when it was asked to stop), so the pod shows why. Kubernetes restarts the
   container, which campaigns with a clean slate. The window between the API server's view of the lease and the process's is documented,
   not denied: writes to the API are guarded by their preconditions (`resourceVersion`, `uid`), not by the term.
 - **The leader stops leading on its own clock**: `RenewDeadline` after the instant it took before its last successful
   renewal, between two renewals too.
+- **A stop hands the lease over.** On SIGTERM, the lease is renewed until what acts under it has stopped, then released:
+  the next leader takes it at its next try instead of waiting for it to expire. A stop cut short by the host's shutdown
+  timeout releases nothing.
+- **The lease does not wait behind the client's rate limit**: a busy pass cannot delay a renewal.
 - **An election that fails before any acquisition is not a loss**: a candidate retries through an outage at startup
   instead of crash-looping.
 - **A lease left by a previous container of the same pod** is taken back at once.

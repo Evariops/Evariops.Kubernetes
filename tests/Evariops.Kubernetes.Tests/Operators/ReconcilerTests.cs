@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Evariops.Kubernetes.Coordination;
 using Evariops.Kubernetes.Diagnostics;
+using Evariops.Kubernetes.Models;
 using Evariops.Kubernetes.Operators;
 using Evariops.Kubernetes.Testing;
 
@@ -43,6 +45,9 @@ public sealed class ReconcilerTests
 
         public Action<string>? DuringAct { get; set; }
 
+        /// <summary>An action that lasts until it is cancelled, when set.</summary>
+        public TaskCompletionSource? Hanging { get; set; }
+
         public ActivityContext Operation { get; set; }
 
         protected override ValueTask<Seen> ObserveAsync(string key, CancellationToken cancellationToken)
@@ -60,12 +65,17 @@ public sealed class ReconcilerTests
                 : observation.Value == observation.Wanted ? Verdict<Push, Blocker>.NoOp(Blocker.Synced, requeueAfter: observation.Again)
                 : Verdict<Push, Blocker>.Act(new Push(observation.Wanted));
 
-        protected override ValueTask<ActionResult> ActAsync(string key, Push action, CancellationToken cancellationToken)
+        protected override async ValueTask<ActionResult> ActAsync(string key, Push action, CancellationToken cancellationToken)
         {
             DuringAct?.Invoke(key);
+            if (Hanging is { } hanging)
+            {
+                hanging.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, Options.TimeProvider, cancellationToken);
+            }
             World[key] = action.To;
             Acted.Enqueue(key);
-            return new(ActionResult.Applied);
+            return ActionResult.Applied;
         }
 
         protected override ValueTask PublishAsync(string key, Seen observation, Verdict<Push, Blocker> verdict, ActionResult? result, CancellationToken cancellationToken)
@@ -245,6 +255,168 @@ public sealed class ReconcilerTests
         Assert.Equal(["a", "b"], pusher.Acted.Order());
         await stop.CancelAsync();
         await run;
+    }
+
+    // Another process leads once the lease has expired: an action still running then is a second writer.
+    [Fact]
+    public async Task The_end_of_the_leadership_cancels_the_action_in_flight_and_the_key_waits_for_the_next_one()
+    {
+        var leadership = new FakeLeadership();
+        leadership.Grant();
+        var hanging = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pusher = new Pusher(new ReconcilerOptions { Leadership = leadership, DampingBurst = 0 }) { Hanging = hanging };
+        pusher.Wanted["a"] = 1;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        Task run = pusher.RunAsync(stop.Token);
+        pusher.Requeue("a", EdgeCause.Changed);
+        await hanging.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        leadership.Revoke();
+
+        await UntilAsync(() => pusher.Queue is { InFlight: 0, Depth: 1 });
+        Assert.Equal(PassNote.LeadershipLost, Assert.Single(pusher.GetTrace("a")).Note);
+        Assert.Empty(pusher.Acted);
+
+        // The same reconciler under the next leadership: a fresh token, and the key it kept.
+        pusher.Hanging = null;
+        leadership.Grant();
+        await UntilAsync(() => !pusher.Published.IsEmpty);
+        Assert.Equal(["a"], pusher.Acted);
+        await stop.CancelAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task A_pass_that_hangs_is_cancelled_at_its_timeout_and_tried_again()
+    {
+        var log = new Captured();
+        var hanging = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pusher = new Pusher(new ReconcilerOptions
+        {
+            Log = log,
+            Workers = 1,
+            DampingBurst = 0,
+            PassTimeout = TimeSpan.FromMilliseconds(50),
+            RetryBase = TimeSpan.FromMilliseconds(10),
+        })
+        { Hanging = hanging };
+        pusher.Wanted["a"] = 1;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        Task run = pusher.RunAsync(stop.Token);
+        pusher.Requeue("a", EdgeCause.Changed);
+        await hanging.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        await UntilAsync(() => pusher.GetTrace("a").Count > 0);
+        pusher.Hanging = null;
+
+        await UntilAsync(() => !pusher.Published.IsEmpty);
+
+        VerdictTraceEntry<Push, Blocker> first = pusher.GetTrace("a")[0];
+        Assert.Equal(PassNote.Failed, first.Note);
+        Assert.IsType<TimeoutException>(first.Failure);
+        Assert.Contains(log.Lines, line => line.Exception is TimeoutException && line.Message.Contains("Pusher[a] failed", StringComparison.Ordinal));
+        await stop.CancelAsync();
+        await run;
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Pusher(new ReconcilerOptions { PassTimeout = TimeSpan.Zero }));
+    }
+
+    // The elector of a process leads once: after its loss, its wait for a leadership must not make the workers spin.
+    [Fact]
+    public async Task The_workers_rest_once_the_elector_has_lost()
+    {
+        using var server = new FakeApiServer { BookmarkInterval = null };
+        using KubernetesApi api = server.CreateClient(o => o with { TimeProvider = TimeProvider.System });
+        using var elector = new LeaderElector(api, new LeaderElectorOptions
+        {
+            LeaseName = "tests",
+            Namespace = "ops",
+            Identity = "a",
+            LeaseDuration = TimeSpan.FromSeconds(2),
+            RetryPeriod = TimeSpan.FromMilliseconds(100),
+            ClockSkewMargin = TimeSpan.FromMilliseconds(200),
+            ExitDelay = TimeSpan.Zero,
+        });
+        var leadership = new CountedLeadership(elector);
+        var pusher = new Pusher(new ReconcilerOptions { Leadership = leadership, DampingBurst = 0 });
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        Task run = pusher.RunAsync(stop.Token);
+        Task electing = elector.RunAsync(stop.Token);
+        pusher.Requeue("a", EdgeCause.Changed);
+        await UntilAsync(() => !pusher.Published.IsEmpty);
+
+        await api.DeleteAsync<V1Lease>("ops", "tests", cancellationToken: Ct);
+        await Assert.ThrowsAsync<LeadershipLostException>(() => electing.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        for (int i = 0; i < 8; i++)
+        {
+            pusher.Requeue("k" + i, EdgeCause.Changed);
+        }
+        await Task.Delay(500, Ct);
+
+        // Four workers, each at rest after a few looks.
+        Assert.InRange(leadership.Waits, 1, 60);
+        Assert.Equal(8, pusher.Queue.Depth);
+        await stop.CancelAsync();
+        await run;
+    }
+
+    private sealed class CountedLeadership(ILeadership inner) : ILeadership
+    {
+        private int _waits;
+
+        public int Waits => Volatile.Read(ref _waits);
+
+        public bool IsLeader => inner.IsLeader;
+
+        public LeadershipTerm? Term => inner.Term;
+
+        public DateTimeOffset? LeaderSince => inner.LeaderSince;
+
+        public CancellationToken LeadershipEnded => inner.LeadershipEnded;
+
+        public Task WaitForLeadershipAsync(CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _waits);
+            return inner.WaitForLeadershipAsync(cancellationToken);
+        }
+    }
+
+    private static async Task UntilAsync(Func<bool> condition)
+    {
+        long deadline = Environment.TickCount64 + 10_000;
+        while (!condition())
+        {
+            Assert.True(Environment.TickCount64 < deadline, "the condition never held");
+            await Task.Delay(5, Ct);
+        }
+    }
+
+    // 3.5 KB a key, whatever it lived: 67 MiB for 20,000 volumes at rest.
+    [Fact]
+    public async Task The_passes_of_a_key_at_rest_are_one_entry_of_its_trace()
+    {
+        var pusher = new Pusher(Options() with { TraceDepth = 6 });
+        pusher.Wanted["a"] = 1;
+        for (int i = 0; i < 20; i++)
+        {
+            pusher.Requeue("a", EdgeCause.Resync);
+            await PassAsync(pusher, "a");
+        }
+
+        IReadOnlyList<VerdictTraceEntry<Push, Blocker>> trace = pusher.GetTrace("a");
+        Assert.Equal([1, 19], trace.Select(e => e.Passes));
+        Assert.Equal([true, false], trace.Select(e => e.Verdict!.Value.IsAct));
+
+        // The ring grows, then turns, in order; a rest after an action is a new entry.
+        for (int wanted = 2; wanted < 9; wanted++)
+        {
+            pusher.Wanted["a"] = wanted;
+            pusher.Requeue("a", EdgeCause.Changed);
+            await PassAsync(pusher, "a");
+            pusher.Requeue("a", EdgeCause.Resync);
+            await PassAsync(pusher, "a");
+        }
+        trace = pusher.GetTrace("a");
+        Assert.Equal([new Push(6), null, new Push(7), null, new Push(8), null], trace.Select(e => e.Verdict!.Value.Action));
+        Assert.All(trace, e => Assert.Equal(1, e.Passes));
     }
 
     [Fact]

@@ -52,7 +52,11 @@ public static class OperatorEndpoints
         return endpoints;
     }
 
-    /// <summary>The endpoint answers 503 in a process that does not lead (PLAN L7): an action only the leader takes.</summary>
+    /// <summary>
+    /// The endpoint answers 503 in a process that does not lead (PLAN L7): an action only the leader takes. The end of the
+    /// leadership cancels the requests in flight (<c>HttpContext.RequestAborted</c>, answered 503 if nothing was sent yet):
+    /// like a pass, they have the delay before the forced exit to stop.
+    /// </summary>
     /// <typeparam name="TBuilder">The endpoint's builder.</typeparam>
     /// <param name="builder">The endpoint.</param>
     /// <returns>The endpoint.</returns>
@@ -64,16 +68,56 @@ public static class OperatorEndpoints
             RequestDelegate? next = endpoint.RequestDelegate;
             endpoint.RequestDelegate = context =>
             {
-                ILeadership? leadership = context.RequestServices.GetService<ILeadership>();
-                if (leadership is not null && !leadership.IsLeader)
+                if (next is null)
                 {
-                    context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-                    return context.Response.WriteAsync("not the leader\n", context.RequestAborted);
+                    return Task.CompletedTask;
                 }
-                return next is null ? Task.CompletedTask : next(context);
+                return context.RequestServices.GetService<ILeadership>() is { } leadership ? AsLeaderAsync(context, leadership, next) : next(context);
             };
         });
         return builder;
+    }
+
+    private static async Task AsLeaderAsync(HttpContext context, ILeadership leadership, RequestDelegate next)
+    {
+        // The end before the check: a leadership that ends between the two has cancelled it.
+        CancellationToken ended = leadership.LeadershipEnded;
+        OperatorState? state = context.RequestServices.GetService<OperatorState>();
+        state?.EnterLeaderRequest();
+        try
+        {
+            if (!leadership.IsLeader)
+            {
+                await NotLeaderAsync(context).ConfigureAwait(false);
+                return;
+            }
+            CancellationToken aborted = context.RequestAborted;
+            using var leading = CancellationTokenSource.CreateLinkedTokenSource(aborted, ended);
+            context.RequestAborted = leading.Token;
+            try
+            {
+                await next(context).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ended.IsCancellationRequested && !aborted.IsCancellationRequested && !context.Response.HasStarted)
+            {
+                context.RequestAborted = aborted;
+                await NotLeaderAsync(context).ConfigureAwait(false);
+            }
+            finally
+            {
+                context.RequestAborted = aborted;
+            }
+        }
+        finally
+        {
+            state?.ExitLeaderRequest();
+        }
+    }
+
+    private static Task NotLeaderAsync(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        return context.Response.WriteAsync("not the leader\n", context.RequestAborted);
     }
 
     private static async Task WriteAsync(HttpContext context, bool readiness)

@@ -74,6 +74,21 @@ public sealed class OperatorHostTests : IAsyncDisposable
         }
     }
 
+    /// <summary>Goes on after its leadership ended, until told to stop.</summary>
+    public sealed class Stubborn : ILeaderScopedService
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task RunAsync(LeaderScope scope, CancellationToken leading)
+        {
+            scope.Beat();
+            Started.TrySetResult();
+            await Release.Task;
+        }
+    }
+
     /// <summary>Fails at once.</summary>
     public sealed class Failing : ILeaderScopedService
     {
@@ -174,12 +189,130 @@ public sealed class OperatorHostTests : IAsyncDisposable
         leadership.Revoke();
         await sweeper.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
         await EventuallyAsync("/readyz", HttpStatusCode.ServiceUnavailable);
-        Assert.True(_app.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested);
-        for (int i = 0; i < 300 && exitCode < 0; i++)
+        CancellationToken stopping = _app.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+        for (int i = 0; i < 500 && !stopping.IsCancellationRequested; i++)
         {
             await Task.Delay(10, Ct);
         }
-        Assert.Equal(3, exitCode);
+        Assert.True(stopping.IsCancellationRequested);
+        Assert.Equal(3, _app.Services.GetRequiredService<OperatorState>().ExitCode);
+        // What acted has stopped: the rest of the process has the host's own time to stop.
+        await Task.Delay(400, Ct);
+        Assert.Equal(-1, exitCode);
+    }
+
+    [Fact]
+    public async Task What_still_acts_after_the_leadership_costs_the_process()
+    {
+        var leadership = new FakeLeadership();
+        await StartAsync(builder => builder.Services.AddSingleton<ILeadership>(leadership), op => op.AddLeaderScoped<Stubborn>("stubborn"));
+        var exited = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _app!.Services.GetRequiredService<OperatorState>().Exit = code => exited.TrySetResult(code);
+        Stubborn stubborn = _app.Services.GetRequiredService<Stubborn>();
+        leadership.Grant();
+        await stubborn.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        leadership.Revoke();
+
+        Assert.Equal(3, await exited.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        stubborn.Release.SetResult();
+    }
+
+    [Fact]
+    public async Task A_request_only_the_leader_answers_ends_with_the_leadership()
+    {
+        var leadership = new FakeLeadership();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Build(builder => builder.Services.AddSingleton<ILeadership>(leadership));
+        WebApplication app = _app!;
+        app.MapGet("/long", async context =>
+        {
+            entered.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted);
+        }).RequireLeader();
+        app.MapGet("/deaf", _ => held.Task).RequireLeader();
+        await app.StartAsync(Ct);
+        OperatorState state = app.Services.GetRequiredService<OperatorState>();
+        var exited = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        state.Exit = code => exited.TrySetResult(code);
+        leadership.Grant();
+        Task<(HttpStatusCode Status, string Body)> asked = GetAsync("/long");
+        Task<(HttpStatusCode Status, string Body)> deaf = GetAsync("/deaf");
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        for (int i = 0; i < 500 && state.LeaderRequests < 2; i++)
+        {
+            await Task.Delay(10, Ct);
+        }
+
+        leadership.Revoke();
+
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, "not the leader\n"), await asked.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        // The one that does not listen acts still: the process exits.
+        Assert.Equal(3, await exited.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        held.SetResult();
+        await deaf;
+        Assert.Equal(0, state.LeaderRequests);
+    }
+
+    private static LeaderElectorOptions Quick(LeaderElectorOptions options) => options with
+    {
+        Identity = "pod-a",
+        LeaseDuration = TimeSpan.FromSeconds(3),
+        RetryPeriod = TimeSpan.FromMilliseconds(100),
+        ClockSkewMargin = TimeSpan.FromMilliseconds(200),
+    };
+
+    [Fact]
+    public async Task A_stop_hands_the_lease_over_once_the_parts_have_stopped()
+    {
+        await StartAsync(_ => { }, op => op.AddLeaderScoped<Stubborn>("stubborn"), o => o.LeaderElection("things-leader", "ops", Quick));
+        Stubborn stubborn = _app!.Services.GetRequiredService<Stubborn>();
+        await stubborn.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        Assert.Equal("pod-a", _server.Get<V1Lease>("ops", "things-leader")!.Spec!.HolderIdentity);
+
+        Task stop = _app.StopAsync(Ct);
+        await Task.Delay(1000, Ct);
+        // It still works: the lease is renewed for it.
+        Assert.False(stop.IsCompleted);
+        V1LeaseSpec held = _server.Get<V1Lease>("ops", "things-leader")!.Spec!;
+        Assert.Equal("pod-a", held.HolderIdentity);
+        Assert.True(DateTimeOffset.UtcNow - held.RenewTime!.Value.Value < TimeSpan.FromMilliseconds(900), "renewed while the part stops");
+
+        stubborn.Release.SetResult();
+        await stop.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        Assert.Equal("", _server.Get<V1Lease>("ops", "things-leader")!.Spec!.HolderIdentity);
+        Assert.Equal(0, _app.Services.GetRequiredService<OperatorState>().ExitCode);
+    }
+
+    [Fact]
+    public async Task A_lease_lost_during_the_stop_still_bounds_what_acts()
+    {
+        await StartAsync(_ => { }, op => op.AddLeaderScoped<Stubborn>("stubborn"), o => o.LeaderElection("things-leader", "ops", Quick));
+        var exited = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _app!.Services.GetRequiredService<OperatorState>().Exit = code => exited.TrySetResult(code);
+        Stubborn stubborn = _app.Services.GetRequiredService<Stubborn>();
+        await stubborn.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        Task stop = _app.StopAsync(Ct);
+
+        using KubernetesApi api = _server.CreateClient();
+        await api.DeleteAsync<V1Lease>("ops", "things-leader", cancellationToken: Ct);
+
+        Assert.Equal(3, await exited.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        stubborn.Release.SetResult();
+        await stop.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+    }
+
+    // A forced exit of 10 s under a lease of 15 s: the next leader had started 7 s before.
+    [Fact]
+    public async Task The_delay_before_the_forced_exit_is_the_one_the_lease_is_checked_with()
+    {
+        LeaderElector elector = Build(_ => { }, options: o => o.LeaderElection("things-leader", "ops").ForcedExitAfter(TimeSpan.FromMilliseconds(1500)))
+            .Services.GetRequiredService<LeaderElector>();
+        Assert.Equal(TimeSpan.FromMilliseconds(1500), elector.Options.ExitDelay);
+
+        WebApplication unsafeTiming = Build(_ => { }, options: o => o.LeaderElection("things-leader", "ops").ForcedExitAfter(TimeSpan.FromSeconds(10)));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => unsafeTiming.StartAsync(Ct));
     }
 
     // Found on a real cluster: a leader frozen past its lease woke, stopped, and exited 0; its pod said Completed.
