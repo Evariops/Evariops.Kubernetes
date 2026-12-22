@@ -56,6 +56,45 @@ public sealed class SpecialTypeTests
         Assert.Equal(new MicroTime(instant), Json.Read<MicroTime>("\"2026-12-19T09:00:00.1234567Z\""));
     }
 
+    [Theory]
+    [InlineData("100E", "100E")]
+    [InlineData("-100E", "-100E")]
+    [InlineData("100Ei", "100Ei")]
+    [InlineData("1000E", "1e21")]
+    [InlineData("10000E", "10e21")]
+    [InlineData("1e25", "10e24")]
+    [InlineData("5E-3", "5e-3")]
+    [InlineData("1e-9", "1e-9")]
+    [InlineData("12345678901234567890.12345678", "12345678901234567890123456780n")]
+    [InlineData("0.3333333333333333333333333333333333", "333333334n")]
+    [InlineData("0.00000000000000000000000000000000000000001", "1n")]
+    [InlineData("00000000000000000000000000000000001", "1")]
+    [InlineData("9999999999999999999.9999999999", "10E")]
+    public void Quantities_at_the_edges_of_a_decimal_read_and_write(string text, string canonical)
+    {
+        ResourceQuantity quantity = ResourceQuantity.Parse(text);
+        Assert.Equal(canonical, quantity.ToString());
+        Assert.Equal("\"" + canonical + "\"", Json.Write(quantity));
+    }
+
+    [Theory]
+    [InlineData("2026-12-19T10:00:00+15:00", "2026-12-18T19:00:00Z")]
+    [InlineData("2026-12-19T10:00:00-23:59", "2026-12-20T09:59:00Z")]
+    [InlineData("0001-01-01T00:00:00Z", "0001-01-01T00:00:00Z")]
+    [InlineData("9999-12-31T23:59:59.9999999Z", "9999-12-31T23:59:59Z")]
+    public void Times_read_with_any_offset(string text, string expected)
+        => Assert.Equal(expected, Json.Read<KubeTime>("\"" + text + "\"").ToString());
+
+    [Theory]
+    [InlineData("0000-01-01T00:00:00Z")]
+    [InlineData("0001-01-01T00:00:00+01:00")]
+    [InlineData("9999-12-31T23:59:59-01:00")]
+    [InlineData("2026-12-19T10:00:00+24:00")]
+    [InlineData("2026-12-19T10:00:00+01:60")]
+    [InlineData("2026-02-30T10:00:00Z")]
+    public void Times_that_cannot_be_held_are_refused_as_json_is(string text)
+        => Assert.Throws<Evariops.Formats.SimdJson.SimdJsonException>(() => Json.Read<KubeTime>("\"" + text + "\""));
+
     [Fact]
     public void Int_or_string_keeps_its_kind()
     {

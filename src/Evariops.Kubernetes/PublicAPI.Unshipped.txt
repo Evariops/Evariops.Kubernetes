@@ -766,6 +766,14 @@ Evariops.Kubernetes.Manifests.RbacRules.Reconciles<T>() -> Evariops.Kubernetes.M
 Evariops.Kubernetes.Manifests.RbacRules.RequestsCertificates() -> Evariops.Kubernetes.Manifests.RbacRules!
 Evariops.Kubernetes.Manifests.RbacRules.SignsCertificates(string! signerName) -> Evariops.Kubernetes.Manifests.RbacRules!
 Evariops.Kubernetes.Manifests.RbacRules.Watches<T>() -> Evariops.Kubernetes.Manifests.RbacRules!
+Evariops.Kubernetes.Manifests.ScalePathsAttribute
+Evariops.Kubernetes.Manifests.ScalePathsAttribute.LabelSelector.get -> string?
+Evariops.Kubernetes.Manifests.ScalePathsAttribute.LabelSelector.set -> void
+Evariops.Kubernetes.Manifests.ScalePathsAttribute.ScalePathsAttribute() -> void
+Evariops.Kubernetes.Manifests.ScalePathsAttribute.SpecReplicas.get -> string!
+Evariops.Kubernetes.Manifests.ScalePathsAttribute.SpecReplicas.set -> void
+Evariops.Kubernetes.Manifests.ScalePathsAttribute.StatusReplicas.get -> string!
+Evariops.Kubernetes.Manifests.ScalePathsAttribute.StatusReplicas.set -> void
 Evariops.Kubernetes.Manifests.ShortNamesAttribute
 Evariops.Kubernetes.Manifests.ShortNamesAttribute.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Evariops.Kubernetes.Manifests.ShortNamesAttribute.ShortNamesAttribute(params string![]! names) -> void

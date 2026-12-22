@@ -65,6 +65,12 @@ internal static class Diagnostics
         "The member '{0}' of '{1}' is written as null when it has no value, which the API server refuses; mark it [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)], or JsonIgnoreCondition.Never if null means something, which makes it nullable in the schema",
         Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor ScalePath = new(
+        "EVKUBE110",
+        "The scale subresource reads a member that is not there",
+        "The scale subresource of '{0}' would not work: {1}; name its members with [ScalePaths]",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     public static readonly DiagnosticDescriptor GeneratorFailure = new(
         "EVKUBE199",
         "The CRD generator failed",
@@ -82,6 +88,7 @@ internal static class Diagnostics
         "EVKUBE107" => UnsupportedNamingPolicy,
         "EVKUBE108" => EnumAsNumber,
         "EVKUBE109" => NullWritten,
+        "EVKUBE110" => ScalePath,
         _ => GeneratorFailure,
     };
 }

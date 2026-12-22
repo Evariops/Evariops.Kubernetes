@@ -20,12 +20,16 @@ public enum QuantityFormat
 /// <summary>
 /// A <c>resource.Quantity</c>: CPU, memory, storage. It is read and written without allocating, compared by value
 /// (<c>1Gi</c> equals <c>1073741824</c>), and written in the canonical form the API server itself writes: an integer
-/// with the largest suffix that keeps it exact, binary suffixes only for integers.
+/// with the largest suffix that keeps it exact, binary suffixes only for integers. It holds 28 digits, up to about 7.9e28;
+/// the API server itself keeps binary quantities up to 2^63-1, and rounds those of a <c>ResourceList</c> up to the thousandth.
 /// </summary>
 public readonly struct ResourceQuantity : ISimdJsonSerializable<ResourceQuantity>, IEquatable<ResourceQuantity>, IComparable<ResourceQuantity>
 {
     // The longest text TryFormat writes: a 29-digit mantissa, a sign and a suffix.
     private const int MaxLength = 40;
+
+    private const int MaxDigits = 28; // the significant digits any decimal holds
+    private const decimal RoundedBelow = 10_000_000_000_000_000_000m; // 20 digits before the point leave 9 at most after it
 
     private readonly decimal _value;
     private readonly QuantityFormat _format;
@@ -85,9 +89,11 @@ public readonly struct ResourceQuantity : ISimdJsonSerializable<ResourceQuantity
             index++;
         }
         decimal mantissa = 0;
-        int digits = 0;
+        int digits = 0; // significant ones: a decimal holds 28
         int scale = 0;
+        bool any = false;
         bool fraction = false;
+        bool dropped = false;
         for (; index < utf8Text.Length; index++)
         {
             byte c = utf8Text[index];
@@ -100,20 +106,33 @@ public readonly struct ResourceQuantity : ISimdJsonSerializable<ResourceQuantity
             {
                 break;
             }
-            if (digits >= 28)
+            any = true;
+            if (digits >= MaxDigits || scale >= MaxDigits)
             {
-                return false;
+                if (!fraction)
+                {
+                    return false;
+                }
+                dropped |= c != '0';
+                continue;
             }
             mantissa = mantissa * 10 + (c - '0');
-            digits++;
+            if (mantissa != 0)
+            {
+                digits++;
+            }
             if (fraction)
             {
                 scale++;
             }
         }
-        if (digits == 0)
+        if (!any)
         {
             return false;
+        }
+        if (dropped)
+        {
+            mantissa++; // what is left out counts up: the API server rounds a quantity away from zero
         }
         mantissa /= Pow10(scale);
         ReadOnlySpan<byte> suffix = utf8Text[index..];
@@ -221,22 +240,27 @@ public readonly struct ResourceQuantity : ISimdJsonSerializable<ResourceQuantity
         }
 
         // Decimal: the largest power of 1000 that leaves an integer, at the nanounit at most, rounding up beyond as
-        // the API server does.
-        decimal nanos = value * 1_000_000_000m;
-        if (decimal.Truncate(nanos) != nanos)
+        // the API server does. Above RoundedBelow a decimal has no digit left past the nanounit: nothing to round, and
+        // the nanounits would overflow.
+        if (decimal.Abs(value) < RoundedBelow)
         {
-            nanos = value > 0 ? decimal.Ceiling(nanos) : decimal.Floor(nanos);
-            value = nanos / 1_000_000_000m;
+            decimal nanos = value * 1_000_000_000m;
+            if (decimal.Truncate(nanos) != nanos)
+            {
+                nanos = value > 0 ? decimal.Ceiling(nanos) : decimal.Floor(nanos);
+                value = nanos / 1_000_000_000m;
+            }
         }
-        for (int exponent = 18; exponent >= -9; exponent -= 3)
+        // E is the largest suffix there is: from 1000E on, an exponent. API servers before 1.38 lose those zeros, and store 1.
+        for (int exponent = 27; exponent >= -9; exponent -= 3)
         {
             decimal unit = exponent >= 0 ? Pow10(exponent) : 1m / Pow10(-exponent);
-            decimal mantissa = value / unit;
-            if (decimal.Truncate(mantissa) != mantissa)
+            if (value % unit != 0)
             {
-                continue;
+                continue; // by the remainder: a small value divided by a large unit is rounded to 0
             }
-            if (_format == QuantityFormat.DecimalExponent)
+            decimal mantissa = value / unit;
+            if (_format == QuantityFormat.DecimalExponent || exponent > 18)
             {
                 return TryWriteExponent(destination, mantissa, exponent, out written);
             }

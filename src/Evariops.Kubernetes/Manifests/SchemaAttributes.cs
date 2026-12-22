@@ -118,6 +118,27 @@ public sealed class ListMapAttribute(params string[] keys) : Attribute
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Property)]
 public sealed class PreserveUnknownFieldsAttribute : Attribute;
 
+/// <summary>
+/// Where the <c>scale</c> subresource reads and writes, on a resource that declares
+/// <see cref="ResourceSubresources.Scale"/>. Without the attribute: <c>.spec.replicas</c> and <c>.status.replicas</c>,
+/// and no selector.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class)]
+public sealed class ScalePathsAttribute : Attribute
+{
+    /// <summary>The replicas wanted, an integer under <c>.spec</c>.</summary>
+    public string SpecReplicas { get; set; } = ".spec.replicas";
+
+    /// <summary>The replicas there are, an integer under <c>.status</c>.</summary>
+    public string StatusReplicas { get; set; } = ".status.replicas";
+
+    /// <summary>
+    /// The selector of the pods, a string under <c>.status</c> or <c>.spec</c> in the form <c>app=web,tier=front</c>.
+    /// A HorizontalPodAutoscaler needs it: it measures the pods it selects.
+    /// </summary>
+    public string? LabelSelector { get; set; }
+}
+
 /// <summary>A column of <c>kubectl get</c> (<c>additionalPrinterColumns</c>), on the resource's class.</summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
 public sealed class PrinterColumnAttribute(string name, string jsonPath) : Attribute

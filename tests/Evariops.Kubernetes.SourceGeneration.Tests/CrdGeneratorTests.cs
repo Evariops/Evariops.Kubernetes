@@ -390,6 +390,71 @@ public sealed class CrdGeneratorTests
         Assert.Contains("ExcludedFromStatusHash { get; } = [\"Heartbeat\", \"Rate\"];", generated, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("public required string Model { get; set; }", true)]
+    [InlineData("public int? Teeth { get; set; }", false)]
+    public void A_spec_with_a_required_member_is_required(string member, bool required)
+    {
+        var (_, sources, _, _) = Run(Resource("public sealed class P { " + member + " }"));
+
+        JsonElement root = Crd(sources, "Thing").GetProperty("spec").GetProperty("versions")[0].GetProperty("schema").GetProperty("openAPIV3Schema");
+        Assert.Equal(required, root.TryGetProperty("required", out JsonElement members));
+        if (required)
+        {
+            Assert.Equal(["spec"], members.EnumerateArray().Select(m => m.GetString()));
+        }
+    }
+
+    private static string Scaled(string attribute, string subresources = "ResourceSubresources.Status | ResourceSubresources.Scale")
+        => $$"""
+            namespace Shapes;
+
+            {{attribute}}
+            [KubernetesResource(Group = "shapes.example.com", Version = "v1", Plural = "things", Subresources = {{subresources}})]
+            public sealed partial class Thing : CustomResource<P, S>;
+
+            public sealed class P
+            {
+                [JsonPropertyName("size")] public Size? Size { get; set; }
+                [JsonPropertyName("replicas")] public int? Replicas { get; set; }
+                [JsonPropertyName("name")] public string? Name { get; set; }
+            }
+            public sealed class Size { [JsonPropertyName("nodes")] public int? Nodes { get; set; } }
+            public sealed class S
+            {
+                [JsonPropertyName("ready")] public int? Ready { get; set; }
+                [JsonPropertyName("selector")] public string? Selector { get; set; }
+            }
+            """;
+
+    [Fact]
+    public void The_scale_subresource_reads_the_members_it_is_told()
+    {
+        var (diagnostics, sources, _, _) = Run(Scaled("""[ScalePaths(SpecReplicas = ".spec.size.nodes", StatusReplicas = ".status.ready", LabelSelector = ".status.selector")]"""));
+
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        JsonElement scale = Crd(sources, "Thing").GetProperty("spec").GetProperty("versions")[0].GetProperty("subresources").GetProperty("scale");
+        Assert.Equal("""{"specReplicasPath":".spec.size.nodes","statusReplicasPath":".status.ready","labelSelectorPath":".status.selector"}""", scale.GetRawText());
+    }
+
+    [Theory]
+    [InlineData("", "no member is at '.status.replicas'")]
+    [InlineData("""[ScalePaths(StatusReplicas = ".spec.replicas")]""", "'.spec.replicas' is not under .status")]
+    [InlineData("""[ScalePaths(SpecReplicas = ".spec.name", StatusReplicas = ".status.ready")]""", "'.spec.name' is of type string, not integer")]
+    [InlineData("""[ScalePaths(StatusReplicas = ".status.ready", LabelSelector = ".metadata.labels")]""", "'.metadata.labels' is not under .spec nor .status")]
+    [InlineData("""[ScalePaths(SpecReplicas = ".spec.pools[0].nodes", StatusReplicas = ".status.ready")]""", "which the API server does not take here")]
+    public void A_scale_subresource_that_could_not_work_is_refused(string attribute, string why)
+    {
+        var (diagnostics, _, _, _) = Run(Scaled(attribute));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, d => d.Id == "EVKUBE110");
+        Assert.Contains(why, diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Scale_paths_without_the_subresource_are_said()
+        => Assert.Contains(Run(Scaled("[ScalePaths]", "ResourceSubresources.Status")).Diagnostics, d => d.Id == "EVKUBE110");
+
     [Fact]
     public void Several_versions_make_one_crd_with_its_stored_version()
     {
