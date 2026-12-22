@@ -138,6 +138,43 @@ public sealed class CrdInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_leadership_taken_between_two_reads_is_not_missed()
+    {
+        // Fifty handovers, as fast as the installer turns: each term must be applied, or the CRD of a new version waits
+        // for the leadership after it.
+        var leadership = new FakeLeadership(_time);
+        CrdInstaller installer = Installer(leadership);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        leadership.Grant();
+        Task run = installer.RunAsync(stop.Token);
+        await Eventually(() => Applies() == 1, "applied by the first leader");
+        for (int i = 2; i <= 50; i++)
+        {
+            leadership.Grant();
+            await Eventually(() => Applies() >= i, $"applied by the leadership {i}");
+        }
+        await stop.CancelAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task A_role_without_the_right_is_said_as_a_warning_from_the_first_refusal()
+    {
+        var log = new CapturedLog();
+        using KubernetesApi api = _server.CreateClient(o => o with { ReadRetries = 0, Log = log });
+        var installer = new CrdInstaller(api, [Definition()], new CrdInstallerOptions { FieldManager = Manager });
+        for (int i = 0; i < 3; i++)
+        {
+            _server.Inject(FakeFault.Respond(HttpStatusCode.Forbidden, "PATCH", "customresourcedefinitions"));
+        }
+        Task run = installer.RunAsync(Ct);
+        await AdvanceUntil(() => run.IsCompleted, "applied once allowed");
+
+        // Once a minute at most: the next refusals are debug lines.
+        Assert.Single(log.Lines, line => line.Level == Diagnostics.KubernetesLogLevel.Warning && line.Message.Contains("could not be applied (403", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task An_invalid_crd_is_thrown_not_tried_forever()
     {
         _server.Inject(FakeFault.Respond(HttpStatusCode.UnprocessableEntity, "PATCH", "customresourcedefinitions"));

@@ -65,7 +65,7 @@ public sealed class EndToEndRun(KubernetesApi api, EndToEndSettings settings)
             await StepAsync("leader frozen (SIGSTOP): another leads, the old one stops when it wakes", FreezeAsync);
             Console.WriteLine($"PASSED in {Stopwatch.GetElapsedTime(started).TotalSeconds:0} s");
         }
-        catch (Exception e) when (e is EndToEndException or KubernetesApiException or OperationCanceledException or InvalidOperationException or IOException)
+        catch (Exception e) when (e is EndToEndException or KubernetesException or OperationCanceledException or InvalidOperationException or IOException)
         {
             Console.WriteLine($"FAILED: {e.Message}");
             status = 1;
@@ -415,7 +415,7 @@ public sealed class EndToEndRun(KubernetesApi api, EndToEndSettings settings)
                     && await api.GetAsync<V1CustomResourceDefinition>(null, Crd, ct) is null;
             }
         }
-        catch (Exception e) when (e is KubernetesApiException or OperationCanceledException or InvalidOperationException or IOException)
+        catch (Exception e) when (e is KubernetesException or OperationCanceledException or InvalidOperationException or IOException)
         {
             Console.WriteLine($"cleanup failed: {e.Message}");
             clean = false;
@@ -447,7 +447,7 @@ public sealed class EndToEndRun(KubernetesApi api, EndToEndSettings settings)
                 }
             }
         }
-        catch (Exception e) when (e is KubernetesApiException or OperationCanceledException or IOException or HttpRequestException)
+        catch (Exception e) when (e is KubernetesException or OperationCanceledException or IOException or HttpRequestException)
         {
             Console.WriteLine($"  no logs: {e.Message}");
         }

@@ -46,7 +46,7 @@ public sealed class CrdInstaller
     private readonly ILeadership? _leadership;
     private readonly TimeProvider _time;
     private readonly KubernetesLog _log;
-    private long _lastWarning = long.MinValue;
+    private long? _warnedAt;
 
     /// <summary>An installer of CRDs.</summary>
     /// <param name="api">The client.</param>
@@ -96,6 +96,9 @@ public sealed class CrdInstaller
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                // The end before the term: a leadership that replaces this one in between has cancelled the end read, and
+                // its own term is found at the next turn.
+                CancellationToken ended = _leadership?.LeadershipEnded ?? default;
                 LeadershipTerm? term = _leadership?.Term;
                 bool leading = _leadership is null || term is not null;
                 bool done = true;
@@ -130,10 +133,10 @@ public sealed class CrdInstaller
                 if (term is not null)
                 {
                     // Leading, applied, served: the next apply is at the next leadership.
-                    using var ended = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _leadership.LeadershipEnded);
+                    using var over = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ended);
                     try
                     {
-                        await Task.Delay(Timeout.InfiniteTimeSpan, _time, ended.Token).ConfigureAwait(false);
+                        await Task.Delay(Timeout.InfiniteTimeSpan, _time, over.Token).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                     {
@@ -141,7 +144,7 @@ public sealed class CrdInstaller
                 }
                 else
                 {
-                    await _leadership.WaitForLeadershipAsync(cancellationToken).ConfigureAwait(false);
+                    await NextLeadership.WaitAsync(_leadership, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
@@ -170,7 +173,7 @@ public sealed class CrdInstaller
                 Failed($"The CRD {name} could not be applied ({(int)exception.StatusCode} {exception.Reason}); trying again.", exception);
                 return false;
             }
-            catch (HttpRequestException exception)
+            catch (Exception exception) when (exception is not (KubernetesApiException or OutOfMemoryException) && !cancellationToken.IsCancellationRequested)
             {
                 Failed($"The CRD {name} could not be applied ({exception.Message}); trying again.", exception);
                 return false;
@@ -190,7 +193,7 @@ public sealed class CrdInstaller
             {
                 stored = await _api.GetAsync<V1CustomResourceDefinition>(null, name, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is KubernetesApiException or HttpRequestException)
+            catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
             {
                 Failed($"The CRD {name} could not be read ({exception.Message}); trying again.", exception);
                 return false;
@@ -225,10 +228,9 @@ public sealed class CrdInstaller
     /// <summary>A failure that repeats is a warning once a minute, a debug line otherwise.</summary>
     private void Failed(string message, Exception? exception)
     {
-        long now = _time.GetUtcNow().UtcTicks;
-        if (now - _lastWarning >= TimeSpan.TicksPerMinute)
+        if (_warnedAt is not { } warned || _time.GetElapsedTime(warned) >= TimeSpan.FromMinutes(1))
         {
-            _lastWarning = now;
+            _warnedAt = _time.GetTimestamp();
             _log.Warning($"{message}", exception);
         }
         else

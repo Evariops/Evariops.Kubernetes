@@ -71,7 +71,9 @@ public sealed class CertificateSet
     /// <param name="peer">The peer's certificate.</param>
     /// <param name="intermediates">The intermediates the peer sent.</param>
     /// <returns>Whether it is trusted.</returns>
-    public bool Trusts(X509Certificate2? peer, X509Certificate2Collection? intermediates = null)
+    public bool Trusts(X509Certificate2? peer, X509Certificate2Collection? intermediates = null) => Trusts(peer, intermediates, null);
+
+    internal bool Trusts(X509Certificate2? peer, X509Certificate2Collection? intermediates, OidCollection? usages)
     {
         if (peer is null || Authorities.Count == 0)
         {
@@ -85,6 +87,10 @@ public sealed class CertificateSet
         if (intermediates is not null)
         {
             chain.ChainPolicy.ExtraStore.AddRange(intermediates);
+        }
+        foreach (Oid usage in usages ?? [])
+        {
+            chain.ChainPolicy.ApplicationPolicy.Add(usage);
         }
         return chain.Build(peer);
     }
@@ -160,7 +166,8 @@ public sealed class MountedCertificate : IDisposable
 
     /// <summary>
     /// A <see cref="RemoteCertificateValidationCallback"/> for mutual TLS: the peer's certificate chains to one of the
-    /// current authorities. No name is checked.
+    /// current authorities, and is a client's for a server, a server's for a client, when it states its usages. No name
+    /// is checked.
     /// </summary>
     /// <param name="sender">The stream.</param>
     /// <param name="certificate">The peer's certificate.</param>
@@ -182,7 +189,8 @@ public sealed class MountedCertificate : IDisposable
                 intermediates.Add(element.Certificate);
             }
         }
-        return Current.Trusts(certificate as X509Certificate2 ?? X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()), intermediates);
+        return Current.Trusts(certificate as X509Certificate2 ?? X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()), intermediates,
+            chain?.ChainPolicy.ApplicationPolicy);
     }
 
     /// <summary>Stops watching; the current set stays.</summary>

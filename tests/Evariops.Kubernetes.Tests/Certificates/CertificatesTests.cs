@@ -195,6 +195,22 @@ public sealed class MountedCertificateTests : IDisposable
         Assert.Equal(serving.Current.Certificate!.Thumbprint, second);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task A_certificate_for_the_other_side_of_the_handshake_is_refused(bool serverUsage, bool clientUsage)
+    {
+        DateTimeOffset now = TimeProvider.System.GetUtcNow();
+        CertificateAuthority authority = Own(CertificateAuthority.Create("CN=ca", TimeSpan.FromDays(3650), now));
+        var both = new LeafRequest("CN=peer") { DnsNames = ["peer.test"] };
+        // The same certificate on both sides: one of them presents it for what it is not.
+        FakeSecretVolume one = Own(new FakeSecretVolume(Tls(authority.Issue(both with { Server = serverUsage, Client = clientUsage }, now), authority)));
+        var system = new MountedCertificateOptions { Watch = new MountedSecretOptions { Watch = false } };
+        MountedCertificate peer = Own(MountedCertificate.Open(one.Directory, system));
+
+        await Assert.ThrowsAnyAsync<Exception>(() => HandshakeAsync(peer, peer).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
     /// <summary>One mutual TLS handshake over loopback; the thumbprint the client saw.</summary>
     private static async Task<string> HandshakeAsync(MountedCertificate serving, MountedCertificate presenting)
     {
