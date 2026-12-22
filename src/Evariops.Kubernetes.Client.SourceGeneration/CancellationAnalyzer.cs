@@ -56,11 +56,32 @@ public sealed class CancellationAnalyzer : DiagnosticAnalyzer
             context.ReportDiagnostic(Diagnostic.Create(Diagnostics.CancellationSwallowed, clause.CatchKeyword.GetLocation(), caught.Name));
         }
         else if (SymbolEqualityComparer.Default.Equals(caught, exception) && clause.Parent is TryStatementSyntax @try
+            && !CancellationIsDecidedBefore(clause, @try, context.SemanticModel, canceled, context.CancellationToken)
             && AwaitsWithToken(@try.Block, context.SemanticModel, token, context.CancellationToken))
         {
             context.ReportDiagnostic(Diagnostic.Create(Diagnostics.CancellationSwallowed, clause.CatchKeyword.GetLocation(),
                 "the OperationCanceledException of the awaits it covers"));
         }
+    }
+
+    // A catch of OperationCanceledException above this one, with or without a filter, says what becomes of a stop: it is
+    // judged by itself, and the catch of every exception below it is about the failures.
+    private static bool CancellationIsDecidedBefore(CatchClauseSyntax clause, TryStatementSyntax @try, SemanticModel model, INamedTypeSymbol canceled,
+        System.Threading.CancellationToken cancellationToken)
+    {
+        foreach (CatchClauseSyntax earlier in @try.Catches)
+        {
+            if (earlier == clause)
+            {
+                return false;
+            }
+            if (earlier.Declaration is { } declaration
+                && SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(declaration.Type, cancellationToken).Type, canceled))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool CallsThrowIfCancellationRequested(BlockSyntax block)

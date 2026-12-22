@@ -191,6 +191,10 @@ public sealed class UsageAnalyzerTests
                 try { await Task.Delay(1, ct); } catch (OperationCanceledException) { throw; }
                 try { await Task.Delay(1, ct); } catch (Exception e) when (e is not OperationCanceledException) { }
                 try { await Task.Delay(1, ct); } catch (Exception) { ct.ThrowIfCancellationRequested(); }
+                try { await Task.Delay(1, ct); } catch (OperationCanceledException) { throw; } catch (Exception) { }
+                try { await Task.Delay(1, ct); } catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; } catch (Exception) { }
+                try { await Task.Delay(1, ct); } catch (TaskCanceledException) { throw; } /*!*/catch (Exception) { }
+                try { await Task.Delay(1, ct); } /*!*/catch (OperationCanceledException) { } catch (Exception) { }
                 try { await Task.Delay(1); } catch (Exception) { }
                 try { Thread.Sleep(1); ct.ThrowIfCancellationRequested(); } catch (InvalidOperationException) { }
             }
