@@ -1,7 +1,7 @@
 # Lot 06 : Hosting et Testing
 
 > **Hosting** est sain sur ses chemins propres : son code pèse 71 Kio des 17,4 Mio du binaire et rien n'y est quadratique. Ce qui compte :
-> le premier démarrage dort environ 2 s pour une CRD que l'API sert en 26 à 43 ms (HOS-1), un certificat inutilisable laisse le pod « Ready »
+> le premier démarrage dort environ 2 s pour une CRD que l'API sert en 25 à 43 ms (HOS-1), un certificat inutilisable laisse le pod « Ready »
 > (HOS-2), une admission mutante est quadratique en nombre de membres (HOS-3).
 > **Testing** est juste, mais son faux serveur clone tout, balaie tout et resérialise par watch. À moins de quelques centaines d'objets, cela
 > ne se voit pas : la suite du dépôt dure 20 s avant et après mon prototype. À 10 000 objets, une liste vide coûte 0,8 ms et une suppression 20 ms.
@@ -12,7 +12,7 @@ mention AOT. « Prototype » : une copie modifiée hors du dépôt ; rien n'a ch
 
 ## Constats : Hosting
 
-### HOS-1 — Le premier démarrage dort environ 2 s pour une CRD servie en 26 à 43 ms
+### HOS-1 — Le premier démarrage dort environ 2 s pour une CRD servie en 25 à 43 ms
 - **Où** : `src/Evariops.Kubernetes/Operators/CrdInstaller.cs:20` (500 ms), `:89-154` (boucle), `:222-226` (doublement) ;
   `src/Evariops.Kubernetes.Hosting/Operator.cs:347-354` (`AddInformer` ignore le `SchemaGate`)
 - **Gravité** : moyenne     **Chemin** : froid (première installation de la CRD), mais c'est le « ~2,7 s » de `docs/performance.md:49`
@@ -24,7 +24,7 @@ mention AOT. « Prototype » : une copie modifiée hors du dépôt ; rien n'a ch
   | CRD déjà là (redémarrage), machine calme | **204, 206, 250 ms** |
   | CRD absente, machine chargée, code actuel (7 essais alternés) | médiane **1 963 ms** (1 832 à 2 569) |
   | CRD absente, machine chargée, prototype (7 essais alternés) | médiane **736 ms** (526 à 1 829) |
-  | Plancher du serveur : `POST` de la CRD → premier `LIST` en 200 | 26, 26, 25, 43 ms |
+  | Plancher du serveur : `POST` de la CRD → premier `LIST` en 200 | 25, 26, 26, 43 ms |
 
 - **Coût actuel**, lu dans le journal d'un démarrage de 3,1 s :
 
@@ -33,10 +33,10 @@ mention AOT. « Prototype » : une copie modifiée hors du dépôt ; rien n'a ch
   | 0,19 s | l'installeur ne mène pas encore, voit la CRD absente, s'endort **500 ms** |
   | 0,19 s | le bail est pris **3 ms plus tard** ; rien ne réveille l'installeur |
   | 0,71 s | il applique, relit aussitôt : « not established yet » ; `failures` vaut déjà 1, il dort **1 s** |
-  | 1,71 s | la CRD est servie depuis environ 1 s ; la porte s'ouvre enfin |
+  | 1,71 s | la porte s'ouvre ; d'après le plancher, la CRD était servie depuis environ 1 s |
   | 0,19 à 3,1 s | l'informer d'`AddInformer<Greeting>` n'attend pas la porte : 404 en boucle, repli 40, 71, 186, 1 495 ms ; il tombe enfin sur un 429 `Retry-After: 1` et dort encore 1 s |
 
-- **Proposition** (prototype compilé ; les tests de `Evariops.Kubernetes.Tests` passent) :
+- **Proposition** (prototype compilé et mesuré) :
   ```csharp
   if (done) { applied = true; appliedTerm = term; failures = 0; }          // l'apply réussi n'est pas un échec
   ...
