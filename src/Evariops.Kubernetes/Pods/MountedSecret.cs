@@ -168,7 +168,8 @@ public static class MountedSecret
 /// the volume's content at once by repointing its <c>..data</c> link, which the poll (and, sooner, the watcher) sees; the
 /// new content is read whole from its timestamped folder and given to the reader, and only a content the reader takes
 /// replaces the current one. A content that does not read, or that the reader refuses, leaves the last coherent one in
-/// place and is told once; one the reader fails on for another reason is read again at each poll.
+/// place and is told once; one the reader fails on for another reason is read again at each poll, and so is a certificate
+/// not valid yet, which is taken when its time comes.
 /// </summary>
 /// <remarks>
 /// The previous value is not disposed when a new one replaces it: a TLS handshake under way may still use it.
@@ -185,6 +186,7 @@ public sealed class MountedSecret<T> : IDisposable
     private T _current;
     private string _version;
     private string? _refused;
+    private string? _early; // the version not valid yet, said once
     private int _disposed;
 
     private MountedSecret(string directory, Func<MountedSecretContent, T> read, MountedSecretOptions options, MountedSecretContent first, T current)
@@ -291,6 +293,16 @@ public sealed class MountedSecret<T> : IDisposable
             {
                 taken = _read(content);
             }
+            catch (InvalidDataException exception) when (exception.InnerException is NotYetValidException)
+            {
+                // Neither taken nor refused: the same content is right later.
+                if (_early != content.Version)
+                {
+                    _early = content.Version;
+                    _log.Warning($"The mounted volume {Directory} changed to {content.Version}, which is not valid yet: {exception.Message} The content in place ({_version}) is kept until then.");
+                }
+                return false;
+            }
             catch (Exception exception) when (exception is InvalidDataException or CryptographicException or FormatException or ArgumentException or KeyNotFoundException)
             {
                 _refused = content.Version;
@@ -306,6 +318,7 @@ public sealed class MountedSecret<T> : IDisposable
             Volatile.Write(ref _current, taken);
             _version = content.Version;
             _refused = null;
+            _early = null;
             Rotations++;
             _log.Information($"The mounted volume {Directory} changed to {content.Version}; taken.");
         }
@@ -340,3 +353,6 @@ public sealed class MountedSecret<T> : IDisposable
 
     private void OnChange(object sender, FileSystemEventArgs e) => Reload();
 }
+
+/// <summary>The cause of a refusal that time alone lifts: one of the certificates is not valid yet.</summary>
+internal sealed class NotYetValidException(DateTime from) : Exception($"Valid from {from:u}.");

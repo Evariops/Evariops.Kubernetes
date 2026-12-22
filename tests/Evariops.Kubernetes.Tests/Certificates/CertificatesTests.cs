@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Evariops.Kubernetes.Certificates;
+using Evariops.Kubernetes.Diagnostics;
 using Evariops.Kubernetes.Models;
 using Evariops.Kubernetes.Pods;
 using Evariops.Kubernetes.Testing;
@@ -142,6 +143,34 @@ public sealed class MountedCertificateTests : IDisposable
 
         Assert.Equal("CN=one", mounted.Current.Certificate!.Subject);
         Assert.Equal(0, mounted.Rotations);
+    }
+
+    // Refused like a wrong one, it stayed refused once valid: the old certificate was served until it expired.
+    [Fact]
+    public void A_certificate_not_valid_yet_is_taken_once_it_is()
+    {
+        var log = new CapturedLog();
+        CertificateAuthority authority = Own(CertificateAuthority.Create("CN=ca", TimeSpan.FromDays(3650), _time.GetUtcNow()));
+        FakeSecretVolume volume = Own(new FakeSecretVolume(Tls(authority.Issue(new LeafRequest("CN=one"), _time.GetUtcNow()), authority), _time));
+        MountedCertificate mounted = Own(MountedCertificate.Open(volume.Directory, new MountedCertificateOptions
+        {
+            Watch = new MountedSecretOptions { TimeProvider = _time, Watch = false, Log = log },
+        }));
+        DateTimeOffset ahead = _time.GetUtcNow().AddMinutes(10); // the issuer's clock, or this node's
+        PemPair two = authority.Issue(new LeafRequest("CN=two"), ahead);
+        DateTimeOffset valid = X509Certificate2.CreateFromPem(two.CertificatePem).NotBefore;
+        Assert.InRange(valid, _time.GetUtcNow().AddMinutes(1), ahead);
+
+        volume.Write(Tls(two, authority));
+        _time.Advance(valid - _time.GetUtcNow() - TimeSpan.FromSeconds(1));
+        Assert.False(mounted.Reload());
+        Assert.Equal("CN=one", mounted.Current.Certificate!.Subject);
+        // Polled every 10 s meanwhile, and said once.
+        Assert.Single(log.Lines, line => line.Level == KubernetesLogLevel.Warning);
+
+        _time.Advance(TimeSpan.FromSeconds(11));
+        Assert.Equal("CN=two", mounted.Current.Certificate!.Subject);
+        Assert.Equal(1, mounted.Rotations);
     }
 
     [Fact]
