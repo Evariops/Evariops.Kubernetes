@@ -9,6 +9,8 @@
 ## Constats
 
 ### OPE-1 — [BUG] Un délai de plus de 15 min 22 s fait déborder le calcul d'armement du timer : la file tourne à vide et brûle jusqu'à deux cœurs et demi
+
+> **Corrigé depuis** : la durée est convertie par l'horloge (`GetElapsedTime`). L'arrondi à la milliseconde d'OPE-2 n'est pas compris. Test : `A_far_deadline_arms_the_timer_once_on_a_clock_that_counts_nanoseconds`.
 - **Où** : `src/Evariops.Kubernetes/Operators/WorkQueue.cs:454` (`Arm`)
 - **Gravité** : haute     **Chemin** : chaud (le timer se réarme en boucle, sous le verrou de la file)
 - **Preuve** : mesuré, sur `TimeProvider.System`, Linux.
@@ -209,6 +211,8 @@
   le coût ne dépend plus du spec. Garantie intacte : le 409 relit et recompare comme aujourd'hui.
 
 ### OPE-10 — [BUG] `StatusWriter` garde pour toujours ce qu'il a écrit de chaque ressource : personne n'appelle `Forget`
+
+> **Corrigé depuis** : un `EntityRuntime<T>` prévient, à la suppression, les `StatusWriter<T>` créés sur le même client ; ils sont tenus par des références faibles, sans changement d'API publique. Un `StatusWriter` sur un autre client, ou utilisé avec un `Reconciler`, reste à prévenir par l'application : la documentation de `Forget` le dit. Test : `A_status_writer_forgets_a_deleted_resource_and_keeps_the_others`.
 - **Où** : `src/Evariops.Kubernetes/Operators/StatusWriter.cs:92` (`_written`), `:217-219` : « Forgets what was written for a resource that is gone; **the runtime calls it at deletion** »
 - **Gravité** : moyenne     **Chemin** : tiède (croissance lente et sans borne)
 - **Preuve** : lecture (`grep` : aucun appel hors d'un test ; `EntityRuntime` ne connaît pas `StatusWriter` ; ni `samples/AotOperator/GreetingController.cs` ni `docs/guide.md:156` ne l'appellent dans `DeletedAsync`) et mesure : **253 B** par ressource écrite.
@@ -347,12 +351,16 @@
 - **Proposition** : avancer les deux énumérateurs ensemble tant que clé et valeur sont égales, et ne passer à `TryGetValue` qu'à partir de la première paire déplacée. Même réponse, aucune allocation (énumérateurs structs).
 
 ### OPE-22 — [BUG] `ChangeRelay<T>.Pending` lève toujours `NotSupportedException`
+
+> **Corrigé depuis** : le relais compte lui-même les changements reçus que tous les abonnés n'ont pas encore eus. Test : `What_a_slow_subscriber_has_not_had_is_pending`.
 - **Où** : `src/Evariops.Kubernetes/Operators/EdgeSources.cs:160` (canal `SingleReader = true`), `:178` (`Pending => _changes.Reader.Count`)
 - **Gravité** : moyenne (membre public inutilisable, et c'est la seule mesure du retard du relais)     **Chemin** : froid
 - **Preuve** : mesuré, .NET 11 : `ChangeRelay.Pending: NotSupportedException`. Le canal non borné à lecteur unique ne sait pas compter (`Reader.CanCount` est faux). Aucun test ne lit la propriété.
 - **Proposition** : compter soi-même : `Interlocked.Increment` à l'écriture, `Decrement` après la distribution (`Pending` dit alors aussi le changement en cours), plutôt que `SingleReader = false`, qui prend un verrou par changement.
 
 ### OPE-23 — [BUG] Une période d'amortissement nulle n'est pas refusée : le premier retour d'une clé tue un worker
+
+> **Corrigé depuis** : une période nulle ou négative est refusée à la construction quand l'amortissement est actif, et une période plus courte que l'horloge vaut une unité. L'arrêt de tout le runtime par le premier worker mort n'a pas été ajouté. Test : `A_damping_needs_a_period`.
 - **Où** : `src/Evariops.Kubernetes/Operators/WorkQueue.cs:82-92` (le constructeur valide les trois autres options), `:471` (division par `_dampingPeriod`) ; aussi par `ReconcilerOptions.DampingPeriod`
 - **Gravité** : basse (mauvaise configuration)     **Chemin** : froid
 - **Preuve** : mesuré : `DivideByZeroException` sortie de `TryTake` ; dans un `EntityRuntime`, une passe, puis `RunAsync` en faute une fois **tous** les workers morts, la clé perdue. Avec du travail réparti, les premiers meurent en silence : `WhenAll` attend les autres.

@@ -43,6 +43,8 @@ compilation par paliers. « Variante » désigne un prototype compilé dans une 
 - **Proposition** : `InitialHttp2StreamWindowSize = 1 << 20` dans `CreateHandler`. C'est un crédit, pas une allocation. Une ligne.
 
 ### CLI-3 — [BUG] Un appelant annulé dans le limiteur de débit garde son jeton
+
+> **Corrigé depuis** : `TokenBucket.WaitAsync` rend le jeton quand l'attente est annulée, et la requête passe par lui. Test : `A_request_cancelled_in_the_rate_limiter_gives_its_token_back`.
 - **Où** : `src/Evariops.Kubernetes.Client/KubernetesApi.cs:300` et `:308`, `Internal/TokenBucket.cs:42`
 - **Gravité** : moyenne     **Chemin** : tiède (dès que le limiteur retient)
 - **Preuve** : mesuré à l'horloge manuelle : 100 attentes annulées, et l'appelant suivant attend **5 050 ms** au lieu de 50.

@@ -15,6 +15,8 @@ retrouvés à chaque passage, sont retenus. Les optimisations ont été essayée
 ## Constats
 
 ### GEN-1 — `[BUG]` Un manifeste comparé à lui-même est déclaré en dérive quand un nom se répète dans un tableau à clé
+
+> **Corrigé depuis** : `volumeMounts` s'apparie par `mountPath`, et la n-ième occurrence d'une clé répétée avec la n-ième de l'autre côté. Test : `A_name_repeated_in_a_keyed_list_is_no_difference_and_a_change_of_one_of_them_is_a_single_one`.
 - **Où** : `src/Evariops.Kubernetes/Manifests/CrdComparison.cs:403-408` (`KeyOf`), `452-486` (`Keyed`, `Find`)
 - **Gravité** : haute     **Chemin** : froid
 - **Preuve** : mesuré (sonde). `volumeMounts` est apparié par `name`, or Kubernetes l'apparie par `mountPath` : monter deux fois le même volume avec
@@ -31,6 +33,8 @@ retrouvés à chaque passage, sont retenus. Les optimisations ont été essayée
   `Dictionary<(string Id, int Rang), SimdJsonElement>` donne les deux, et supprime du même coup GEN-8.
 
 ### GEN-2 — `[BUG]` `IgnoreDescriptions` ignore aussi un membre qui s'appelle `description`
+
+> **Corrigé depuis** : seule une `description` qui est un texte est ignorée. Test : `A_member_called_description_is_compared_when_the_descriptions_are_not`.
 - **Où** : `src/Evariops.Kubernetes/Manifests/CrdComparison.cs:410-415`, utilisé par `Alternatives` (`307`), donc par `Breaking`
 - **Gravité** : moyenne     **Chemin** : froid
 - **Preuve** : mesuré (sonde). `properties.description` passe de `string` à `integer` : 1 différence par défaut, **0** avec

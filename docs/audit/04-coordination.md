@@ -72,6 +72,8 @@
   au lieu de rendre un `byte[]`.
 
 ### COO-4 — [BUG] Un certificat monté dont la validité commence quelques secondes plus tard est refusé pour toujours
+
+> **Corrigé depuis** : un certificat, ou sa chaîne, qui n'est pas encore valide n'est plus refusé : il est relu à chaque sondage, dit une seule fois dans le journal, et pris dès qu'il est valide. Test : `A_certificate_not_valid_yet_is_taken_once_it_is`.
 - **Où** : `src/Evariops.Kubernetes/Pods/MountedSecret.cs:286` et `:296` (version refusée mémorisée),
   `src/Evariops.Kubernetes/Certificates/MountedCertificate.cs:246` (`Trusts` juge à l'instant présent)
 - **Gravité** : moyenne (rare, mais panne différée et muette)     **Chemin** : froid

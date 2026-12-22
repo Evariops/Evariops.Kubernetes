@@ -53,6 +53,8 @@ mention AOT. « Prototype » : une copie modifiée hors du dépôt ; rien n'a ch
   Suite `Evariops.Kubernetes.Tests` avec ce prototype : 496 tests, 0 échec, 3 ignorés, comme avant. Garantie à garder : seul le leader applique.
 
 ### HOS-2 — [BUG] Un certificat de webhook absent ou invalide laisse le pod « Ready »
+
+> **Corrigé depuis** : par la sonde plutôt que par un échec au démarrage, pour qu'un opérateur qui émet son propre certificat puisse démarrer : `/readyz` porte une ligne `serving-certificate`, `Unhealthy` avec la raison tant que le certificat ne s'ouvre pas. La raison est écrite une fois dans le journal, et le pod devient prêt sans redémarrage dès que le Secret est bon. Test : `Without_a_certificate_that_opens_the_pod_is_not_ready_says_why_and_serves_as_soon_as_it_has_one`.
 - **Où** : `src/Evariops.Kubernetes.Hosting/Webhooks.cs:217` (singleton paresseux), `:223-230` (résolu dans `OnConnection`)
 - **Gravité** : moyenne (rare, mais avec `failurePolicy: Fail` les écritures sont refusées pendant que le déploiement avance)     **Chemin** : froid
 - **Preuve** : reproduit avec `AotOperator` en AOT
@@ -127,6 +129,8 @@ mention AOT. « Prototype » : une copie modifiée hors du dépôt ; rien n'a ch
   pendant la lecture, pour un corps sans longueur annoncée. Au passage, poser `Response.ContentLength = review.Length` évite le mode `chunked` (lecture).
 
 ### HOS-5 — [BUG] Le niveau de journal par catégorie est ignoré, et chaque message désactivé paie un hachage
+
+> **Corrigé depuis** : `IKubernetesLog.IsEnabled(level, category)`, une méthode par défaut qui ne casse aucune implémentation, est ce que `KubernetesLog` interroge. Le hachage par message désactivé reste. Test : `A_category_has_its_own_level`.
 - **Où** : `src/Evariops.Kubernetes.Hosting/Logging.cs:25` (`IsEnabled` interroge toujours `"Evariops.Kubernetes"`), `:43` (`GetOrAdd`) ;
   origine : `src/Evariops.Kubernetes.Client/Diagnostics/IKubernetesLog.cs:36` (`IsEnabled` n'a pas de catégorie)
 - **Gravité** : moyenne (correction), basse (coût)     **Chemin** : chaud (chaque message de niveau désactivé)
@@ -214,6 +218,8 @@ Deux points situent l'enjeu. La suite `Evariops.Kubernetes.Tests` dure 20,1 s av
 Les constats qui suivent ne valent donc que pour des tests de volume, ce qu'un opérateur de milliers d'objets doit pouvoir écrire.
 
 ### TST-1 — [BUG] Une liste paginée perd ou répète des objets quand un namespace en préfixe un autre
+
+> **Corrigé depuis** : les objets sont dans l'ordre d'etcd, par `namespace/nom`. Même résultat qu'un vrai API server 1.38.0, pour des pages de 1, 2, 3 et 500. Test : `Every_object_is_on_one_page_when_a_namespace_starts_as_another`.
 - **Où** : `src/Evariops.Kubernetes.Testing/FakeApiServer.Handlers.cs:124-128` (compare `ns + "/" + name`), contre l'ordre de
   `src/Evariops.Kubernetes.Testing/FakeTypes.cs:170-182` (namespace, puis nom)
 - **Gravité** : moyenne (résultat faux ; demande un `Limit` explicite ou plus d'objets qu'une page, 500 par défaut)     **Chemin** : tiède
@@ -314,6 +320,8 @@ Les constats qui suivent ne valent donc que pour des tests de volume, ce qu'un o
   `ofPatch.Contains` ; sortir `[.. order]` de la boucle.
 
 ### TST-9 — [BUG] Un sélecteur de labels mal formé lève une exception .NET au lieu d'un 400
+
+> **Corrigé depuis** : 400 `BadRequest`, virgule finale comprise, comme le vrai API server 1.38.0. Test : `A_malformed_label_selector_is_a_bad_request`.
 - **Où** : `src/Evariops.Kubernetes.Testing/Internal/Selectors.cs:32-34` ; `src/Evariops.Kubernetes.Testing/FakeApiServer.Handlers.cs:48` (n'attrape que `JsonException`)
 - **Gravité** : basse     **Chemin** : froid
 - **Preuve** : reproduit par `ListAsync` : `"a=b, "` → `IndexOutOfRangeException` ; `"a in b"` et `"=x"` → `FormatException`
@@ -321,6 +329,8 @@ Les constats qui suivent ne valent donc que pour des tests de volume, ce qu'un o
 - **Proposition** : `if (i >= text.Length) break;` après `SkipSpaces`, et `catch (FormatException e)` → `StatusResult(BadRequest, …)`.
 
 ### TST-10 — [BUG] Sous concurrence, une requête peut consommer la faute destinée à une autre
+
+> **Corrigé depuis** : la faute est regardée et prise sous le verrou. Test : `A_fault_is_taken_by_a_request_it_matches_and_no_other` (20 000 tours).
 - **Où** : `src/Evariops.Kubernetes.Testing/FakeApiServer.cs:282-285` (`TryPeek`, puis `TryDequeue`, sans verrou)
 - **Gravité** : basse     **Chemin** : froid
 - **Preuve** : reproduit : trois GET simultanés, une faute pour GET puis une pour DELETE : dans **14 tours sur 3 000**, un GET a pris celle du DELETE
