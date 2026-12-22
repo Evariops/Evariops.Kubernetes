@@ -4,7 +4,7 @@ name: CI
 # required check, aggregates them: the budget from push to gate is 5 minutes at the 90th percentile. The merge queue
 # adds what is too slow for a pull request (arm64, Windows). A published release runs everything again on its tag,
 # without any cache, then publishes the four packages (section 6.7, D13): a pre-release to GitHub Packages, a version
-# to nuget.org.
+# to nuget.org; and gives the release its packages, their bill of materials and the attestation of where they come from.
 #
 # Nothing here reads a secret, and nothing writes to the repository: only the publish jobs raise a permission.
 
@@ -24,6 +24,12 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# bash named, and not left to the runner: it then stops at the first failure of a pipe too. Without it, a step such as
+# `check.sh | tee` passes whatever check.sh found.
+defaults:
+  run:
+    shell: bash
 
 env:
   DOTNET_NOLOGO: "1"
@@ -78,7 +84,7 @@ jobs:
 
       # CI mirror of the local prek hooks: local hooks can be bypassed.
       - name: prek run --all-files
-        run: pipx run prek run --all-files
+        run: pipx run prek==0.6.1 run --all-files
 
       # Version matches the zizmor-pre-commit rev in .pre-commit-config.yaml.
       - name: zizmor (pedantic)
@@ -177,8 +183,13 @@ jobs:
           FRAMEWORK: ${{ matrix.framework }}
         run: |
           set -euo pipefail
-          dotnet test --project tests/Evariops.Kubernetes.Client.Tests -c Release --no-build -f "$FRAMEWORK"
-          dotnet test --project tests/Evariops.Kubernetes.Tests -c Release --no-build -f "$FRAMEWORK"
+          # The coverage of the engine, at least 90 % of each of its folders, is counted once (PLAN section 6.4).
+          if [[ "$FRAMEWORK" == net11.0 ]]; then
+            tools/coverage/check.sh "$FRAMEWORK" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            dotnet test --project tests/Evariops.Kubernetes.Client.Tests -c Release --no-build -f "$FRAMEWORK"
+            dotnet test --project tests/Evariops.Kubernetes.Tests -c Release --no-build -f "$FRAMEWORK"
+          fi
           dotnet test --project tests/Evariops.Kubernetes.Allocations.Tests -c Release --no-build -f "$FRAMEWORK"
           dotnet test --project tests/Evariops.Kubernetes.Hosting.Tests -c Release --no-build -f "$FRAMEWORK"
           if [[ "$FRAMEWORK" == net10.0 ]]; then
@@ -356,6 +367,56 @@ jobs:
             echo "::error::a needed job failed"
             exit 1
           fi
+
+  # Where the packages come from and what they hold: a signed statement that this run built these files from this commit,
+  # and the bill of materials of the libraries, both kept by GitHub (`gh attestation verify <file> --repo <repository>`).
+  # The files go to the release as well: nuget.org adds its own signature to a package, whose digest is then another.
+  provenance:
+    name: attest the packages
+    needs: gate
+    if: github.event_name == 'release'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # attach the packages and the bill of materials to the release
+      id-token: write # the identity the attestations are signed with
+      attestations: write # store the attestations
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+
+      # From the lock files of src: what the libraries are built with, to the last transitive package.
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: src
+          format: spdx-json
+          output-file: packages/sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Attest the build
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: packages/*.nupkg
+
+      - name: Attest the bill of materials
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: packages/*.nupkg
+          sbom-path: packages/sbom.spdx.json
+
+      - name: Attach them to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" packages/*.nupkg packages/sbom.spdx.json --clobber
 
   # A published pre-release (v0.1.0-preview.N) goes to the organisation's GitHub Packages, once the gate has passed.
   # GitHub Packages has no trusted publishing: the credential is the run's own token, which ends with the run.

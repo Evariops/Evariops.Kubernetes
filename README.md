@@ -96,7 +96,8 @@ in a variable of the application's choosing, or the suite skips. The active kube
 dotnet build Evariops.Kubernetes.slnx -c Release
 dotnet test --project tests/Evariops.Kubernetes.Client.Tests -c Release
 dotnet test --project tests/Evariops.Kubernetes.Contract.Tests -c Release   # fake + real API servers (tools/apiserver)
-tools/aot/check.sh net11.0                                                  # Native AOT: publish, replay the contract, measure
+tools/coverage/check.sh                                                     # the lines the unit tests run, 90 % of the engine at least
+tools/aot/check.sh net11.0                                                  # Native AOT: publish, replay the contract, compare the sizes
 tools/packaging/check.sh && tools/packaging/consume.sh                      # what a consumer gets, under SDK 10 and 11
 tools/evprof/pack-local.sh && dotnet evprof run samples/AotAgent --aot -f net11.0 -- <kubeconfig>   # profile (evprof)
 ```
@@ -109,6 +110,8 @@ without a kubelet. Nothing in this repository reads or writes `~/.kube`: every t
 
 The repository is public, and `main` is protected by a merge queue: a pull request's checks run in 5 minutes, and the
 queue adds the slower ones (arm64, Windows) before anything reaches `main`.
+
+Security: how to report a vulnerability, and how to check where a package comes from, is in [SECURITY.md](SECURITY.md).
 
 ## License
 

@@ -126,6 +126,17 @@ The helpers of `Testing.Cluster` are the waits and actions such suites keep rewr
 | `ArgoCdSyncGuard.SuspendAsync` | Suspends an Argo CD Application's auto-sync, and puts it back as it was on dispose. |
 | `KubernetesApi.ExecAsync`, `EvictAsync` | In the client: a command in a container (WebSocket, `v5.channel.k8s.io`), an eviction. |
 
+### This repository's chaos
+
+`ChaosTests` restarts, kills and freezes an API server of its own under two caches, two candidates to a lease and a writer
+that never stops. After each round, the caches must hold what the server lists, one candidate must lead, and at no time may
+two have led. A pull request runs one round, the nightly 150; the seed of a run is in its output:
+
+```sh
+EVARIOPS_K8S_VERSIONS=v1.38.0 EVARIOPS_CHAOS_ROUNDS=20 EVARIOPS_CHAOS_SEED=1728218667 \
+  dotnet test --project tests/Evariops.Kubernetes.Contract.Tests -c Release --filter-class "*ChaosTests"
+```
+
 ### This repository's end-to-end tests
 
 `samples/AotOperator` runs on a real cluster through `tools/e2e/run.sh`, against the image a pull request labelled

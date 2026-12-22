@@ -99,7 +99,7 @@ What they explain:
 
 ```sh
 dotnet test --project tests/Evariops.Kubernetes.Allocations.Tests -c Release     # the budgets
-tools/aot/check.sh net11.0                                                       # binary sizes, first answer, contract, operator smoke
+tools/aot/check.sh net11.0                                                       # binary sizes (tools/aot/sizes.txt, +10 % at most), first answer, contract, operator smoke
 bench/profiles/check.sh                                                          # the profiles against their references (bench/profiles/README.md)
 ```
 
