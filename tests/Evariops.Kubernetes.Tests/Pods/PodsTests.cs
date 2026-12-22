@@ -254,6 +254,25 @@ public sealed class MountedSecretTests : IDisposable
         Assert.Equal(1, mounted.Rotations);
     }
 
+    // On the thread of the poll, it would end the process.
+    [Fact]
+    public void A_reader_that_fails_leaves_the_last_coherent_content_and_is_tried_again()
+    {
+        FakeSecretVolume volume = Volume(("port", "8080"));
+        bool broken = false;
+        MountedSecret<string> mounted = Own(MountedSecret<string>.Open(volume.Directory,
+            content => broken ? throw new InvalidOperationException("the parser's own failure") : content.GetString("port"), Polled));
+
+        volume.Write(Entries(("port", "9090")));
+        broken = true;
+        _time.Advance(TimeSpan.FromSeconds(10));
+        Assert.Equal("8080", mounted.Current);
+
+        broken = false;
+        _time.Advance(TimeSpan.FromSeconds(10));
+        Assert.Equal("9090", mounted.Current);
+    }
+
     [Fact]
     public void A_refused_first_content_fails_the_open()
     {

@@ -163,6 +163,75 @@ public sealed class ProbeTests : IDisposable
         public ValueTask<ReconcileResult> ReconcileAsync(Gadget entity, ReconcileContext context) => new(ReconcileResult.Done);
     }
 
+    private sealed class Held : IEntityController<Gadget>
+    {
+        public SemaphoreSlim Entered { get; } = new(0);
+
+        public SemaphoreSlim Release { get; } = new(0);
+
+        public async ValueTask<ReconcileResult> ReconcileAsync(Gadget entity, ReconcileContext context)
+        {
+            Entered.Release();
+            await Release.WaitAsync(context.CancellationToken);
+            return ReconcileResult.Done;
+        }
+    }
+
+    // What an alert reads: a pass that hangs, and a kind whose passes no longer succeed. Nothing from a replica that does
+    // not lead: its silence is no fault.
+    [Fact]
+    public async Task The_gauges_tell_a_pass_that_hangs_and_the_time_since_a_success()
+    {
+        var gauges = new Dictionary<string, double>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Name.StartsWith("k8s.operator.reconcile.", StringComparison.Ordinal) && instrument.IsObservable)
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<double>((instrument, value, _, _) => gauges[instrument.Name] = value);
+        listener.Start();
+        Dictionary<string, double> Read()
+        {
+            gauges.Clear();
+            listener.RecordObservableInstruments();
+            return gauges;
+        }
+
+        var controller = new Held();
+        var leadership = new FakeLeadership();
+        await using var runtime = new EntityRuntime<Gadget>(_api, controller, leadership: leadership);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        Task run = runtime.RunAsync(stop.Token);
+        await _api.CreateAsync(new Gadget { Metadata = new() { Name = "a", Namespace = "shop" } }, cancellationToken: Ct);
+        for (int i = 0; i < 500 && runtime.Queue.Depth == 0; i++)
+        {
+            await Task.Delay(10, Ct);
+        }
+        _time.Advance(TimeSpan.FromSeconds(30));
+        Assert.DoesNotContain("k8s.operator.reconcile.since_success", Read().Keys);
+
+        leadership.Grant();
+        await controller.Entered.WaitAsync(Ct);
+        _time.Advance(TimeSpan.FromSeconds(40));
+        Assert.Equal((40, 40), (Read()["k8s.operator.reconcile.oldest"], gauges["k8s.operator.reconcile.since_success"]));
+
+        controller.Release.Release(100);
+        for (int i = 0; i < 500 && runtime.Queue.InFlight != 0; i++)
+        {
+            await Task.Delay(10, Ct);
+        }
+        await Task.Delay(50, Ct);
+        _time.Advance(TimeSpan.FromSeconds(5));
+        Assert.Equal((0, 5), (Read()["k8s.operator.reconcile.oldest"], gauges["k8s.operator.reconcile.since_success"]));
+
+        await stop.CancelAsync();
+        await run;
+        Assert.Empty(Read());
+    }
+
     [Fact]
     public async Task A_running_runtime_reports_its_queue_and_its_probes()
     {

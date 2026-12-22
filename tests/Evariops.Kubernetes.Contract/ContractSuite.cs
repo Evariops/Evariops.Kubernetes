@@ -54,6 +54,7 @@ public static partial class ContractSuite
         new("a cluster-scoped resource lives outside namespaces", ContractTarget.Both, ClusterScoped),
         new("an unknown namespace's object is not found", ContractTarget.RealOnly, UnknownNamespace),
         new("a lease keeps an empty holder, its microseconds and its creation time", ContractTarget.Both, LeaseFields),
+        new("an access review answers for a user and all their groups", ContractTarget.RealOnly, AccessReview),
         new("a replace that changes nothing keeps the version, so each renewal moves renewTime", ContractTarget.RealOnly, UnchangedReplace),
         new("an elector leads, renews, and hands the lease over on release", ContractTarget.Both, ElectorRelease),
         new("an elector takes a lease whose holder went silent", ContractTarget.Both, ElectorTakeover),
@@ -377,6 +378,22 @@ public static partial class ContractSuite
         Check.Equal(updated!.Metadata!.ResourceVersion, same?.Metadata?.ResourceVersion, "no write when nothing changed");
         Check.True(await c.Api.OptimisticUpdateAsync<V1ConfigMap>(c.Namespace, "missing", _ => { }, cancellationToken: c.CancellationToken) is null,
             "null for a missing object");
+    }
+
+    // What stands in for impersonating several groups (docs/guide.md).
+    private static async Task AccessReview(ContractContext c)
+    {
+        V1SubjectAccessReview Review(params string[] groups) => new()
+        {
+            Spec = new V1SubjectAccessReviewSpec
+            {
+                User = "someone",
+                Groups = [.. groups],
+                ResourceAttributes = new V1ResourceAttributes { Group = "apps", Resource = "deployments", Verb = "patch", Namespace = c.Namespace, Name = "d" },
+            },
+        };
+        Check.True((await c.Api.CreateAsync(Review("developers", "system:masters"), cancellationToken: c.CancellationToken)).Status?.Allowed == true, "allowed by the second group");
+        Check.True((await c.Api.CreateAsync(Review("developers", "operators"), cancellationToken: c.CancellationToken)).Status?.Allowed == false, "refused to groups without the right");
     }
 
     private static async Task PartialModel(ContractContext c)

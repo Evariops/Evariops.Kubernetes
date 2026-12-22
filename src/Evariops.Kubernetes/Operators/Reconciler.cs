@@ -127,6 +127,7 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
     private static readonly int Causes = Enum.GetValues<EdgeCause>().Length;
 
     private readonly ConcurrentDictionary<TKey, KeyState> _keys = new();
+    private readonly Progress _progress;
     private readonly long[] _passesByCause = new long[Causes];
     private readonly List<IEdgeSource<TKey>> _sources = [];
     private readonly TimeProvider _time;
@@ -145,6 +146,7 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
         Options = options ?? ReconcilerOptions.Default;
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(Options.PassTimeout, TimeSpan.Zero, nameof(options));
         _time = Options.TimeProvider;
+        _progress = new Progress(_time);
         _log = new KubernetesLog(Options.Log, "Evariops.Kubernetes.Reconcilers");
         _lastSweep = _time.GetTimestamp();
         Queue = new WorkQueue<TKey>(new WorkQueueOptions
@@ -229,6 +231,10 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
 
     TimeSpan IQueueGauge.OldestWaiting => Queue.OldestWaiting;
 
+    TimeSpan IQueueGauge.OldestInFlight => Queue.OldestInFlight;
+
+    TimeSpan? IQueueGauge.SinceSuccess => _keys.IsEmpty || Options.Leadership is { IsLeader: false } ? null : _progress.Elapsed;
+
     /// <summary>
     /// Runs the workers and the sources until cancelled. Under a leadership, the workers wait while this process does
     /// not lead; the sources run anyway, and the queue stays warm for the takeover.
@@ -253,6 +259,7 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
                 }
             }
             _log.Information($"The reconciler {Name} runs, {Options.Workers} workers.");
+            _progress.Mark();
             var workers = new Task[Options.Workers];
             for (int i = 0; i < workers.Length; i++)
             {
@@ -266,6 +273,7 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
             {
                 subscription.Dispose();
             }
+            _progress.Stop();
             OperatorTelemetry.Untrack(this);
         }
     }
@@ -289,6 +297,7 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
                         (_, CancellationToken ended) = await NextLeadership.WaitAsync(leadership, cancellationToken).ConfigureAwait(false);
                         term?.Dispose();
                         term = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ended);
+                        _progress.Mark();
                     }
                     key = await Queue.GetAsync(cancellationToken).ConfigureAwait(false);
                 }
@@ -344,6 +353,7 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
             (requeue, held) = await BodyAsync(key, state, cause, pass, bounded).ConfigureAwait(false);
             state.Failures = 0;
             success = true;
+            _progress.Mark();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

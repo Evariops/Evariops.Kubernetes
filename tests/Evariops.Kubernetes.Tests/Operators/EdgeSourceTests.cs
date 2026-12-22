@@ -115,6 +115,49 @@ public sealed class EdgeSourceTests : IDisposable
         Assert.Equal(4, wakes.Count);
     }
 
+    // On a timer's thread, an exception ends the process.
+    [Fact]
+    public void A_resync_that_fails_is_logged_and_the_next_one_runs()
+    {
+        var time = new ManualTimeProvider();
+        var log = new CapturedLog();
+        var wakes = new List<string>();
+        int calls = 0;
+        using IDisposable subscription = new ResyncEdgeSource<string>(keys =>
+        {
+            if (++calls == 1)
+            {
+                throw new InvalidOperationException("the cache is not there yet");
+            }
+            keys.Add("a");
+        }, TimeSpan.FromSeconds(30), time, log).Subscribe((key, _, _) => wakes.Add(key));
+
+        time.Advance(TimeSpan.FromSeconds(30));
+        Assert.Equal(1, log.Count(KubernetesLogLevel.Error));
+        Assert.Empty(wakes);
+        time.Advance(TimeSpan.FromSeconds(30));
+        Assert.Equal(["a"], wakes);
+    }
+
+    [Fact]
+    public async Task A_resync_slower_than_its_period_does_not_pile_up()
+    {
+        using var release = new SemaphoreSlim(0);
+        int entered = 0;
+        using IDisposable subscription = new ResyncEdgeSource<string>(_ =>
+        {
+            Interlocked.Increment(ref entered);
+            release.Wait(Ct);
+        }, TimeSpan.FromMilliseconds(5)).Subscribe((_, _, _) => { });
+
+        await WaitUntil(() => Volatile.Read(ref entered) == 1);
+        await Task.Delay(100, Ct);
+        Assert.Equal(1, Volatile.Read(ref entered));
+        release.Release(int.MaxValue / 2);
+        // The next period is its own: nothing was queued behind the slow one.
+        await WaitUntil(() => Volatile.Read(ref entered) > 1);
+    }
+
     [Fact]
     public async Task A_relay_serves_its_subscribers_in_order_off_the_watch_and_a_thrower_alone_is_lost()
     {

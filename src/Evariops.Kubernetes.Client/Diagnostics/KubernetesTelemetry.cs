@@ -43,25 +43,27 @@ public static class KubernetesTelemetry
 
     internal static void Untrack(IInformerHealth informer) => s_informers.TryRemove(informer, out _);
 
-    private static List<Measurement<double>> Staleness()
+    private static List<Measurement<double>> Staleness() => Measure(static i => i.SinceLastObserved?.TotalSeconds, Math.Max);
+
+    private static List<Measurement<int>> Unreadable() => Measure<int>(static i => i.Unreadable, static (a, b) => a + b);
+
+    // One measurement per resource: two informers of one (one per namespace, say) would otherwise give two series with the
+    // same tags, which an exporter keeps one of, or refuses.
+    private static List<Measurement<TValue>> Measure<TValue>(Func<IInformerHealth, TValue?> read, Func<TValue, TValue, TValue> combine)
+        where TValue : struct
     {
-        var measurements = new List<Measurement<double>>(s_informers.Count);
+        var resources = new Dictionary<string, TValue>(StringComparer.Ordinal);
         foreach (KeyValuePair<IInformerHealth, byte> pair in s_informers)
         {
-            if (pair.Key.SinceLastObserved is { } since)
+            if (read(pair.Key) is { } value)
             {
-                measurements.Add(new Measurement<double>(since.TotalSeconds, new KeyValuePair<string, object?>("k8s.resource", pair.Key.Resource)));
+                resources[pair.Key.Resource] = resources.TryGetValue(pair.Key.Resource, out TValue seen) ? combine(seen, value) : value;
             }
         }
-        return measurements;
-    }
-
-    private static List<Measurement<int>> Unreadable()
-    {
-        var measurements = new List<Measurement<int>>(s_informers.Count);
-        foreach (KeyValuePair<IInformerHealth, byte> pair in s_informers)
+        var measurements = new List<Measurement<TValue>>(resources.Count);
+        foreach (KeyValuePair<string, TValue> resource in resources)
         {
-            measurements.Add(new Measurement<int>(pair.Key.Unreadable, new KeyValuePair<string, object?>("k8s.resource", pair.Key.Resource)));
+            measurements.Add(new Measurement<TValue>(resource.Value, new KeyValuePair<string, object?>("k8s.resource", resource.Key)));
         }
         return measurements;
     }

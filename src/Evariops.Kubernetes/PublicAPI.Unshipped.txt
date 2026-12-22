@@ -1060,7 +1060,7 @@ Evariops.Kubernetes.Operators.ReconcilerOptions.Workers.get -> int
 Evariops.Kubernetes.Operators.ReconcilerOptions.Workers.init -> void
 Evariops.Kubernetes.Operators.ResourceChangeFilter<T>
 Evariops.Kubernetes.Operators.ResyncEdgeSource<TKey>
-Evariops.Kubernetes.Operators.ResyncEdgeSource<TKey>.ResyncEdgeSource(System.Action<System.Collections.Generic.List<TKey>!>! keys, System.TimeSpan period, System.TimeProvider? time = null) -> void
+Evariops.Kubernetes.Operators.ResyncEdgeSource<TKey>.ResyncEdgeSource(System.Action<System.Collections.Generic.List<TKey>!>! keys, System.TimeSpan period, System.TimeProvider? time = null, Evariops.Kubernetes.Diagnostics.IKubernetesLog? log = null) -> void
 Evariops.Kubernetes.Operators.ResyncEdgeSource<TKey>.Subscribe(Evariops.Kubernetes.Operators.Wake<TKey>! wake) -> System.IDisposable!
 Evariops.Kubernetes.Operators.SchemaGate
 Evariops.Kubernetes.Operators.SchemaGate.IsOpen.get -> bool

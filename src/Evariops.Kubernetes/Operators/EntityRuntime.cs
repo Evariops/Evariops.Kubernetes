@@ -103,6 +103,7 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
     private readonly string _kind;
     private readonly List<IOwnedWatch> _owned = [];
     private ResourceInformer<T>? _informer;
+    private readonly Progress _progress;
     private long _passes;
     private int _running;
 
@@ -137,6 +138,7 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
         _finalizer = finalizer;
         _leadership = leadership;
         _time = api.Options.TimeProvider;
+        _progress = new Progress(_time);
         _kind = T.Descriptor.Kind;
         _log = new KubernetesLog(api.Options.Log, "Evariops.Kubernetes.Operators");
         Queue = new WorkQueue<ResourceKey>(Options.Queue with { TimeProvider = _time });
@@ -190,6 +192,10 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
     int IQueueGauge.InFlight => Queue.InFlight;
 
     TimeSpan IQueueGauge.OldestWaiting => Queue.OldestWaiting;
+
+    TimeSpan IQueueGauge.OldestInFlight => Queue.OldestInFlight;
+
+    TimeSpan? IQueueGauge.SinceSuccess => _lastSeen.IsEmpty ? null : _progress.Elapsed;
 
     /// <summary>Queues a resource from outside its watch: a child's change routed to its parent.</summary>
     /// <param name="key">The resource's key.</param>
@@ -261,6 +267,7 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
             using (linked)
             {
                 _log.Information($"The runtime of {_kind} runs, {Options.Workers} workers.");
+                _progress.Mark();
                 var workers = new Task[Options.Workers];
                 for (int i = 0; i < workers.Length; i++)
                 {
@@ -274,6 +281,7 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
         }
         finally
         {
+            _progress.Stop();
             OperatorTelemetry.Untrack(this);
             foreach (IOwnedWatch owned in _owned)
             {
@@ -423,7 +431,11 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
                     new TagList { { "k8s.kind", _kind }, { "k8s.reconcile.outcome", outcome } });
             }
             Queue.Done(key, success);
-            if (!success)
+            if (success)
+            {
+                _progress.Mark();
+            }
+            else
             {
                 Queue.AddWithBackoff(key);
             }
@@ -620,13 +632,20 @@ internal static class OperatorTelemetry
     private static readonly ConcurrentDictionary<IQueueGauge, byte> s_queues = new();
 
     internal static readonly System.Diagnostics.Metrics.ObservableGauge<int> QueueDepth = KubernetesTelemetry.Meter.CreateObservableGauge(
-        "k8s.operator.queue.depth", () => Measure(static q => q.Depth, static (a, b) => a + b), "{key}", "Keys waiting in the runtimes' queues, by kind.");
+        "k8s.operator.queue.depth", () => Measure<int>(static q => q.Depth, static (a, b) => a + b), "{key}", "Keys waiting in the runtimes' queues, by kind.");
 
     internal static readonly System.Diagnostics.Metrics.ObservableGauge<int> QueueInFlight = KubernetesTelemetry.Meter.CreateObservableGauge(
-        "k8s.operator.queue.in_flight", () => Measure(static q => q.InFlight, static (a, b) => a + b), "{key}", "Passes in flight in the runtimes, by kind.");
+        "k8s.operator.queue.in_flight", () => Measure<int>(static q => q.InFlight, static (a, b) => a + b), "{key}", "Passes in flight in the runtimes, by kind.");
 
     internal static readonly System.Diagnostics.Metrics.ObservableGauge<double> QueueOldest = KubernetesTelemetry.Meter.CreateObservableGauge(
-        "k8s.operator.queue.oldest", () => Measure(static q => q.OldestWaiting.TotalSeconds, Math.Max), "s", "Age of the oldest key waiting in the runtimes' queues, by kind.");
+        "k8s.operator.queue.oldest", () => Measure<double>(static q => q.OldestWaiting.TotalSeconds, Math.Max), "s", "Age of the oldest key waiting in the runtimes' queues, by kind.");
+
+    internal static readonly System.Diagnostics.Metrics.ObservableGauge<double> PassOldest = KubernetesTelemetry.Meter.CreateObservableGauge(
+        "k8s.operator.reconcile.oldest", () => Measure<double>(static q => q.OldestInFlight.TotalSeconds, Math.Max), "s", "Age of the oldest pass in flight in the runtimes, by kind.");
+
+    internal static readonly System.Diagnostics.Metrics.ObservableGauge<double> SinceSuccess = KubernetesTelemetry.Meter.CreateObservableGauge(
+        "k8s.operator.reconcile.since_success", () => Measure(static q => q.SinceSuccess?.TotalSeconds, Math.Max), "s",
+        "Time since a pass last succeeded, by kind, or since the runtime acts when none has; nothing where the process does not lead, or has no object to reconcile.");
 
     internal static void Track(IQueueGauge queue) => s_queues.TryAdd(queue, 0);
 
@@ -634,13 +653,16 @@ internal static class OperatorTelemetry
 
     // One measurement per kind: two runtimes of a kind (one per namespace, say) would otherwise give two series with the
     // same tags, which an exporter keeps one of, or refuses.
-    private static List<System.Diagnostics.Metrics.Measurement<TValue>> Measure<TValue>(Func<IQueueGauge, TValue> read, Func<TValue, TValue, TValue> combine)
+    private static List<System.Diagnostics.Metrics.Measurement<TValue>> Measure<TValue>(Func<IQueueGauge, TValue?> read, Func<TValue, TValue, TValue> combine)
         where TValue : struct
     {
         var kinds = new Dictionary<string, TValue>(StringComparer.Ordinal);
         foreach (KeyValuePair<IQueueGauge, byte> pair in s_queues)
         {
-            TValue value = read(pair.Key);
+            if (read(pair.Key) is not { } value)
+            {
+                continue;
+            }
             kinds[pair.Key.Kind] = kinds.TryGetValue(pair.Key.Kind, out TValue seen) ? combine(seen, value) : value;
         }
         var measurements = new List<System.Diagnostics.Metrics.Measurement<TValue>>(kinds.Count);
@@ -665,4 +687,21 @@ internal interface IQueueGauge
     int InFlight { get; }
 
     TimeSpan OldestWaiting { get; }
+
+    TimeSpan OldestInFlight { get; }
+
+    /// <summary>Since the last success; <see langword="null"/> where there is nothing to say: no leadership, no object.</summary>
+    TimeSpan? SinceSuccess { get; }
+}
+
+/// <summary>When the passes of a runtime last succeeded: since it acts, until one does.</summary>
+internal sealed class Progress(TimeProvider time)
+{
+    private long _at;
+
+    public TimeSpan? Elapsed => Volatile.Read(ref _at) is var at and not 0 ? time.GetElapsedTime(at) : null;
+
+    public void Mark() => Volatile.Write(ref _at, time.GetTimestamp() is var now and not 0 ? now : 1);
+
+    public void Stop() => Volatile.Write(ref _at, 0);
 }

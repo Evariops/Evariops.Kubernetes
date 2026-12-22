@@ -74,6 +74,7 @@ public sealed class WorkQueue<TKey> : IDisposable
         public bool DueUrgent;
         public int Tokens = -1;
         public long TokensAt;
+        public bool Forgotten;
     }
 
     /// <summary>Creates an empty queue.</summary>
@@ -113,6 +114,18 @@ public sealed class WorkQueue<TKey> : IDisposable
             lock (_gate)
             {
                 return _processing;
+            }
+        }
+    }
+
+    /// <summary>The keys the queue holds something of, waiting or not.</summary>
+    internal int Known
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _entries.Count;
             }
         }
     }
@@ -248,12 +261,17 @@ public sealed class WorkQueue<TKey> : IDisposable
             {
                 Enqueue(key, entry.Urgent);
             }
+            else if (entry.Forgotten)
+            {
+                Prune(key, entry);
+            }
         }
     }
 
     /// <summary>
-    /// Forgets what the queue knows of a key that is gone: its failures and its pending deadline. A key that waits, or
-    /// whose pass runs, stays: it was added again after it went.
+    /// Forgets what the queue knows of a key that is gone: its failures and its pending deadline. A key that waits stays:
+    /// it was added again after it went. One whose pass runs, the pass that found it gone as a rule, goes at its end,
+    /// unless it was added again meanwhile.
     /// </summary>
     /// <param name="key">The key.</param>
     public void Forget(TKey key)
@@ -265,6 +283,7 @@ public sealed class WorkQueue<TKey> : IDisposable
                 entry.Failures = 0;
                 entry.Due = 0;
                 entry.Tokens = -1;
+                entry.Forgotten = true;
                 Prune(key, entry);
             }
         }
@@ -336,6 +355,7 @@ public sealed class WorkQueue<TKey> : IDisposable
                 continue;
             }
             entry.Dirty = false;
+            entry.Forgotten = false;
             _waiting--;
             long now = _time.GetTimestamp();
             if (DampingWait(entry, now) is long wait and > 0)

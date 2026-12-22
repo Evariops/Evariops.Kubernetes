@@ -87,7 +87,8 @@ public sealed class CacheEdgeSource<T, TKey> : IEdgeSource<TKey>
 
 /// <summary>
 /// Wakes every key at a period (PLAN L5): what catches an edge lost, so that the other sources may lose one. A reconciler
-/// whose passes are all of this cause has edges that do not fire (<c>PassesBy</c>).
+/// whose passes are all of this cause has edges that do not fire (<c>PassesBy</c>). A period whose keys are still being
+/// listed when the next one falls due skips it; one that fails is logged, and the next one tries again.
 /// </summary>
 /// <typeparam name="TKey">The key.</typeparam>
 public sealed class ResyncEdgeSource<TKey> : IEdgeSource<TKey>
@@ -95,18 +96,21 @@ public sealed class ResyncEdgeSource<TKey> : IEdgeSource<TKey>
     private readonly Action<List<TKey>> _keys;
     private readonly TimeSpan _period;
     private readonly TimeProvider _time;
+    private readonly KubernetesLog _log;
 
     /// <summary>A resync.</summary>
     /// <param name="keys">Adds the keys to resync: the cache's objects, the nodes.</param>
     /// <param name="period">The period.</param>
     /// <param name="time">The clock; the system's by default.</param>
-    public ResyncEdgeSource(Action<List<TKey>> keys, TimeSpan period, TimeProvider? time = null)
+    /// <param name="log">Where a resync that fails is told.</param>
+    public ResyncEdgeSource(Action<List<TKey>> keys, TimeSpan period, TimeProvider? time = null, IKubernetesLog? log = null)
     {
         ArgumentNullException.ThrowIfNull(keys);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
         _keys = keys;
         _period = period;
         _time = time ?? TimeProvider.System;
+        _log = new KubernetesLog(log ?? NullKubernetesLog.Instance, "Evariops.Kubernetes.Operators");
     }
 
     /// <inheritdoc/>
@@ -114,9 +118,15 @@ public sealed class ResyncEdgeSource<TKey> : IEdgeSource<TKey>
     {
         ArgumentNullException.ThrowIfNull(wake);
         var keys = new List<TKey>();
+        int running = 0;
         return _time.CreateTimer(_ =>
         {
-            lock (keys)
+            // The callbacks of a timer overlap: waiting for the one before would pile threads up behind a slow listing.
+            if (Interlocked.Exchange(ref running, 1) != 0)
+            {
+                return;
+            }
+            try
             {
                 keys.Clear();
                 _keys(keys);
@@ -124,6 +134,15 @@ public sealed class ResyncEdgeSource<TKey> : IEdgeSource<TKey>
                 {
                     wake(key, EdgeCause.Resync, default);
                 }
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // On a timer's thread, it would end the process.
+                _log.Error($"A resync failed; the next one is in {_period.TotalSeconds:0.###} s.", exception);
+            }
+            finally
+            {
+                Volatile.Write(ref running, 0);
             }
         }, null, _period, _period);
     }
@@ -146,7 +165,7 @@ public sealed class ChangeRelay<T> : IAsyncDisposable
 
     /// <summary>A relay of an informer's changes.</summary>
     /// <param name="informer">The informer.</param>
-    /// <param name="onError">Told of a subscriber that throws.</param>
+    /// <param name="onError">Told of a subscriber that throws. What it throws itself is lost: the relay goes on.</param>
     public ChangeRelay(ResourceInformer<T> informer, Action<Exception>? onError = null)
     {
         ArgumentNullException.ThrowIfNull(informer);
@@ -183,9 +202,20 @@ public sealed class ChangeRelay<T> : IAsyncDisposable
                 }
                 catch (Exception exception) when (exception is not OutOfMemoryException)
                 {
-                    _onError?.Invoke(exception);
+                    Report(exception);
                 }
             }
+        }
+    }
+
+    private void Report(Exception exception)
+    {
+        try
+        {
+            _onError?.Invoke(exception);
+        }
+        catch (Exception reporting) when (reporting is not OutOfMemoryException)
+        {
         }
     }
 

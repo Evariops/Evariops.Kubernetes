@@ -67,6 +67,22 @@ resource's group, version, plural and scope come from its type.
 | `client.HttpClient` for a path not modelled | `api.SendAsync(method, path)`: credentials, deadline and rate limit included |
 | `HttpOperationException` and `Response.StatusCode` | `KubernetesApiException`: `StatusCode`, the `Status` body, `IsNotFound`, `IsConflict`, `IsAlreadyExists`… |
 
+Four traps, none of which the compiler sees:
+
+- **The namespace comes first.** `ReadNamespacedPodAsync(name, ns)` becomes `GetAsync<V1Pod>(ns, name)`: arguments left in
+  their old order compile, and the 404 is a `null`. Search every call for the pair, or name the arguments
+  (`GetAsync<V1Pod>(ns: …, name: …)`) while migrating.
+- **What an informer gives is shared.** `TryGet`, the change events and the entity of a pass are the cache's own objects:
+  a change made in place is seen by every reader, and hides the difference a later write looks for. Change a copy,
+  `DeepCopy()`; `StatusWriter` refuses the cached instance.
+- **The client limits its rate**: 20 requests per second and bursts of 30 by default, for the whole process, where
+  KubernetesClient has no limit. A console or a batch raises `KubernetesApiOptions.RateLimit`, or turns it off
+  (`null`); the requests a webhook makes go through `api.WithRateLimit(null)`, so that they do not wait behind the
+  controllers'.
+- **Every request has a deadline**: `RequestTimeout`, 30 s for each attempt, body included, where `HttpClient` gives 100 s.
+  A cancellation token shortens it and cannot lengthen it: raise the option for a call that legitimately lasts longer.
+  Watches and exec sessions are not bounded by it.
+
 ## Models
 
 The names are KubernetesClient's. The types differ where serialization has to be exact: a status hash, a comparison that
@@ -107,6 +123,8 @@ barely changes:
 | `k8s.LeaderElection.LeaderElector` with a `LeaseLock` | `o.LeaderElection(lease, ns)`, or `Coordination.LeaderElector`. The lease stays readable by both: a rolling update from one elector to the other keeps one leader. |
 | A hand-written `BackgroundService` per leader-only loop | `AddLeaderScoped<TService>(name, heartbeat)` with an `ILeaderScopedService` that beats |
 | An assembly scan for controllers | Explicit registrations: nothing is found by reflection, everything works in Native AOT |
+
+The metrics have other names, listed in [runtime](runtime.md#metrics-and-traces): dashboards and alerts follow.
 
 What changes in behavior, to list in each migration (see [runtime](runtime.md) for the whole):
 

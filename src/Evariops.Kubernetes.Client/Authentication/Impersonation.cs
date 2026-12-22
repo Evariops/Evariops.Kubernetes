@@ -8,7 +8,8 @@ namespace Evariops.Kubernetes.Authentication;
 /// One group at most, and one value per extra field: the API server reads each repeated header as one value, and
 /// <c>HttpClient</c> folds the values of a header into one line, over HTTP/1.1 as over HTTP/2. Two groups <c>g1</c> and
 /// <c>g2</c> would reach the server as the single group <c>"g1, g2"</c> (seen on 1.38), so the client refuses them when
-/// it is built rather than act as a group that does not exist (PLAN SP-18).
+/// it is built rather than act as a group that does not exist (PLAN SP-18). For a user of several groups, act as one
+/// role's identity, or ask the API server first with a <c>V1SubjectAccessReview</c>, which takes them all.
 /// </remarks>
 /// <param name="User">The user to act as.</param>
 /// <param name="Groups">The group to act as, at most one.</param>

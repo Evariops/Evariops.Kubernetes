@@ -117,6 +117,31 @@ public sealed class WorkQueueTests
         Assert.Equal(0, queue.Scheduled);
     }
 
+    // The pass that finds a resource gone forgets its key while it runs: every resource ever deleted stayed in memory.
+    [Fact]
+    public void A_key_forgotten_during_its_pass_goes_at_its_end_unless_it_came_back()
+    {
+        using WorkQueue<int> queue = Queue(new ManualTimeProvider());
+        for (int key = 0; key < 100; key++)
+        {
+            Assert.Equal(key, Take(Add(queue, key)));
+            queue.Forget(key);
+            Assert.Equal(1, queue.InFlight);
+            queue.Done(key, success: true);
+        }
+        Assert.Equal(0, queue.Known);
+
+        // Added, or put off, after it was forgotten: it is known again.
+        Take(Add(queue, 1));
+        queue.Forget(1);
+        queue.Add(1);
+        queue.Done(1, success: true);
+        Assert.Equal(1, Take(queue));
+        queue.AddAfter(1, TimeSpan.FromMinutes(1));
+        queue.Done(1, success: true);
+        Assert.Equal((1, 1), (queue.Known, queue.Scheduled));
+    }
+
     [Fact]
     public void A_key_over_its_damping_budget_is_deferred_not_dropped()
     {
