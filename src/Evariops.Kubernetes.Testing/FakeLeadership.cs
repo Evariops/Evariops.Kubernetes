@@ -3,9 +3,10 @@ using Evariops.Kubernetes.Coordination;
 namespace Evariops.Kubernetes.Testing;
 
 /// <summary>
-/// A leadership a test grants and revokes by hand, for code that acts under an <see cref="ILeadership"/> (PLAN L3). Unlike
-/// a <see cref="LeaderElector"/>, it can lead again after a revocation: each grant is a new term, with a new
-/// <see cref="LeadershipEnded"/> token.
+/// A leadership a test grants and revokes by hand, for code that acts under an <see cref="ILeadership"/> (PLAN L3). Once
+/// revoked, it is what a <see cref="LeaderElector"/> that lost its lease is: <see cref="LeadershipEnded"/> stays cancelled
+/// and <see cref="WaitForLeadershipAsync"/> pending. Unlike it, it can be granted again, as if the process had started
+/// anew: a new term, with a new <see cref="LeadershipEnded"/> token.
 /// </summary>
 public sealed class FakeLeadership : ILeadership
 {
@@ -86,6 +87,10 @@ public sealed class FakeLeadership : ILeadership
         Revoke();
         lock (_gate)
         {
+            if (_ended.IsCancellationRequested)
+            {
+                _ended = new CancellationTokenSource();
+            }
             LeadershipTerm granted = term ?? new LeadershipTerm(_next);
             _next = granted.Value + 1;
             _term = granted;
@@ -95,7 +100,7 @@ public sealed class FakeLeadership : ILeadership
         }
     }
 
-    /// <summary>Stops leading: <see cref="LeadershipEnded"/> is cancelled, and a new token waits for the next grant.</summary>
+    /// <summary>Stops leading: <see cref="LeadershipEnded"/> is cancelled, and stays so until the next grant.</summary>
     public void Revoke()
     {
         CancellationTokenSource ended;
@@ -108,7 +113,6 @@ public sealed class FakeLeadership : ILeadership
             _term = null;
             _since = null;
             ended = _ended;
-            _ended = new CancellationTokenSource();
             _leading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         }
         ended.Cancel();

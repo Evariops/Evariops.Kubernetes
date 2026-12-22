@@ -67,9 +67,9 @@ public sealed class FaultMatrixTests : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private void Inject(Fault fault, string? method, string? resource)
+    private void Inject(Fault fault, string? method, string? resource, int times = Repeats)
     {
-        for (int i = 0; i < Repeats; i++)
+        for (int i = 0; i < times; i++)
         {
             _server.Inject(fault switch
             {
@@ -247,6 +247,75 @@ public sealed class FaultMatrixTests : IDisposable
             return new(elector.IsLeader && renewals >= 0 && updates > renewals + 1);
         });
         Assert.Equal("stopped", elector.EndReason);
+    }
+
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public async Task The_execution_epoch(Fault fault)
+    {
+        var epoch = new ExecutionEpoch(_api, Leading(), new ExecutionEpochOptions
+        {
+            Namespace = "ops",
+            Identity = "pod-a",
+            LeasePrefix = "epoch-",
+            LabelKey = "tests.evariops.io/epoch",
+            TermAnnotation = "tests.evariops.io/term",
+            RenewInterval = TimeSpan.FromMilliseconds(20),
+        });
+        Inject(fault, null, "leases");
+        await SurvivesAsync(epoch.RunAsync, () => new(epoch.IsEstablished && _server.Writes.Count(w => w.Name == epoch.LeaseName) > Repeats), mostRequests: 1000);
+    }
+
+    /// <summary>A controller as operators write them: a finalizer, a status, a cleanup.</summary>
+    private sealed class Whole(KubernetesApi api) : IEntityController<Gadget>, IEntityFinalizer<Gadget>
+    {
+        private readonly StatusWriter<Gadget> _status = new(api);
+
+        public string Identifier => "tests.evariops.io/whole";
+
+        public async ValueTask<ReconcileResult> ReconcileAsync(Gadget entity, ReconcileContext context)
+        {
+            Gadget next = entity.DeepCopy();
+            next.Status = new GadgetStatus { Phase = "size " + entity.Spec!.Size };
+            return (await _status.WriteAsync(entity, next, context.CancellationToken)).Outcome == StatusWrite.Conflict
+                ? ReconcileResult.Failure("the status changed meanwhile")
+                : ReconcileResult.Done;
+        }
+
+        public ValueTask<ReconcileResult> FinalizeAsync(Gadget entity, ReconcileContext context) => new(ReconcileResult.Done);
+    }
+
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public async Task The_entity_runtime_from_the_finalizer_to_the_cleanup(Fault fault)
+    {
+        // Its backoff is of seconds, like the informer's.
+        using KubernetesApi api = _server.CreateClient(o => o with
+        {
+            TimeProvider = new HurriedClock(20),
+            RequestTimeout = TimeSpan.FromSeconds(2),
+            ReadRetries = 0,
+            RateLimit = null,
+            Log = _log,
+        });
+        var controller = new Whole(api);
+        await using var runtime = new EntityRuntime<Gadget>(api, controller, controller, options: new EntityRuntimeOptions { Watch = new InformerOptions { Namespace = "shop" } });
+        await _api.CreateAsync(Gadget.Of("shop", "a"), cancellationToken: Ct);
+        // A write that lands though its answer is lost is not sent again: one fault for each, not three.
+        int times = fault is Fault.LostAnswer or Fault.CutBody or Fault.StalledBody ? 1 : Repeats;
+        Inject(fault, "PATCH", "gadgets", times); // the finalizer, then the status
+        bool deleted = false;
+        await SurvivesAsync(runtime.RunAsync, async () =>
+        {
+            Gadget? stored = _server.Get<Gadget>("shop", "a");
+            if (!deleted && stored?.Status?.Phase == "size 1")
+            {
+                Inject(fault, "PATCH", "gadgets", times); // the finalizer removed
+                deleted = await _api.DeleteAsync<Gadget>("shop", "a", cancellationToken: Ct);
+                return false;
+            }
+            return deleted && stored is null;
+        });
     }
 
     private static FakeLeadership Leading()
