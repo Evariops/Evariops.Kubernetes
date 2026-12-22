@@ -247,6 +247,32 @@ public sealed class CrdGeneratorTests
         Assert.Equal("FieldValueInvalid", spec.GetProperty("x-kubernetes-validations")[2].GetProperty("reason").GetString());
     }
 
+    // The first application migrated reads a Go operator's CRD: strings with an enum, a minimum without a maximum.
+    [Fact]
+    public void Allowed_values_and_a_range_open_on_one_side_are_written()
+    {
+        var (diagnostics, sources, _, _) = Run(Resource("""
+            public sealed class P
+            {
+                [AllowedValues("logs", "traces")] public string Signal { get; set; } = "logs";
+                [System.ComponentModel.DataAnnotations.AllowedValues("a", null)] public string? Letter { get; set; }
+                [System.ComponentModel.DataAnnotations.AllowedValues(7, 30)] public int? Days { get; set; }
+                [Range(1, double.PositiveInfinity)] public int? AtLeast { get; set; }
+                [Range(double.NegativeInfinity, 5)] public double? AtMost { get; set; }
+            }
+            """));
+
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        JsonElement p = Spec(Crd(sources, "Thing")).GetProperty("properties");
+        Assert.Equal("""{"type":"string","enum":["logs","traces"],"default":"logs"}""", p.GetProperty("Signal").GetRawText());
+        Assert.Equal("""["a"]""", p.GetProperty("Letter").GetProperty("enum").GetRawText());
+        Assert.Equal("[7,30]", p.GetProperty("Days").GetProperty("enum").GetRawText());
+        Assert.Equal(1, p.GetProperty("AtLeast").GetProperty("minimum").GetInt32());
+        Assert.False(p.GetProperty("AtLeast").TryGetProperty("maximum", out _));
+        Assert.Equal(5, p.GetProperty("AtMost").GetProperty("maximum").GetDouble());
+        Assert.False(p.GetProperty("AtMost").TryGetProperty("minimum", out _));
+    }
+
     // Lost, an explicit zero made the API server store nothing, and the controller read a value nobody had asked for.
     [Fact]
     public void An_initializer_is_a_default_even_when_it_is_zero_and_an_empty_string_is_not()
@@ -345,6 +371,9 @@ public sealed class CrdGeneratorTests
     [Theory]
     [InlineData("[Pattern(\"^a$\")] public int N { get; set; }", "EVKUBE104")]
     [InlineData("[Range(0, 1)] public string? N { get; set; }", "EVKUBE104")]
+    [InlineData("[AllowedValues(\"a\")] public int N { get; set; }", "EVKUBE104")]
+    [InlineData("[AllowedValues] public string? N { get; set; }", "EVKUBE104")]
+    [InlineData("[AllowedValues(\"Fast\")] public Mode N { get; set; } } [JsonConverter(typeof(JsonStringEnumConverter<Mode>))] public enum Mode { Fast", "EVKUBE104")]
     [InlineData("[ListMap(\"missing\")] public List<Item>? N { get; set; }", "EVKUBE104")]
     [InlineData("public Dictionary<int, string>? N { get; set; }", "EVKUBE103")]
     public void A_shape_the_generator_cannot_write_is_an_error(string member, string id)
