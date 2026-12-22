@@ -68,4 +68,29 @@ public sealed class DesiredStateCacheTests : IDisposable
         Assert.True(cache.TryLoad(out V1ConfigMap? state, out _));
         Assert.Equal("v1", state.Data!["k"]);
     }
+
+    [Theory]
+    [InlineData("""{"schema":1,"savedAt":"2026-01-01T00:00:00Z","later":{"a":[1]},"state":{"data":{"k":"v"}}}""", true)]
+    [InlineData("""{"schema":1,"savedAt":"2026-01-01T00:00:00Z"}""", false)]
+    [InlineData("""{"schema":1,"savedAt":"yesterday","state":{}}""", false)]
+    [InlineData("""{"schema":1,"savedAt":"2026-01-01T00:00:00Z","state":7}""", false)]
+    [InlineData("[]", false)]
+    public void A_file_another_version_wrote_is_read_for_what_it_holds_or_not_at_all(string json, bool loads)
+    {
+        DesiredStateCache<V1ConfigMap> cache = Cache(maxAge: TimeSpan.FromDays(36500));
+        Directory.CreateDirectory(Path.GetDirectoryName(cache.Path)!);
+        File.WriteAllText(cache.Path, json);
+        Assert.Equal(loads, cache.TryLoad(out V1ConfigMap? state, out _));
+        Assert.Equal(loads ? "v" : null, state?.Data?["k"]);
+    }
+
+    [Fact]
+    public async Task A_save_that_fails_says_so_and_leaves_no_file_behind()
+    {
+        DesiredStateCache<V1ConfigMap> cache = Cache();
+        cache.Clear(); // no folder yet: nothing to delete
+        Directory.CreateDirectory(cache.Path); // a folder in place of the file
+        await Assert.ThrowsAnyAsync<IOException>(() => cache.SaveAsync(State("v1"), Ct));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(cache.Path)!));
+    }
 }
