@@ -78,6 +78,9 @@ public readonly record struct StatusWriteResult<T>(StatusWrite Outcome, T Resour
 /// computed for a deleted resource would go on the one recreated under its name. A 409 is then handled as for a merge
 /// patch. A status first written by another field manager, a merge patch of an earlier version for instance, keeps the
 /// members that manager owns when this one stops sending them.</para>
+/// <para>An apply cannot empty a map or an object of a custom resource: the API server makes a null of it, which the CRD's
+/// schema refuses with a 422. One that lost its last entry is therefore left out of what is applied, and goes from the
+/// stored status: a model reads a null there, or its default, not an empty map.</para>
 /// </remarks>
 /// <typeparam name="T">The resource; it has a status subresource.</typeparam>
 public sealed class StatusWriter<T>
@@ -178,7 +181,7 @@ public sealed class StatusWriter<T>
                 if (Options.FieldManager is { } manager)
                 {
                     using var apply = new PooledBufferWriter(after.WrittenCount + 256);
-                    WriteApply(after.WrittenSpan, ns, name, current.Metadata?.ResourceVersion, apply);
+                    WriteApply(after.WrittenSpan, ns, name, current, apply);
                     written = await _api.ApplyStatusPatchAsync<T>(ns, name, new KubernetesPatch(PatchType.Apply, apply.WrittenMemory), manager,
                         Options.Force, cancellationToken).ConfigureAwait(false);
                 }
@@ -239,10 +242,11 @@ public sealed class StatusWriter<T>
 
     /// <summary>
     /// The configuration applied: apiVersion, kind, name, namespace and the version read, and the status but the others'
-    /// members.
+    /// members, nor an object that lost its content: the API server refuses an apply that names it empty.
     /// </summary>
-    private void WriteApply(ReadOnlySpan<byte> json, string? ns, string name, string? resourceVersion, PooledBufferWriter buffer)
+    private void WriteApply(ReadOnlySpan<byte> json, string? ns, string name, T current, PooledBufferWriter buffer)
     {
+        string? resourceVersion = current.Metadata?.ResourceVersion;
         var writer = new SimdJsonWriter(buffer);
         writer.WriteRaw("{\"apiVersion\":"u8);
         writer.WriteString(T.Descriptor.ApiVersion);
@@ -260,13 +264,23 @@ public sealed class StatusWriter<T>
             writer.WriteRaw(",\"resourceVersion\":"u8);
             writer.WriteString(resourceVersion);
         }
-        writer.WriteRaw("},\"status\":{"u8);
+        writer.WriteRaw("}"u8);
         SimdJsonParser parser = RentParser();
         try
         {
             SimdJsonElement root = parser.Parse(json);
             if (root.TryGetProperty("status"u8, out SimdJsonElement status) && status.ValueKind == SimdJsonValueKind.Object)
             {
+                if (EmptiedObjects.In(status, _others))
+                {
+                    using var before = new PooledBufferWriter(1024);
+                    JsonCodec.Serialize(current, before);
+                    EmptiedObjects.WriteStatus(status, before.WrittenSpan, _others, ref writer);
+                    writer.WriteRaw("}"u8);
+                    writer.Flush();
+                    return;
+                }
+                writer.WriteRaw(",\"status\":{"u8);
                 bool first = true;
                 foreach (SimdJsonProperty property in status.EnumerateObject())
                 {
@@ -282,13 +296,14 @@ public sealed class StatusWriter<T>
                     writer.WritePropertyName(property.Utf8Name);
                     property.Value.WriteTo(ref writer);
                 }
+                writer.WriteRaw("}"u8);
             }
         }
         finally
         {
             ReturnParser(parser);
         }
-        writer.WriteRaw("}}"u8);
+        writer.WriteRaw("}"u8);
         writer.Flush();
     }
 

@@ -249,7 +249,8 @@ public sealed partial class KubernetesApi
 
     /// <summary>
     /// Replaces a whole object (PUT). Prefer a patch or server-side apply: a model that lacks a field the API server
-    /// knows erases it (PLAN §3.4). The write is guarded by the object's <c>metadata.resourceVersion</c>.
+    /// knows erases it (PLAN §3.4). The write is guarded by the object's <c>metadata.resourceVersion</c>; without one, the
+    /// API server replaces whatever is there, or refuses with a 422: a custom resource, a lease.
     /// </summary>
     /// <typeparam name="T">The resource.</typeparam>
     /// <param name="resource">The object, with its name and version.</param>
@@ -370,6 +371,14 @@ public sealed partial class KubernetesApi
     /// Applies an object with server-side apply: the API server merges the fields this field manager owns, and records
     /// them as its own. The object names itself and carries its <c>apiVersion</c> and <c>kind</c>.
     /// </summary>
+    /// <remarks>
+    /// <para>What is applied is what the application wants, not what it read: an object as read carries its
+    /// <c>managedFields</c>, which the API server refuses with a 400.</para>
+    /// <para>An apply creates an object that is not there, whatever <c>resourceVersion</c> it names; a <c>uid</c> keeps it from
+    /// that, for an object deleted meanwhile.</para>
+    /// <para>On a custom resource, a map or an object that this manager filled, then applies empty, is refused with a 422: the
+    /// API server makes a null of it. Leave it out (null) to remove it.</para>
+    /// </remarks>
     /// <typeparam name="T">The resource.</typeparam>
     /// <param name="resource">The fields to own, and their values.</param>
     /// <param name="fieldManager">The field manager, the application's name (PLAN F2).</param>
