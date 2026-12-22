@@ -45,7 +45,7 @@ public sealed partial class FakeApiServer
                 _ => StatusResult(HttpStatusCode.MethodNotAllowed, "MethodNotAllowed", $"{request.Method} is not supported here"),
             };
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (exception is JsonException or FormatException) // a body, or a selector
         {
             return StatusResult(HttpStatusCode.BadRequest, "BadRequest", exception.Message);
         }

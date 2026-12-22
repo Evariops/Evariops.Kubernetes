@@ -279,9 +279,13 @@ public sealed partial class FakeApiServer : HttpMessageHandler
             }
         }
         FakeFault? fault = null;
-        if (_faults.TryPeek(out FakeFault? candidate) && candidate.Matches(request.Method.Method, parsed.Plural))
+        lock (_lock)
         {
-            _faults.TryDequeue(out fault);
+            // Looked at and taken at once: between the two, another request took it, and this one the next.
+            if (_faults.TryPeek(out FakeFault? candidate) && candidate.Matches(request.Method.Method, parsed.Plural))
+            {
+                _faults.TryDequeue(out fault);
+            }
         }
         if (fault is not null)
         {
