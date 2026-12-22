@@ -18,9 +18,18 @@ internal static class RequestUri
         {
             throw new ArgumentException($"{descriptor} is cluster-scoped: it takes no namespace.", nameof(ns));
         }
+        if (!string.IsNullOrEmpty(ns))
+        {
+            CheckSegment(ns, "namespace", nameof(ns));
+        }
         if (name is not null)
         {
             ArgumentException.ThrowIfNullOrEmpty(name);
+            CheckSegment(name, "name", nameof(name));
+        }
+        if (subresource is not null)
+        {
+            CheckSegment(subresource, "subresource", nameof(subresource));
         }
 
         var uri = new StringBuilder(server.Length + 96);
@@ -45,6 +54,39 @@ internal static class RequestUri
             uri.Append('?').Append(query);
         }
         return uri.ToString();
+    }
+
+    /// <summary>
+    /// Refuses what a path does not carry as one segment, as client-go does: <c>..</c> would climb to another resource
+    /// (deleting the ConfigMap <c>..</c> deletes its namespace), <c>.</c> would name the whole collection, and a
+    /// <c>/</c> or a <c>%</c> is read again as a separator or an escape by what stands between the client and the
+    /// resource. No object has such a name; a name read from a spec may.
+    /// </summary>
+    private static void CheckSegment(string segment, string what, string parameter)
+    {
+        if (segment is "." or ".." || segment.AsSpan().IndexOfAny('/', '%') >= 0)
+        {
+            throw new ArgumentException($"'{segment}' is not a {what}: '.', '..', and what holds a '/' or a '%' would reach another resource.", parameter);
+        }
+    }
+
+    /// <summary>Refuses the segments <c>.</c> and <c>..</c>, escaped or not, in a path the caller wrote: a URI collapses them.</summary>
+    public static void CheckPath(string path, string parameter)
+    {
+        ReadOnlySpan<char> rest = path;
+        int end = rest.IndexOfAny('?', '#');
+        if (end >= 0)
+        {
+            rest = rest[..end];
+        }
+        foreach (Range range in rest.Split('/'))
+        {
+            ReadOnlySpan<char> segment = rest[range];
+            if (segment.Length is > 0 and <= 6 && Uri.UnescapeDataString(segment.ToString()) is "." or "..")
+            {
+                throw new ArgumentException($"The path '{path}' holds a '.' or '..' segment, which would reach another resource.", parameter);
+            }
+        }
     }
 
     private static void AppendSegment(StringBuilder uri, string segment)

@@ -13,11 +13,22 @@ namespace Evariops.Kubernetes.Authentication;
 /// <param name="User">The user to act as.</param>
 /// <param name="Groups">The group to act as, at most one.</param>
 /// <param name="Extra">Extra fields of the user, at most one value each; the key is percent-encoded in the header name.</param>
+/// <exception cref="ArgumentException">Thrown when the client is built: a name holds a line break or another control
+/// character, which over HTTP/1.1 would add headers of its own, or a character HTTP headers do not carry (not ASCII).</exception>
 public sealed record Impersonation(string User, IReadOnlyList<string>? Groups = null, IReadOnlyDictionary<string, IReadOnlyList<string>>? Extra = null)
 {
+    /// <summary>The uid of the user to act as (<c>Impersonate-Uid</c>).</summary>
+    public string? Uid { get; init; }
+
     internal void Validate()
     {
         ArgumentException.ThrowIfNullOrEmpty(User);
+        CheckHeader(User, "user");
+        CheckHeader(Uid, "uid");
+        foreach (string group in Groups ?? [])
+        {
+            CheckHeader(group, "group");
+        }
         if (Groups is { Count: > 1 })
         {
             throw new NotSupportedException("Impersonating more than one group is not supported: HttpClient folds repeated headers into one, which the API server reads as a single group.");
@@ -30,6 +41,25 @@ public sealed record Impersonation(string User, IReadOnlyList<string>? Groups = 
                 {
                     throw new NotSupportedException($"Impersonating the extra field '{field.Key}' with more than one value is not supported: HttpClient folds repeated headers into one.");
                 }
+                CheckHeader(field.Value.Count == 1 ? field.Value[0] : null, "extra field");
+            }
+        }
+    }
+
+    // The value goes in a header as it is. A line break in it would end the header and start another, a group of
+    // system:masters for instance; and headers are ASCII, so another name fails here with a reason rather than at each
+    // request without one.
+    private static void CheckHeader(string? value, string what)
+    {
+        foreach (char c in value ?? "")
+        {
+            if (char.IsControl(c))
+            {
+                throw new ArgumentException($"The {what} to impersonate holds a control character (U+{(int)c:X4}): it would write headers of its own.");
+            }
+            if (c > '\x7E')
+            {
+                throw new ArgumentException($"The {what} to impersonate, '{value}', is not ASCII, and HTTP headers are: map it to the name the cluster knows.");
             }
         }
     }

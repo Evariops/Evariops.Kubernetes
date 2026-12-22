@@ -19,17 +19,9 @@ public sealed partial class KubernetesApi
         where T : class, IKubernetesResource<T>
     {
         ResourceDescriptor descriptor = T.Descriptor;
-        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, name, null), null,
-            RequestKind.Read, "get", descriptor.Plural, cancellationToken, descriptor.IsMetadataOnly ? AcceptPartialObjectMetadata : null).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-        {
-            return null;
-        }
-        if (!response.Message.IsSuccessStatusCode)
-        {
-            throw await ErrorAsync(response, "GET", Describe(descriptor, ns, name)).ConfigureAwait(false);
-        }
-        return await ReadAsync<T>(response).ConfigureAwait(false);
+        using PooledBody? body = await FetchAsync(RequestUri.Of(_server, descriptor, ns, name, null), "get", descriptor, ns, name, null,
+            descriptor.IsMetadataOnly ? AcceptPartialObjectMetadata : null, cancellationToken).ConfigureAwait(false);
+        return body is { } read ? JsonCodec.Deserialize<T>(read.Span) : null;
     }
 
     /// <summary>Reads one page of a list.</summary>
@@ -45,13 +37,9 @@ public sealed partial class KubernetesApi
         where T : class, IKubernetesResource<T>
     {
         ResourceDescriptor descriptor = T.Descriptor;
-        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, null, null, ListQuery(options, continueToken)), null,
-            RequestKind.Read, "list", descriptor.Plural, cancellationToken, descriptor.IsMetadataOnly ? AcceptPartialObjectMetadataList : null).ConfigureAwait(false);
-        if (!response.Message.IsSuccessStatusCode)
-        {
-            throw await ErrorAsync(response, "LIST", Describe(descriptor, ns, null)).ConfigureAwait(false);
-        }
-        return await ReadAsync<KubernetesList<T>>(response).ConfigureAwait(false);
+        using PooledBody? body = await FetchAsync(RequestUri.Of(_server, descriptor, ns, null, null, ListQuery(options, continueToken)), "list", descriptor,
+            ns, null, null, descriptor.IsMetadataOnly ? AcceptPartialObjectMetadataList : null, cancellationToken).ConfigureAwait(false);
+        return JsonCodec.Deserialize<KubernetesList<T>>(body!.Value.Span);
     }
 
     // A page of a pager: its limit from the sizer, its size in bytes given back to it.
@@ -60,13 +48,9 @@ public sealed partial class KubernetesApi
         where T : class, IKubernetesResource<T>
     {
         ResourceDescriptor descriptor = T.Descriptor;
-        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, null, null, ListQuery(options, continueToken, pages.Next)),
-            null, RequestKind.Read, "list", descriptor.Plural, cancellationToken, descriptor.IsMetadataOnly ? AcceptPartialObjectMetadataList : null).ConfigureAwait(false);
-        if (!response.Message.IsSuccessStatusCode)
-        {
-            throw await ErrorAsync(response, "LIST", Describe(descriptor, ns, null)).ConfigureAwait(false);
-        }
-        using PooledBody body = await ReadBodyAsync(response, response.Token).ConfigureAwait(false);
+        using PooledBody? fetched = await FetchAsync(RequestUri.Of(_server, descriptor, ns, null, null, ListQuery(options, continueToken, pages.Next)), "list",
+            descriptor, ns, null, null, descriptor.IsMetadataOnly ? AcceptPartialObjectMetadataList : null, cancellationToken).ConfigureAwait(false);
+        PooledBody body = fetched!.Value;
         KubernetesList<T> page = JsonCodec.Deserialize<KubernetesList<T>>(body.Span);
         pages.Read(body.Span.Length, page.Items.Count);
         return page;
@@ -149,17 +133,9 @@ public sealed partial class KubernetesApi
         where T : class, IKubernetesResource<T>
     {
         ResourceDescriptor descriptor = T.Descriptor;
-        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, name, null), null,
-            RequestKind.Read, "get", descriptor.Plural, cancellationToken, AcceptPartialObjectMetadata).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-        {
-            return null;
-        }
-        if (!response.Message.IsSuccessStatusCode)
-        {
-            throw await ErrorAsync(response, "GET", Describe(descriptor, ns, name)).ConfigureAwait(false);
-        }
-        return await ReadAsync<V1PartialObjectMetadata>(response).ConfigureAwait(false);
+        using PooledBody? body = await FetchAsync(RequestUri.Of(_server, descriptor, ns, name, null), "get", descriptor, ns, name, null,
+            AcceptPartialObjectMetadata, cancellationToken).ConfigureAwait(false);
+        return body is { } read ? JsonCodec.Deserialize<V1PartialObjectMetadata>(read.Span) : null;
     }
 
     /// <summary>Reads one page of a list as the metadata of its objects alone.</summary>
@@ -174,13 +150,9 @@ public sealed partial class KubernetesApi
         where T : class, IKubernetesResource<T>
     {
         ResourceDescriptor descriptor = T.Descriptor;
-        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, null, null, ListQuery(options, continueToken)), null,
-            RequestKind.Read, "list", descriptor.Plural, cancellationToken, AcceptPartialObjectMetadataList).ConfigureAwait(false);
-        if (!response.Message.IsSuccessStatusCode)
-        {
-            throw await ErrorAsync(response, "LIST", Describe(descriptor, ns, null)).ConfigureAwait(false);
-        }
-        return await ReadAsync<V1PartialObjectMetadataList>(response).ConfigureAwait(false);
+        using PooledBody? body = await FetchAsync(RequestUri.Of(_server, descriptor, ns, null, null, ListQuery(options, continueToken)), "list", descriptor,
+            ns, null, null, AcceptPartialObjectMetadataList, cancellationToken).ConfigureAwait(false);
+        return JsonCodec.Deserialize<V1PartialObjectMetadataList>(body!.Value.Span);
     }
 
     /// <summary>
@@ -443,7 +415,8 @@ public sealed partial class KubernetesApi
 
     /// <summary>
     /// Evicts a pod through its <c>eviction</c> subresource, as <c>kubectl drain</c> does: the API server checks its
-    /// PodDisruptionBudgets before it deletes it.
+    /// PodDisruptionBudgets before it deletes it. A 429, a budget's or the API server's own, is answered at once rather
+    /// than tried again here.
     /// </summary>
     /// <param name="ns">The pod's namespace.</param>
     /// <param name="name">The pod's name.</param>
@@ -464,7 +437,7 @@ public sealed partial class KubernetesApi
         };
         using var content = JsonBodyContent.Of(eviction);
         using Response response = await SendAsync(HttpMethod.Post, RequestUri.Of(_server, V1Pod.Descriptor, ns, name, "eviction"), content,
-            RequestKind.Write, "create", V1Pod.Descriptor.Label("eviction"), cancellationToken).ConfigureAwait(false);
+            RequestKind.Write, "create", V1Pod.Descriptor.Label("eviction"), cancellationToken, retryThrottled: false).ConfigureAwait(false);
         return response.StatusCode switch
         {
             HttpStatusCode.NotFound => EvictionResult.Gone,
@@ -547,17 +520,9 @@ public sealed partial class KubernetesApi
         {
             throw new NotSupportedException($"{descriptor} has no scale subresource.");
         }
-        using Response response = await SendAsync(HttpMethod.Get, RequestUri.Of(_server, descriptor, ns, name, "scale"), null,
-            RequestKind.Read, "get", descriptor.Label("scale"), cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-        {
-            return null;
-        }
-        if (!response.Message.IsSuccessStatusCode)
-        {
-            throw await ErrorAsync(response, "GET", Describe(descriptor, ns, name) + "/scale").ConfigureAwait(false);
-        }
-        return await ReadAsync<V1Scale>(response).ConfigureAwait(false);
+        using PooledBody? body = await FetchAsync(RequestUri.Of(_server, descriptor, ns, name, "scale"), "get", descriptor, ns, name, "scale", null,
+            cancellationToken).ConfigureAwait(false);
+        return body is { } read ? JsonCodec.Deserialize<V1Scale>(read.Span) : null;
     }
 
     /// <summary>Sets the replica count of an object through <c>/scale</c>.</summary>

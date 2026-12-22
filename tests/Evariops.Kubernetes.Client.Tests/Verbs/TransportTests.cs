@@ -46,7 +46,7 @@ public sealed class TransportTests : IDisposable
     {
         using KubernetesApi api = Client();
         _server.Inject(FakeFault.LoseRequest("POST"));
-        await Assert.ThrowsAsync<HttpRequestException>(async () => await api.CreateAsync(ConfigMap("a"), cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<KubernetesTransportException>(async () => await api.CreateAsync(ConfigMap("a"), cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(0, _server.Count<V1ConfigMap>());
     }
 
@@ -55,7 +55,7 @@ public sealed class TransportTests : IDisposable
     {
         using KubernetesApi api = Client();
         _server.Inject(FakeFault.LoseResponse("POST"));
-        await Assert.ThrowsAsync<HttpRequestException>(async () => await api.CreateAsync(ConfigMap("a"), cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<KubernetesTransportException>(async () => await api.CreateAsync(ConfigMap("a"), cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(1, _server.Count<V1ConfigMap>());
     }
 
@@ -91,8 +91,102 @@ public sealed class TransportTests : IDisposable
         using KubernetesApi api = Client(o => new KubernetesApiOptions { Server = o.Server, RequestTimeout = TimeSpan.FromSeconds(5), TimeProvider = _clock });
         DateTimeOffset before = _clock.GetUtcNow();
         _server.Inject(FakeFault.Hang("POST"));
-        await Assert.ThrowsAsync<TimeoutException>(async () => await api.CreateAsync(ConfigMap("a"), cancellationToken: TestContext.Current.CancellationToken));
+        KubernetesTransportException exception = await Assert.ThrowsAsync<KubernetesTransportException>(async () => await api.CreateAsync(ConfigMap("a"), cancellationToken: TestContext.Current.CancellationToken));
+        Assert.True(exception.IsTimeout);
         Assert.Equal(TimeSpan.FromSeconds(5), _clock.GetUtcNow() - before);
+    }
+
+    [Fact]
+    public async Task A_read_whose_body_is_cut_short_is_retried()
+    {
+        using KubernetesApi api = Client();
+        _server.Seed(ConfigMap("a"));
+        _server.Inject(FakeFault.CutResponse("GET"));
+        Assert.Equal("a", (await api.GetAsync<V1ConfigMap>("default", "a", TestContext.Current.CancellationToken))!.Metadata!.Name);
+        _server.Inject(FakeFault.CutResponse("GET"));
+        Assert.Single((await api.ListAllAsync<V1ConfigMap>("default", cancellationToken: TestContext.Current.CancellationToken)).Items);
+        _server.Inject(FakeFault.CutResponse("GET"));
+        Assert.NotNull(await api.GetMetadataAsync<V1ConfigMap>("default", "a", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_body_that_stalls_is_a_timeout_and_never_a_cancellation()
+    {
+        using KubernetesApi api = Client(o => new KubernetesApiOptions { Server = o.Server, RequestTimeout = TimeSpan.FromSeconds(5), ReadRetries = 1, TimeProvider = _clock });
+        _server.Seed(ConfigMap("a"));
+        _server.Inject(FakeFault.StallResponse("GET"));
+        _server.Inject(FakeFault.StallResponse("GET"));
+        KubernetesTransportException read = await Assert.ThrowsAsync<KubernetesTransportException>(async () => await api.GetAsync<V1ConfigMap>("default", "a", TestContext.Current.CancellationToken));
+        Assert.True(read.IsTimeout);
+        Assert.Equal(2, _server.Accesses.Count);
+
+        _server.Inject(FakeFault.StallResponse("POST"));
+        KubernetesTransportException write = await Assert.ThrowsAsync<KubernetesTransportException>(async () => await api.CreateAsync(ConfigMap("b"), cancellationToken: TestContext.Current.CancellationToken));
+        Assert.True(write.IsTimeout);
+        Assert.Equal(2, _server.Count<V1ConfigMap>()); // it had landed
+    }
+
+    [Fact]
+    public async Task The_retries_of_a_read_are_counted_once_for_its_status_and_its_body()
+    {
+        using KubernetesApi api = Client(o => new KubernetesApiOptions { Server = o.Server, RequestTimeout = Timeout.InfiniteTimeSpan, ReadRetries = 3, TimeProvider = _clock });
+        _server.Seed(ConfigMap("a"));
+        for (int i = 0; i < 8; i++)
+        {
+            _server.Inject(i % 2 == 0 ? FakeFault.CutResponse("GET") : FakeFault.Respond(HttpStatusCode.InternalServerError, "GET"));
+        }
+        await Assert.ThrowsAnyAsync<KubernetesException>(async () => await api.GetAsync<V1ConfigMap>("default", "a", TestContext.Current.CancellationToken));
+        Assert.Equal(4, _server.Accesses.Count);
+    }
+
+    [Fact]
+    public async Task What_the_caller_cancels_is_a_cancellation()
+    {
+        using KubernetesApi api = _server.CreateClient(o => new KubernetesApiOptions { Server = o.Server });
+        _server.Seed(ConfigMap("a"));
+        foreach (FakeFault fault in new[] { FakeFault.Hang("GET"), FakeFault.StallResponse("GET") })
+        {
+            _server.Inject(fault);
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            Task<V1ConfigMap?> read = api.GetAsync<V1ConfigMap>("default", "a", stop.Token).AsTask();
+            await stop.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
+        }
+    }
+
+    [Fact]
+    public async Task A_credential_that_does_not_come_is_a_kubernetes_exception_that_says_so()
+    {
+        using KubernetesApi api = Client(o => new KubernetesApiOptions { Server = o.Server, Token = new FileTokenSource("/nowhere/token"), RequestTimeout = Timeout.InfiniteTimeSpan, TimeProvider = _clock });
+        KubernetesException exception = await Assert.ThrowsAsync<KubernetesException>(async () => await api.GetAsync<V1ConfigMap>("default", "a", TestContext.Current.CancellationToken));
+        Assert.Contains("for want of a credential", exception.Message, StringComparison.Ordinal);
+        Assert.Empty(_server.Accesses);
+    }
+
+    [Fact]
+    public async Task An_eviction_a_budget_blocks_answers_at_once()
+    {
+        using KubernetesApi api = Client();
+        DateTimeOffset before = _clock.GetUtcNow();
+        _server.Inject(FakeFault.Respond((HttpStatusCode)429, "POST", retryAfter: TimeSpan.FromSeconds(3)));
+        Assert.Equal(EvictionResult.Blocked, await api.EvictAsync("default", "p", cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(before, _clock.GetUtcNow());
+    }
+
+    [Fact]
+    public async Task A_client_with_its_own_rate_limit_does_not_wait_behind_the_other()
+    {
+        using KubernetesApi api = Client(o => new KubernetesApiOptions { Server = o.Server, RateLimit = new ClientRateLimit(1, 1), RequestTimeout = Timeout.InfiniteTimeSpan, TimeProvider = _clock });
+        DateTimeOffset before = _clock.GetUtcNow();
+        using KubernetesApi unlimited = api.WithRateLimit(null);
+        for (int i = 0; i < 20; i++)
+        {
+            await unlimited.GetAsync<V1ConfigMap>("default", "missing", TestContext.Current.CancellationToken);
+        }
+        Assert.Equal(before, _clock.GetUtcNow());
+        await api.GetAsync<V1ConfigMap>("default", "missing", TestContext.Current.CancellationToken);
+        await api.GetAsync<V1ConfigMap>("default", "missing", TestContext.Current.CancellationToken);
+        Assert.Equal(TimeSpan.FromSeconds(1), _clock.GetUtcNow() - before);
     }
 
     [Fact]
@@ -120,6 +214,10 @@ public sealed class TransportTests : IDisposable
             return new(new AccessToken("token-" + Invalidations, null));
         }
 
-        public void Invalidate() => Invalidations++;
+        public void Invalidate(AccessToken refused)
+        {
+            Assert.Equal("token-" + Invalidations, refused.Value);
+            Invalidations++;
+        }
     }
 }

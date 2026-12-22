@@ -31,9 +31,15 @@ public sealed class FileTokenSourceTests : IDisposable
     {
         string path = _directory.Write("token", "first");
         var source = new FileTokenSource(path, _clock);
-        await source.GetTokenAsync(Ct);
+        AccessToken first = await source.GetTokenAsync(Ct);
         File.WriteAllText(path, "second");
-        source.Invalidate();
+        source.Invalidate(first);
+        AccessToken second = await source.GetTokenAsync(Ct);
+        Assert.Equal("second", second.Value);
+
+        // A late refusal of the token already replaced says nothing of the new one.
+        File.WriteAllText(path, "third");
+        source.Invalidate(first);
         Assert.Equal("second", (await source.GetTokenAsync(Ct)).Value);
     }
 
@@ -42,12 +48,12 @@ public sealed class FileTokenSourceTests : IDisposable
     {
         string path = _directory.Write("token", "first");
         var source = new FileTokenSource(path, _clock);
-        await source.GetTokenAsync(Ct);
+        AccessToken first = await source.GetTokenAsync(Ct);
         File.WriteAllText(path, "");
-        source.Invalidate();
+        source.Invalidate(first);
         Assert.Equal("first", (await source.GetTokenAsync(Ct)).Value);
         File.Delete(path);
-        source.Invalidate();
+        source.Invalidate(first);
         Assert.Equal("first", (await source.GetTokenAsync(Ct)).Value);
     }
 
@@ -95,7 +101,10 @@ public sealed class ExecCredentialSourceTests : IDisposable
         Assert.Equal("token-1-arg-eu", (await source.GetTokenAsync(Ct)).Value);
         _clock.Advance(TimeSpan.FromDays(1));
         Assert.Equal("token-1-arg-eu", (await source.GetTokenAsync(Ct)).Value);
-        source.Invalidate();
+        AccessToken first = await source.GetTokenAsync(Ct);
+        source.Invalidate(first);
+        Assert.Equal("token-2-arg-eu", (await source.GetTokenAsync(Ct)).Value);
+        source.Invalidate(first); // refused as well, later: the second token is not in question
         Assert.Equal("token-2-arg-eu", (await source.GetTokenAsync(Ct)).Value);
         Assert.Equal("""{"apiVersion":"client.authentication.k8s.io/v1","kind":"ExecCredential","spec":{"interactive":false}}""", Info);
     }
@@ -159,6 +168,36 @@ public sealed class ExecCredentialSourceTests : IDisposable
         var source = new ExecCredentialSource(new ExecPlugin(script, [], new Dictionary<string, string>()), time: _clock);
         InvalidOperationException exception = await Assert.ThrowsAsync<InvalidOperationException>(async () => await source.GetTokenAsync(Ct));
         Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("not json", exception.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_caller_that_gives_up_leaves_the_run_to_the_others()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The test plugins are shell scripts.");
+        string go = Path.Combine(_directory.Path, "go");
+        string script = _directory.Script("slow", $$"""
+            while [ ! -e '{{go}}' ]; do sleep 0.02; done
+            echo '{"apiVersion":"client.authentication.k8s.io/v1","kind":"ExecCredential","status":{"token":"at-last"{{End}}'
+            """);
+        var source = new ExecCredentialSource(new ExecPlugin(script, [], new Dictionary<string, string>()), time: _clock);
+        using var impatient = new CancellationTokenSource();
+        Task<AccessToken> first = source.GetTokenAsync(impatient.Token).AsTask();
+        Task<AccessToken> second = source.GetTokenAsync(Ct).AsTask();
+        await impatient.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        File.WriteAllText(go, "");
+        Assert.Equal("at-last", (await second).Value);
+    }
+
+    [Fact]
+    public async Task A_plugin_that_never_ends_is_stopped_at_its_own_deadline()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The test plugins are shell scripts.");
+        string script = _directory.Script("stuck", "sleep 600\n");
+        var source = new ExecCredentialSource(new ExecPlugin(script, [], new Dictionary<string, string>()) { Timeout = TimeSpan.FromMilliseconds(200) });
+        TimeoutException exception = await Assert.ThrowsAsync<TimeoutException>(async () => await source.GetTokenAsync(Ct));
+        Assert.Contains("did not end within", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

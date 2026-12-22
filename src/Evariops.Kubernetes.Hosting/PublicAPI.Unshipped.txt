@@ -1,5 +1,4 @@
 #nullable enable
-const Evariops.Kubernetes.Hosting.OperatorDrain.DefaultPath = "/prestop" -> string!
 Evariops.Kubernetes.Hosting.DrainExemptMetadata
 Evariops.Kubernetes.Hosting.ILeaderScopedService
 Evariops.Kubernetes.Hosting.ILeaderScopedService.RunAsync(Evariops.Kubernetes.Coordination.LeaderScope! scope, System.Threading.CancellationToken leading) -> System.Threading.Tasks.Task!
@@ -44,6 +43,7 @@ Evariops.Kubernetes.Hosting.WebhookOptions.Path.init -> void
 Evariops.Kubernetes.Hosting.WebhookOptions.TimeoutSeconds.get -> int
 Evariops.Kubernetes.Hosting.WebhookOptions.TimeoutSeconds.init -> void
 Evariops.Kubernetes.Hosting.WebhookOptions.WebhookOptions() -> void
+const Evariops.Kubernetes.Hosting.OperatorDrain.DefaultPath = "/prestop" -> string!
 override Evariops.Kubernetes.Hosting.WebhookOptions.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Hosting.WebhookOptions.GetHashCode() -> int
 override Evariops.Kubernetes.Hosting.WebhookOptions.ToString() -> string!

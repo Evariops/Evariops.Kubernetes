@@ -177,6 +177,9 @@ public sealed partial class FakeApiServer : HttpMessageHandler
     /// <summary>Drops the faults no request consumed yet.</summary>
     public void ClearFaults() => _faults.Clear();
 
+    /// <summary>The faults injected and not met yet: zero once the code under test has gone through them all.</summary>
+    public int PendingFaults => _faults.Count;
+
     /// <summary>A client of this fake API server.</summary>
     /// <param name="configure">Changes the options; the server and the handler are set by the fake.</param>
     /// <returns>The client.</returns>
@@ -185,7 +188,9 @@ public sealed partial class FakeApiServer : HttpMessageHandler
         var options = new KubernetesApiOptions { Server = BaseAddress, Handler = this, RateLimit = null, TimeProvider = Time };
         if (configure is not null)
         {
-            options = configure(options) with { Server = BaseAddress, Handler = this };
+            options = configure(options);
+            // A handler of the caller's stays: one that records or delays, with this server under it.
+            options = options with { Server = BaseAddress, Handler = options.Handler ?? this };
         }
         return new KubernetesApi(options);
     }
@@ -307,6 +312,10 @@ public sealed partial class FakeApiServer : HttpMessageHandler
         if (result.AfterList is { } listed)
         {
             AfterList?.Invoke(this, listed);
+        }
+        if (fault?.Kind is FakeFaultKind.CutResponse or FakeFaultKind.StallResponse && result.Body is { } whole)
+        {
+            result = result with { Body = null, Content = new HalfBody(Encoding.UTF8.GetBytes(whole.ToJsonString()), fault.Kind == FakeFaultKind.StallResponse, Time) };
         }
         return Respond(result);
     }

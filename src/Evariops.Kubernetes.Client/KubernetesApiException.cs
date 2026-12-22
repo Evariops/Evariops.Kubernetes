@@ -7,7 +7,7 @@ namespace Evariops.Kubernetes;
 /// A request the API server refused: its HTTP status, the reason of its <c>Status</c> (<c>NotFound</c>,
 /// <c>AlreadyExists</c>, <c>Conflict</c>, <c>Invalid</c>...), and the <c>Status</c> itself when the body was one.
 /// </summary>
-public sealed class KubernetesApiException : Exception
+public sealed class KubernetesApiException : KubernetesException
 {
     /// <summary>Creates the exception.</summary>
     public KubernetesApiException()

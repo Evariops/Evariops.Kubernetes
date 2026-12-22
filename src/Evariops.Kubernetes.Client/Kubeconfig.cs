@@ -19,7 +19,8 @@ public sealed record KubeconfigContext(string Name, string Cluster, string User,
 /// </summary>
 /// <remarks>
 /// Supported: certificate authorities (file or data), client certificates (file or data), tokens, token files,
-/// <c>exec</c> credential plugins, <c>tls-server-name</c>, <c>proxy-url</c>, <c>insecure-skip-tls-verify</c>.
+/// <c>exec</c> credential plugins, impersonation (<c>as</c>, <c>as-uid</c>, <c>as-groups</c>, <c>as-user-extra</c>, within
+/// the limits of <see cref="Impersonation"/>), <c>tls-server-name</c>, <c>proxy-url</c>, <c>insecure-skip-tls-verify</c>.
 /// <c>auth-provider</c> and basic authentication are refused with a message that says what to use instead.
 /// </remarks>
 public sealed class Kubeconfig
@@ -246,7 +247,42 @@ public sealed class Kubeconfig
             token = new ExecCredentialSource(ReadPlugin(exec, directory, name), options, time);
         }
 
-        return options with { ClientCertificate = certificate, Token = token };
+        return options with { ClientCertificate = certificate, Token = token, Impersonate = ReadImpersonation(user, name) };
+    }
+
+    // Read, or refused: a user whose `as` were dropped would act with all the rights of its own credentials.
+    private static Impersonation? ReadImpersonation(YamlMapping user, string name)
+    {
+        string? uid = user.Scalar("as-uid");
+        List<string>? groups = user["as-groups"] is { } listed ? Strings(listed, "as-groups", name) : null;
+        Dictionary<string, IReadOnlyList<string>>? extra = null;
+        if (user["as-user-extra"] is YamlMapping fields)
+        {
+            extra = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, YamlNode> field in fields.Entries)
+            {
+                extra[field.Key] = Strings(field.Value, "as-user-extra", name);
+            }
+        }
+        if (user.Scalar("as") is not { Length: > 0 } impersonated)
+        {
+            return uid is null && groups is null && extra is null
+                ? null
+                : throw new InvalidOperationException($"The user '{name}' impersonates a uid, groups or extra fields without 'as': the API server refuses it.");
+        }
+        var impersonation = new Impersonation(impersonated, groups, extra) { Uid = uid };
+        impersonation.Validate();
+        return impersonation;
+    }
+
+    private static List<string> Strings(YamlNode node, string key, string name)
+    {
+        var values = new List<string>();
+        foreach (YamlNode item in (node as YamlSequence)?.Items ?? [])
+        {
+            values.Add(item is YamlScalar scalar ? scalar.Value : throw new InvalidOperationException($"'{key}' of the user '{name}' holds something other than text."));
+        }
+        return values;
     }
 
     private static ExecPlugin ReadPlugin(YamlMapping exec, string? directory, string name)
