@@ -92,8 +92,7 @@ compilation par paliers. « Variante » désigne un prototype compilé dans une 
 - **Coût actuel / gain** : sans toucher au code, 360 B de moins par GET et 442 B par PATCH ; assembly réduite de 1 439 232 à 1 387 520
   octets (−3,6 %). Les 325 tests du client passent.
 - **Proposition** : l'activer pour `net11.0` seulement. Microsoft documente que `net11.0` n'a plus besoin d'`EnablePreviewFeatures`, et
-  compile ses propres bibliothèques ainsi. L'effet se retrouve en Native AOT (.NET 11,
-  linux-x64) : un GET passe de 7 608 à 7 163 B (−445) et un PATCH de 8 113 à 7 601 B (−512), avec un gestionnaire asynchrone. Activé dans
+  compile ses propres bibliothèques ainsi. L'effet se retrouve en Native AOT (.NET 11, linux-x64) : un GET passe de 7 608 à 7 163 B (−445) et un PATCH de 8 113 à 7 601 B (−512), avec un gestionnaire asynchrone. Activé dans
   tous les paquets, le binaire de `samples/AotOperator` passe de 18 210 688 à 18 017 360 octets (−1,1 %) et `generate` écrit les mêmes
   16 fichiers à l'octet près. Les temps ne sont pas donnés : machine partagée, écarts dans les deux sens. Reste à faire avant
   d'activer : rejouer le contrat contre un vrai API server depuis le binaire AOT (`tools/aot/check.sh`), ce que l'audit n'a pas pu faire.
