@@ -181,6 +181,33 @@ public sealed class EdgeSourceTests : IDisposable
         Assert.Equal(3, errors.Count);
     }
 
+    // Pending threw: the channel of a single reader does not count.
+    [Fact]
+    public async Task What_a_slow_subscriber_has_not_had_is_pending()
+    {
+        await using ResourceInformer<V1ConfigMap> informer = _api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "shop" });
+        await informer.WaitForSyncAsync(Ct);
+        await using var relay = new ChangeRelay<V1ConfigMap>(informer);
+        using var slow = new SemaphoreSlim(0);
+        using IDisposable waiting = relay.Subscribe((in ResourceChange<V1ConfigMap> _) => slow.Wait(Ct));
+        try
+        {
+            Assert.Equal(0, relay.Pending);
+            for (int i = 0; i < 3; i++)
+            {
+                await _api.CreateAsync(Map("m" + i, "alpha"), cancellationToken: Ct);
+            }
+            await Wait.Until(() => relay.Pending == 3);
+            slow.Release();
+            await Wait.Until(() => relay.Pending == 2);
+        }
+        finally
+        {
+            slow.Release(3);
+        }
+        await Wait.Until(() => relay.Pending == 0);
+    }
+
     [Fact]
     public void A_stamp_is_written_in_a_recorded_operation_cleared_outside_and_read_back()
     {
