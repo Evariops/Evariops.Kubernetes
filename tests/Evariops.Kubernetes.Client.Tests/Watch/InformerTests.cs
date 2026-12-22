@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Text;
 using Evariops.Kubernetes.Diagnostics;
@@ -351,6 +352,97 @@ public sealed class InformerTests : IDisposable
         public bool IsEnabled(KubernetesLogLevel level) => true;
 
         public void Write(KubernetesLogLevel level, string category, string message, Exception? exception) => Entries.Enqueue((level, message));
+    }
+
+    /// <summary>What a gauge of the informers says of the gadgets.</summary>
+    private static double Gauge(string name)
+    {
+        double read = double.NaN;
+        using var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, l) =>
+            {
+                if (instrument.Name == name)
+                {
+                    l.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        void Record(double value, ReadOnlySpan<KeyValuePair<string, object?>> tags)
+        {
+            foreach (KeyValuePair<string, object?> tag in tags)
+            {
+                read = tag.Value is string resource && resource.Contains("gadgets", StringComparison.Ordinal) ? value : read;
+            }
+        }
+        listener.SetMeasurementEventCallback<int>((_, value, tags, _) => Record(value, tags));
+        listener.SetMeasurementEventCallback<double>((_, value, tags, _) => Record(value, tags));
+        listener.Start();
+        listener.RecordObservableInstruments();
+        return read;
+    }
+
+    [Fact]
+    public async Task An_index_that_throws_leaves_the_object_out_of_it_and_the_cache_whole()
+    {
+        var log = new Lines();
+        using KubernetesApi api = _server.CreateClient(o => o with { TimeProvider = TimeProvider.System, Log = log });
+        _server.Seed(Map("a", new() { ["tier"] = "web" }));
+        await using ResourceInformer<V1ConfigMap> informer = api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default" });
+        await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        informer.AddIndex("tier", (map, keys) => keys.Add(map.Metadata!.Labels!["tier"]));
+
+        _server.Seed(Map("b"));
+        _server.Seed(Map("c", new() { ["tier"] = "web" }));
+
+        await Eventually(() => informer.Count == 3, "the cache holds the three");
+        Assert.Equal(["a", "c"], informer.GetByIndex("tier", "web").Select(m => m.Metadata!.Name!).Order());
+        Assert.Contains(log.Entries, l => l.Level == KubernetesLogLevel.Error && l.Message.Contains("index 'tier'", StringComparison.Ordinal));
+        Assert.Contains("already has an index", Assert.Throws<InvalidOperationException>(() => informer.AddIndex("tier", (_, _) => { })).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_objects_an_owner_holds_are_found_by_its_uid_and_a_snapshot_is_a_copy()
+    {
+        V1ConfigMap owned = Map("owned");
+        owned.Metadata!.OwnerReferences = [new() { ApiVersion = "v1", Kind = "ConfigMap", Name = "p", Uid = "u-1" }, new() { ApiVersion = "v1", Kind = "ConfigMap", Name = "q", Uid = "u-2" }];
+        _server.Seed(owned);
+        _server.Seed(Map("free"));
+        await using ResourceInformer<V1ConfigMap> informer = _api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default" });
+        informer.AddIndex("owner", ResourceIndexers.ByOwnerUid<V1ConfigMap>());
+        await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        Assert.Equal("owned", Assert.Single(informer.GetByIndex("owner", "u-2")).Metadata!.Name);
+        Assert.Empty(informer.GetByIndex("owner", "u-3"));
+        List<V1ConfigMap> snapshot = informer.Snapshot();
+        Assert.Equal(2, snapshot.Count);
+        snapshot.Clear();
+        Assert.Equal(2, informer.Count);
+    }
+
+    [Fact]
+    public async Task An_unreadable_object_created_again_under_its_name_is_a_deletion_of_the_one_that_was()
+    {
+        _server.Register<Models.Gadget>();
+        await _api.CreateAsync(new Models.Gadget { Metadata = new V1ObjectMeta { Name = "g" }, Spec = new Models.GadgetSpec { Size = 1 } }, cancellationToken: Ct);
+        await using ResourceInformer<Models.Gadget> informer = _api.Informer<Models.Gadget>(new InformerOptions { ListMode = InformerListMode.Paginated });
+        await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        var changes = new ConcurrentQueue<string>();
+        using IDisposable subscription = informer.Subscribe((in ResourceChange<Models.Gadget> change) => changes.Enqueue($"{change.Kind} {change.Key.Name}"));
+        Assert.Empty(informer.Unreadable);
+
+        // While the watch is cut, another object takes the name, with a size that is not a number.
+        _server.Inject(FakeFault.Respond(HttpStatusCode.Gone, "GET", "gadgets"));
+        await _api.DeleteAsync<Models.Gadget>(null, "g", cancellationToken: Ct);
+        using HttpResponseMessage created = await _api.SendAsync(HttpMethod.Post, "/apis/tests.evariops.io/v1alpha1/gadgets",
+            new StringContent("""{"apiVersion":"tests.evariops.io/v1alpha1","kind":"Gadget","metadata":{"name":"g"},"spec":{"size":"large"}}""", Encoding.UTF8, "application/json"), Ct);
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync(Ct));
+
+        await Eventually(() => informer.Unreadable.Count == 1, "the new one does not read");
+        Assert.False(informer.TryGet(null, "g", out _));
+        Assert.Equal(["Added g", "Deleted g"], changes);
+        Assert.Equal(1, Gauge("k8s.client.informer.unreadable"));
+        Assert.InRange(Gauge("k8s.client.informer.staleness"), 0, 60);
     }
 
     // One custom resource whose field no longer fits its type kept an operator from ever starting.
