@@ -22,7 +22,10 @@ public sealed class LoggerKubernetesLog : IKubernetesLog
     }
 
     /// <inheritdoc/>
-    public bool IsEnabled(KubernetesLogLevel level) => Logger("Evariops.Kubernetes").IsEnabled(Map(level));
+    public bool IsEnabled(KubernetesLogLevel level) => IsEnabled(level, "Evariops.Kubernetes");
+
+    /// <inheritdoc/>
+    public bool IsEnabled(KubernetesLogLevel level, string category) => Logger(category).IsEnabled(Map(level));
 
     /// <inheritdoc/>
     public void Write(KubernetesLogLevel level, string category, string message, Exception? exception)
@@ -117,4 +120,7 @@ internal static partial class HostLog
 
     [LoggerMessage(10, LogLevel.Warning, "The drain timed out after {Elapsed} with {InFlight} requests in flight: the host's stop takes them over.")]
     public static partial void DrainTimedOut(ILogger logger, TimeSpan elapsed, int inFlight);
+
+    [LoggerMessage(11, LogLevel.Error, "The serving certificate mounted in {Directory} does not open: the pod is not ready, and every TLS handshake fails until it does. {Reason}")]
+    public static partial void CertificateNotServed(ILogger logger, string directory, string reason);
 }

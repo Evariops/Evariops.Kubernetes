@@ -16,7 +16,7 @@ public readonly struct KubernetesLog(IKubernetesLog log, string category)
     /// <summary>Whether a level is written.</summary>
     /// <param name="level">The level.</param>
     /// <returns>Whether messages of this level reach the log.</returns>
-    public bool IsEnabled(KubernetesLogLevel level) => Log.IsEnabled(level);
+    public bool IsEnabled(KubernetesLogLevel level) => Log.IsEnabled(level, Category);
 
     /// <summary>Opens the scope of work on one object (<see cref="IKubernetesLog.BeginObjectScope"/>).</summary>
     /// <param name="kind">The object's kind.</param>

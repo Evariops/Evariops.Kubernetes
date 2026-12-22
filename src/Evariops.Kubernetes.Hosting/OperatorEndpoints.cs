@@ -16,8 +16,9 @@ public static class OperatorEndpoints
 {
     /// <summary>
     /// <c>/healthz</c>, the liveness: the queues' ages, the leader-scoped services' heartbeats. <c>/readyz</c>, the
-    /// readiness: the API server reachable, the informers synced and fresh, the application not stopping. 200 or 503,
-    /// with a line per probe, and 503 once the pod drains. Without request delegate generation: Native AOT as is. The
+    /// readiness: the API server reachable, the informers synced and fresh, the certificate of
+    /// <c>UseOperatorCertificate</c> opened, the application not stopping. 200 or 503, with a line per probe, and 503 once
+    /// the pod drains. Without request delegate generation: Native AOT as is. The
     /// webhooks declared on the builder are mapped too, served by every replica, leader or not; and with
     /// <c>AddDrain</c>, the preStop endpoint (<c>/prestop</c>) on the health port. The health and the preStop endpoint are
     /// exempt from the drain.
@@ -130,6 +131,11 @@ public static class OperatorEndpoints
             healthy = false;
             text.Append("drain: Unhealthy, the pod is draining (").Append(drain.InFlight).Append(" requests in flight)\n");
         }
+        var probes = new List<IProbe>();
+        if (readiness && context.RequestServices.GetService<ServingCertificate>() is { } certificate)
+        {
+            probes.Add(certificate);
+        }
         if (state is not null)
         {
             if (readiness && state.Stopping)
@@ -137,7 +143,6 @@ public static class OperatorEndpoints
                 healthy = false;
                 text.Append("operator: stopping\n");
             }
-            var probes = new List<IProbe>();
             foreach (OperatorPart part in state.Running)
             {
                 if ((readiness ? part.Readiness : part.Liveness) is { } probe)
@@ -149,12 +154,12 @@ public static class OperatorEndpoints
             {
                 probes.Add(api);
             }
-            foreach (IProbe probe in probes)
-            {
-                ProbeResult result = await probe.CheckAsync(context.RequestAborted).ConfigureAwait(false);
-                healthy &= result.Status != ProbeStatus.Unhealthy;
-                text.Append(probe.Name).Append(": ").Append(result.Status).Append(", ").Append(result.Description).Append('\n');
-            }
+        }
+        foreach (IProbe probe in probes)
+        {
+            ProbeResult result = await probe.CheckAsync(context.RequestAborted).ConfigureAwait(false);
+            healthy &= result.Status != ProbeStatus.Unhealthy;
+            text.Append(probe.Name).Append(": ").Append(result.Status).Append(", ").Append(result.Description).Append('\n');
         }
         context.Response.StatusCode = healthy ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable;
         context.Response.ContentType = "text/plain; charset=utf-8";

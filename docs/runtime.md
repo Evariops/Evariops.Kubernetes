@@ -156,10 +156,11 @@ and its indexes. Disposing a handle ends that caller's part only, twice as well 
 
 - `/healthz` is the liveness: the queues' ages and the leader-scoped services' heartbeats.
 - `/readyz` is the readiness: the API server reachable, the informers synced, their watches and those of the owned
-  resources open and fresh.
+  resources open and fresh, and the serving certificate opened. An operator whose mounted certificate is missing or
+  incoherent starts, says why, and becomes ready as soon as the Secret is right.
 - **Drain at `preStop`**: readiness falls, the endpoints have `EndpointPropagation` to leave the Service, then the
   process refuses new work and waits up to `Timeout` for what is in flight.
-- **The serving certificate is read again at each TLS handshake**: a rotated Secret is served without a restart.
+- **The serving certificate is read again when its Secret changes**: the next TLS handshakes serve it, without a restart.
 
 ## Metrics and traces
 

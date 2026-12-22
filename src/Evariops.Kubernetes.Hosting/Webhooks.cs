@@ -199,8 +199,9 @@ public static class OperatorWebhooks
     private static IPAddress Normalize(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
 
     /// <summary>
-    /// HTTPS on <paramref name="port"/> with the certificate mounted from a Secret, read again at each connection: a
-    /// certificate rotated by the kubelet's swap of the Secret's files serves the next handshake, without a restart. HTTPS
+    /// HTTPS on <paramref name="port"/> with the certificate mounted from a Secret, watched: a certificate rotated by the
+    /// kubelet's swap of the Secret's files serves the next handshakes, without a restart. Until a certificate opens, the
+    /// pod is not ready (<c>/readyz</c>, <c>serving-certificate</c>, with the reason) and every handshake fails. HTTPS
     /// only on that port: the health stays on its own port, in HTTP, for the kubelet's probes.
     /// </summary>
     /// <param name="builder">The web host.</param>
@@ -214,7 +215,11 @@ public static class OperatorWebhooks
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(directory);
-        builder.ConfigureServices(services => services.AddSingleton(_ => MountedCertificate.Open(directory, options)));
+        builder.ConfigureServices(services =>
+        {
+            services.AddSingleton(_ => MountedCertificate.Open(directory, options));
+            services.AddSingleton(provider => new ServingCertificate(provider, directory, provider.GetRequiredService<ILogger<ServingCertificate>>()));
+        });
         builder.ConfigureKestrel((context, kestrel) =>
         {
             kestrel.ListenAnyIP(healthPort);
@@ -222,7 +227,7 @@ public static class OperatorWebhooks
             {
                 OnConnection = connection =>
                 {
-                    MountedCertificate mounted = kestrel.ApplicationServices.GetRequiredService<MountedCertificate>();
+                    MountedCertificate mounted = kestrel.ApplicationServices.GetRequiredService<ServingCertificate>().Open();
                     return new ValueTask<SslServerAuthenticationOptions>(new SslServerAuthenticationOptions
                     {
                         ServerCertificateContext = mounted.ServerCertificateSelection(),

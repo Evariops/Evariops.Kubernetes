@@ -35,6 +35,15 @@ public interface IKubernetesLog
     /// <returns>Whether messages of this level reach the log.</returns>
     bool IsEnabled(KubernetesLogLevel level);
 
+    /// <summary>
+    /// Whether a level is written for a category: what <see cref="KubernetesLog"/> asks before it formats a message. A log
+    /// without levels per category leaves it out, and answers for the level alone.
+    /// </summary>
+    /// <param name="level">The level.</param>
+    /// <param name="category">Who writes: <c>Evariops.Kubernetes.Informers</c>.</param>
+    /// <returns>Whether messages of this level and category reach the log.</returns>
+    bool IsEnabled(KubernetesLogLevel level, string category) => IsEnabled(level);
+
     /// <summary>Writes a message.</summary>
     /// <param name="level">The level.</param>
     /// <param name="category">Who writes: <c>Evariops.Kubernetes.Informers</c>.</param>
