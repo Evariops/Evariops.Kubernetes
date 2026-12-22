@@ -4,7 +4,7 @@
 > rend son verdict en 3 minutes pour un budget de 5. Mais l'instrument ne voit que le cas favorable : requêtes synchrones, une clé, un
 > abonné, un thread, JIT. Il ignore la moitié du coût d'une requête réelle, tous les verbes sauf deux, l'admission, et la contention.
 > Le gain le plus large à portée de main est un réglage : l'async du runtime en .NET 11 (−14 à −22 % d'octets par requête, contrat rejoué).
-> Côté durée, un seul test (800 tâches qui tournent à vide) affame toute la suite du moteur.
+> Les autres réglages (AOT, GC, analyseurs) ont été essayés et ne rapportent rien. En CI, la moitié du chemin critique est de la compilation inutile.
 
 ## Constats
 
@@ -130,31 +130,27 @@
   variante `watch-trickle`, un événement par `ReadAsync`. Le seuil en octets (10 %) peut descendre à 1 % : le commentaire `:25-26` dit
   lui-même qu'ils sont exacts à 0,2 %.
 
-### TOU-8 — Les samples publient avec tous les réglages AOT par défaut : de −7 % à +6 % de taille selon un choix que rien n'écrit
+### TOU-8 — Les samples ne disent pas ce que coûtent les réglages AOT qu'ils laissent par défaut
 - **Où** : `samples/AotOperator/AotOperator.csproj:10-20`, `samples/AotAgent/AotAgent.csproj:9-16` (`PublishAot`,
   `InvariantGlobalization`, `JsonSerializerIsReflectionEnabledByDefault`, et c'est tout)
-- **Gravité** : moyenne     **Chemin** : froid (taille, démarrage), mais recopié par chaque utilisateur
-- **Preuve** : mesuré, une publication `net11.0` `linux-x64` à la fois
+- **Gravité** : basse     **Chemin** : froid (taille), recopié par chaque utilisateur
+- **Preuve** : mesuré, une publication `net11.0` `linux-x64` à la fois. Temps : CPU des scénarios de `bench/profiles` publiés en AOT,
+  meilleur de 5 tours alternés, rapporté au défaut
 
-  | Réglage | `AotOperator` | `AotAgent` |
-  |---|--:|--:|
-  | défaut | 18 210 688 | 12 702 136 |
-  | `StackTraceSupport=false` | 16 891 664 (**−7,2 %**) | |
-  | `OptimizationPreference=Size` | 17 851 840 (−2,0 %) | 12 432 120 (−2,1 %) |
-  | `OptimizationPreference=Speed` | 19 231 760 (+5,6 %) | 13 455 928 (+5,9 %) |
-  | `IlcInstructionSet=x86-64-v3` | 18 292 512 (+0,4 %) | |
-  | code async du runtime (TOU-15) | 18 017 360 (−1,1 %) | 12 295 688 (**−3,2 %**) |
+  | Réglage | `AotOperator` | `AotAgent` | `watch-storm` | `paged-list` | `status-changed` |
+  |---|--:|--:|--:|--:|--:|
+  | défaut | 18 210 688 | 12 702 136 | 1 | 1 | 1 |
+  | `OptimizationPreference=Speed` | 19 231 760 (+5,6 %) | 13 455 928 (+5,9 %) | 0,99 | 1,00 | 0,93 |
+  | `IlcInstructionSet=x86-64-v3` | 18 292 512 (+0,4 %) | | 0,97 | 0,98 | 0,91 |
+  | `OptimizationPreference=Size` | 17 851 840 (−2,0 %) | 12 432 120 (−2,1 %) | | | |
+  | `StackTraceSupport=false` | 16 891 664 (**−7,2 %**) | | | | |
+  | async du runtime (TOU-15) | 18 017 360 (−1,1 %) | 12 295 688 (**−3,2 %**) | 0,98 | 1,03 | 0,95 |
 
-- **Coût actuel** : `EventSourceSupport` est actif (le SDK Web l'impose : `--feature:System.Diagnostics.Tracing.EventSource.IsSupported=true`
-  dans le `.ilc.rsp`), les messages du framework sont embarqués (`UseSystemResourceKeys=false`).
-- **Proposition** : écrire le choix dans le `.csproj` du sample, chaque ligne avec sa raison :
-  ```xml
-  <!-- AVX2 partout où tourne Kubernetes en x64 depuis 2015 ; Arm64 garde son défaut. -->
-  <IlcInstructionSet Condition="'$(RuntimeIdentifier)' == 'linux-x64'">x86-64-v3</IlcInstructionSet>
-  <OptimizationPreference>Speed</OptimizationPreference>   <!-- agent à fort débit ; ne rien mettre pour un opérateur -->
-  ```
-  `x86-64-v3` ne coûte que 0,4 % ; il fait échouer le démarrage sur un processeur plus ancien, à dire. @@V3@@ `StackTraceSupport=false` est à **refuser** ici : un opérateur dont les journaux
-  n'ont plus de noms de méthodes ne se dépanne plus.
+  Machine partagée : les écarts de moins de 10 % sont du bruit (les médianes de `status-changed` vont dans l'autre sens).
+- **Coût actuel** : aucun. Le défaut est le bon choix, et c'est ce qu'il faut écrire : sans la mesure, chacun la refait ou copie `Speed`.
+- **Proposition** : ne rien changer aux réglages ; trois lignes de commentaire dans le `.csproj` du sample. `Speed` et `v3` ne gagnent
+  rien de mesurable ici, et `v3` interdit le démarrage sur un processeur plus ancien. `StackTraceSupport=false` est à refuser : un opérateur
+  dont les journaux n'ont plus de noms de méthodes ne se dépanne plus.
 
 ### TOU-9 — Le contrôleur d'exemple applique son ConfigMap à chaque passe, et s'en réveille
 - **Où** : `samples/AotOperator/GreetingController.cs:38`, et le même code dans `docs/guide.md` (« An operator, per entity »)
@@ -176,20 +172,23 @@
   plus corrigé. Pour la garder, mettre les données en cache (`Owns<V1ConfigMap>()`) et les comparer, comme le `Copier` du guide. L'observation du roster
   (`GreetingRoster.cs:57`, un `GET` par passe, plus une liste triée de tous les noms à chaque événement du namespace) mérite le même cache.
 
-### TOU-10 — Chaque job `test` compile la solution entière pour les deux cadres et n'en teste qu'un
-- **Où** : `.github/workflows/ci.yml:178-179` (`dotnet build Evariops.Kubernetes.slnx`), matrice `net10.0`/`net11.0` ; `:239-240`
+### TOU-10 — Le job critique de la CI compile la solution entière pour deux cadres et n'en teste qu'un
+- **Où** : `.github/workflows/ci.yml:178-179` (`dotnet build Evariops.Kubernetes.slnx`), matrice `net10.0`/`net11.0`
 - **Gravité** : moyenne     **Chemin** : froid (CI)
-- **Preuve** : mesuré par l'API de GitHub sur trois exécutions : `Build` 64 et 94 s (PR), 91 et 73 s (main), 70 et 69 s (release) ;
-  `Test` 34 à 50 s. Le chemin critique d'une PR (177 s) est `tests (net11.0)` : 150 s, dont **94 de compilation**.
-- **Coût actuel** : `src/` est compilé sept à huit fois par PR (deux jobs `test`, deux `aot`, `contract`, `checks`, `consume`).
-- **Proposition** : compiler ce que le job exécute :
-  ```yaml
-  run: |
-    for p in Client.Tests Tests Allocations.Tests Hosting.Tests; do
-      dotnet build tests/Evariops.Kubernetes.$p -c Release -f "$FRAMEWORK"
-    done
+- **Preuve** : mesuré par l'API de GitHub : le chemin critique d'une PR (177 s) est `tests (net11.0)`, 150 s dont **94 de compilation**.
+  Mesuré ici, un seul processus MSBuild : solution entière 278 s de CPU, les quatre projets que ce job teste en `net11.0` **121 s (−56 %)**.
+- **Coût actuel** : `src/` est compilé sept fois par PR. (`contract` compile aussi les deux cadres, mais il les teste tous les deux.)
+- **Proposition** : le job `net10.0`, qui a 40 s de marge, garde la solution entière et reste la barrière de compilation ; `net11.0` ne
+  compile que ce qu'il lance, en une invocation (quatre `dotnet build` de suite coûtent 154 s de CPU, pas 121) :
+  ```xml
+  <!-- tests/ci.proj : dotnet msbuild -restore tests/ci.proj -p:Framework=net11.0 -->
+  <Project DefaultTargets="Build">
+    <ItemGroup><P Include="Evariops.Kubernetes.Client.Tests/*.csproj;Evariops.Kubernetes.Tests/*.csproj;Evariops.Kubernetes.Allocations.Tests/*.csproj;Evariops.Kubernetes.Hosting.Tests/*.csproj" /></ItemGroup>
+    <Target Name="Restore"><MSBuild Projects="@(P)" Targets="Restore" /></Target>
+    <Target Name="Build"><MSBuild Projects="@(P)" BuildInParallel="true" Properties="Configuration=Release;TargetFramework=$(Framework)" /></Target>
+  </Project>
   ```
-  Les samples et les autres projets restent compilés par `aot`, `contract` et `checks`. Le budget de 5 min est tenu : gain de confort.
+  Gain attendu : 40 à 50 s sur le chemin critique (estimation, à confirmer en CI). Le budget de 5 min est déjà tenu.
 
 ### TOU-11 — `consume` refait en entier les paquets que `checks` vient de faire
 - **Où** : `tools/packaging/consume.sh:13` (appelle `check.sh`), jobs `checks` et `consume` de `ci.yml`
@@ -198,30 +197,23 @@
 - **Proposition** : `consume.sh [feed]` qui accepte un dossier de paquets, et un seul job qui enchaîne les deux. −1 min de machine par
   PR, aucun effet sur la durée totale (les deux jobs finissent avant `tests (net11.0)`).
 
-### TOU-12 — Un test fait tourner 800 boucles à vide et affame tous ceux qui tournent à côté
-- **Où** : `tests/Evariops.Kubernetes.Tests/Pods/DrainTests.cs:134-172` ; puis `Coordination/LeaderElectionModelTests.cs:26` et `:93`,
-  `Operators/OwnershipTests.cs:129`, `Operators/CrdInstallerTests.cs`, `Client.Tests/Watch/InformerTests.cs`
-- **Gravité** : moyenne     **Chemin** : froid (durée des tests et de la CI)
-- **Preuve** : mesuré sur les binaires compilés, @@VARIANTS@@
-- **Coût actuel** : `No_request_is_admitted_after_the_drain_saw_none_in_flight` (7,95 s) lance 200 fois quatre `Task.Run` qui tournent sans
-  jamais rendre la main, soit un par cœur du runner : pendant 1 à 6 ms par tour, aucun autre test n'a de thread. Les suivants, sur
-  60 s de tests cumulés en 19,6 s :
+### TOU-12 — Une dizaine de secondes de tests attendent une horloge réelle que `HurriedClock` sait déjà presser
+- **Où** : `tests/Evariops.Kubernetes.Tests/Operators/OwnershipTests.cs:131`,
+  `tests/Evariops.Kubernetes.Client.Tests/Watch/InformerTests.cs:318`, `tests/Evariops.Kubernetes.Contract.Tests/ContractTests.cs:27-48`
+- **Gravité** : basse     **Chemin** : froid (durée des tests)
+- **Preuve** : mesuré sur les binaires compilés (`Evariops.Kubernetes.Tests` : 60 s de tests cumulés en 19,6 s ; `Client.Tests` : 6,4 s)
 
   | Test | Durée | Cause | Remède |
   |---|--:|---|---|
-  | `LeaderElectionModelTests.Never_two_leaders…` | 7,03 s | 300 graines × 300 pas dans un seul `[Fact]` | quatre classes de 75 graines |
-  | `OwnershipTests.A_refused_watch_of_children…` | 5,24 s | quatre reprises d'informer sur l'horloge réelle (`:131`) | `HurriedClock(20)`, déjà écrit dans `Resilience/` |
-  | `InformerTests.A_refusal_that_passes…` (deux cas) | 3,79 s | même cause | même remède, la classe dans `tests/Shared` |
-  | `CrdInstallerTests.A_leadership_taken_between…` | 2,69 s | 49 prises de bail, attentes interrogées toutes les 5 à 10 ms | un signal au lieu d'une interrogation |
-  | `ClusterHelperTests.A_wait_ends…` | 1,51 s | délai réel de 600 ms et attentes de 100 ms | `ManualTimeProvider` |
-  | Matrice de pannes, cas `Timeout` et `StalledBody` | 1,1 à 1,7 s chacun | délai réel de 100 ms × 3 | gardé : c'est ce que le test vérifie |
+  | `OwnershipTests.A_refused_watch_of_children…` | 5,24 s | reprises de l'informer sur `TimeProvider.System` | `new HurriedClock(20)` : **0,16 s**, 6 passages sur 6 |
+  | `InformerTests.A_refusal_that_passes…` (deux cas) | 3,79 s | la même | la même, la classe déplacée dans `tests/Shared` (non essayé) |
+  | `LeaderElectionModelTests.Never_two_leaders…` | 7,03 s | 300 graines dans un seul `[Fact]` : un cœur | quatre classes de 75 graines (non essayé) |
+  | `Client.Tests` entier | 6,0 à 6,7 s | une classe, une file | `-parallelMode all` : 3,9 à 4,1 s, 325 tests sur 325, quatre fois |
 
-- **Proposition** : `var workers = new Task[Math.Max(1, Environment.ProcessorCount - 1)]` et une collection `DisableParallelization` pour ce
-  test ; remplacer `Task.Delay(5)` par un nombre d'entrées (`while (Volatile.Read(ref entered) < 10_000) await Task.Yield();`), qui
-  mesure l'intention au lieu du temps. `HurriedClock` pour les deux suivants. Les tests n'y perdent aucune couverture.
-- **Contrat** : `ContractTests.cs:27` est une seule classe, donc une seule collection : ses 303 cas (77 × trois versions, 72 sur le faux)
-  passent l'un après l'autre, 51 à 59 s de CI, alors que chaque cas a son namespace. Une classe par cible (`Fake`, `V136`…) les
-  mettrait côte à côte (lecture ; non mesuré ici, un seul des trois serveurs est téléchargé).
+- **Contrat** : une seule classe, donc une seule file : 303 cas par cadre (77 × trois versions, 72 sur le faux) l'un après l'autre, 51 à
+  59 s de CI, alors que chaque cas a son namespace. `parallelMode` à `all` pour cet assembly, ou une classe par cible (lecture : un seul
+  des trois serveurs est téléchargé ici).
+- **À ne pas faire** : `-parallelMode all` sur `Evariops.Kubernetes.Tests` ne gagne rien (22 s contre 19 à 24).
 
 ### TOU-13 — Les règles de performance de l'analyseur sont éteintes, alors que `src/` les passe déjà toutes
 - **Où** : `Directory.Build.props:10` (`AnalysisLevel=latest`, sans `AnalysisMode`)
@@ -239,8 +231,8 @@
   Plus une CA1859 dans le générateur (`SchemaBuilder.cs:649`, un `double` mis en boîte à la compilation).
 - **Coût actuel** : aucun aujourd'hui. Rien n'empêche demain un `params object[]`, un tableau constant recréé (CA1861) ou un
   `ContainsKey` suivi de l'indexeur (CA1854) d'entrer.
-- **Proposition** : `<AnalysisModePerformance>All</AnalysisModePerformance>` dans `Directory.Build.props` sous
-  `Condition="$(MSBuildProjectDirectory.Contains('/src/'))"`, avec `CA1815`, `CA1819` et `CA1849` à `none` dans `.editorconfig`.
+- **Proposition** : `<AnalysisModePerformance>All</AnalysisModePerformance>` dans un `src/Directory.Build.props` qui importe celui de la
+  racine, avec `CA1815`, `CA1819` et `CA1849` à `none` dans `.editorconfig`.
   Le reste devient une barrière gratuite, puisque `TreatWarningsAsErrors` est déjà là.
 
 ### TOU-14 — Des chiffres de documentation que plus rien ne vérifie
@@ -300,6 +292,10 @@
 - **Proposition** : `actions/cache/restore` dans `aot` ; seul `contract` écrit.
 
 ## Challengé et conservé
+- **`DrainTests.No_request_is_admitted_after…`** (`Pods/DrainTests.cs:134-172`, 8 s, 200 tours de quatre tâches qui tournent à vide) : le test le
+  plus long, et il ralentit ses voisins (l'assembly passe de 16 à 19 à 24 s, 50 s sur une machine chargée). Je voulais le raccourcir ; la
+  mesure l'interdit. Le bogue qu'il garde, remis dans une copie : trouvé 12 fois sur 12 tel quel, 7 sur 12 avec trois tâches, 5 sur 12
+  avec deux, 5 sur 12 sans son `Task.Delay(5)`. Seule piste sans perte : ne le lancer que dans un des deux jobs.
 - **GC serveur** du sample web : le SDK Web l'active (`System.GC.Server=true` dans le `.ilc.rsp`), mais avec DATAS
   (`DynamicAdaptationMode=1`). Mémoire résidente mesurée contre un vrai API server, 150 objets réconciliés au démarrage, 4 cœurs :
   41,2 Mo, contre 40,1 en GC station, 40,3 sans GC concurrent, 40,7 sans DATAS. Rien à changer à cette échelle.

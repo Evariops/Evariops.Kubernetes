@@ -14,7 +14,7 @@ Commit audité : `366e997`. Date : 2026-12-22.
 | 3 | Moteur opérateur | `Evariops.Kubernetes/Operators`, `Internal`, `Diagnostics` | [03](03-operateurs.md) | **terminé** |
 | 4 | Coordination et périphérie | `Coordination`, `Certificates`, `Pods`, `Admission`, racine du paquet | [04](04-coordination.md) | **terminé** |
 | 5 | Manifests, générateurs, analyseurs | `Manifests`, `SourceGeneration`, `Client.SourceGeneration` | [05](05-generateurs.md) | **terminé** |
-| 6 | Hosting et Testing | `Evariops.Kubernetes.Hosting`, `Evariops.Kubernetes.Testing` | [06](06-hosting-testing.md) | en cours |
+| 6 | Hosting et Testing | `Evariops.Kubernetes.Hosting`, `Evariops.Kubernetes.Testing` | [06](06-hosting-testing.md) | **terminé** |
 | 7 | Tests, bancs, samples, outils, CI | `tests`, `bench`, `samples`, `tools`, `.github`, configuration de build | [07](07-tests-outils.md) | en cours |
 
 ## Méthode
