@@ -25,13 +25,24 @@ internal sealed class TokenBucket
         _last = time.GetTimestamp();
     }
 
-    public ValueTask WaitAsync(CancellationToken cancellationToken)
+    /// <summary>Waits for the token <see cref="Reserve"/> took. Cancelled, it goes back: its request never leaves.</summary>
+    public async Task WaitAsync(TimeSpan wait, CancellationToken cancellationToken)
     {
-        TimeSpan wait = Reserve();
-        return wait == TimeSpan.Zero ? default : new ValueTask(Task.Delay(wait, _time, cancellationToken));
+        try
+        {
+            await Task.Delay(wait, _time, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            lock (_lock)
+            {
+                _tokens = Math.Min(_burst, _tokens + 1);
+            }
+            throw;
+        }
     }
 
-    /// <summary>Takes a token, and says how long to wait before using it: zero when one was available.</summary>
+    /// <summary>Takes a token, and says how long to wait before using it (<see cref="WaitAsync"/>): zero when one was available.</summary>
     public TimeSpan Reserve()
     {
         lock (_lock)

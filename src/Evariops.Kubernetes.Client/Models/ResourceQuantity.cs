@@ -29,7 +29,6 @@ public readonly struct ResourceQuantity : ISimdJsonSerializable<ResourceQuantity
     private const int MaxLength = 40;
 
     private const int MaxDigits = 28; // the significant digits any decimal holds
-    private const decimal RoundedBelow = 10_000_000_000_000_000_000m; // 20 digits before the point leave 9 at most after it
 
     private readonly decimal _value;
     private readonly QuantityFormat _format;
@@ -109,12 +108,15 @@ public readonly struct ResourceQuantity : ISimdJsonSerializable<ResourceQuantity
             any = true;
             if (digits >= MaxDigits || scale >= MaxDigits)
             {
-                if (!fraction)
+                if (fraction)
                 {
-                    return false;
+                    dropped |= c != '0';
+                    continue;
                 }
-                dropped |= c != '0';
-                continue;
+                if (mantissa > (decimal.MaxValue - (c - '0')) / 10)
+                {
+                    return false; // a decimal holds a 29th digit when it fits, and TryFormat writes some
+                }
             }
             mantissa = mantissa * 10 + (c - '0');
             if (mantissa != 0)
@@ -130,16 +132,16 @@ public readonly struct ResourceQuantity : ISimdJsonSerializable<ResourceQuantity
         {
             return false;
         }
-        if (dropped)
-        {
-            mantissa++; // what is left out counts up: the API server rounds a quantity away from zero
-        }
-        mantissa /= Pow10(scale);
         ReadOnlySpan<byte> suffix = utf8Text[index..];
         QuantityFormat format;
         decimal multiplier;
         try
         {
+            if (dropped)
+            {
+                mantissa++; // what is left out counts up: the API server rounds a quantity away from zero
+            }
+            mantissa /= Pow10(scale);
             if (!TryReadSuffix(suffix, out format, out multiplier))
             {
                 return false;
@@ -240,16 +242,17 @@ public readonly struct ResourceQuantity : ISimdJsonSerializable<ResourceQuantity
         }
 
         // Decimal: the largest power of 1000 that leaves an integer, at the nanounit at most, rounding up beyond as
-        // the API server does. Above RoundedBelow a decimal has no digit left past the nanounit: nothing to round, and
-        // the nanounits would overflow.
-        if (decimal.Abs(value) < RoundedBelow)
+        // the API server does. A value too large for a decimal to count its nanounits is rounded up at the finest unit
+        // it can count: what was read is always written, and reads back.
+        decimal size = decimal.Abs(value);
+        decimal parts = size <= decimal.MaxValue / 1_000_000_000m ? 1_000_000_000m
+            : size <= decimal.MaxValue / 1_000_000m ? 1_000_000m
+            : size <= decimal.MaxValue / 1000m ? 1000m : 1m;
+        decimal count = value * parts;
+        if (decimal.Truncate(count) != count)
         {
-            decimal nanos = value * 1_000_000_000m;
-            if (decimal.Truncate(nanos) != nanos)
-            {
-                nanos = value > 0 ? decimal.Ceiling(nanos) : decimal.Floor(nanos);
-                value = nanos / 1_000_000_000m;
-            }
+            count = value > 0 ? decimal.Ceiling(count) : decimal.Floor(count);
+            value = count / parts;
         }
         // E is the largest suffix there is: from 1000E on, an exponent. API servers before 1.38 lose those zeros, and store 1.
         for (int exponent = 27; exponent >= -9; exponent -= 3)
@@ -271,7 +274,7 @@ public readonly struct ResourceQuantity : ISimdJsonSerializable<ResourceQuantity
             };
             return TryWrite(destination, mantissa, suffix, 0, out written);
         }
-        return false; // unreachable: every value is an integer number of nanounits by now
+        return false; // unreachable: every value is an integer number of one of these units by now
     }
 
     private static bool TryWrite(Span<byte> destination, decimal mantissa, byte suffix, byte suffix2, out int written)
