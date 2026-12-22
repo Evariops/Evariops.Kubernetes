@@ -261,4 +261,71 @@ public sealed class WebhookTests : IAsyncDisposable
         }
         Assert.NotEqual(first, seen);
     }
+
+    // The pod said it was ready, every handshake was cut, and nothing in the log said why.
+    [Fact]
+    public async Task Without_a_certificate_that_opens_the_pod_is_not_ready_says_why_and_serves_as_soon_as_it_has_one()
+    {
+        DateTimeOffset now = TimeProvider.System.GetUtcNow();
+        using CertificateAuthority authority = CertificateAuthority.Create("CN=webhooks test CA", TimeSpan.FromDays(1), now);
+        var request = new LeafRequest("CN=localhost") { DnsNames = ["localhost"] };
+        PemPair leaf = authority.Issue(request, now);
+        PemPair another = authority.Issue(request, now);
+        using var volume = new FakeSecretVolume(Tls(new PemPair(leaf.CertificatePem, another.KeyPem), authority));
+        int port = FreePort();
+        int health = FreePort();
+        var log = new Lines();
+
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(log);
+        builder.WebHost.UseOperatorCertificate(volume.Directory, port, health);
+        builder.Services.AddSingleton(_server.CreateClient());
+        builder.Services.AddOperator(o => o.FieldManager("things-operator")).AddValidatingWebhook(_ => Validator);
+        _app = builder.Build();
+        _app.MapOperatorEndpoints(healthPort: health, webhookPort: port);
+        await _app.StartAsync(Ct);
+        using var client = new HttpClient();
+        async Task<(HttpStatusCode Status, string Text)> GetAsync(string path)
+        {
+            using HttpResponseMessage response = await client.GetAsync($"http://localhost:{health}{path}", Ct);
+            return (response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
+        }
+
+        (HttpStatusCode status, string text) = await GetAsync("/readyz");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, status);
+        Assert.Contains("serving-certificate: Unhealthy", text, StringComparison.Ordinal);
+        await GetAsync("/readyz");
+        // Said once, not at each probe; and the liveness holds: a restart would not bring the certificate.
+        Assert.Single(log.Messages, m => m.Contains(volume.Directory, StringComparison.Ordinal));
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync("/healthz")).Status);
+
+        volume.Write(Tls(leaf, authority));
+        (status, text) = await GetAsync("/readyz");
+        Assert.Contains("serving-certificate: Healthy", text, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, status);
+    }
+
+    private sealed class Lines : ILoggerProvider, ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Messages { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel))
+            {
+                Messages.Enqueue(formatter(state, exception));
+            }
+        }
+
+        public void Dispose()
+        {
+        }
+    }
 }

@@ -109,6 +109,7 @@ Evariops.Kubernetes.DesiredStateCache<T>.TryLoad(out T? state, out System.DateTi
 Evariops.Kubernetes.Diagnostics.IKubernetesLog
 Evariops.Kubernetes.Diagnostics.IKubernetesLog.BeginObjectScope(string! kind, string? ns, string! name) -> System.IDisposable?
 Evariops.Kubernetes.Diagnostics.IKubernetesLog.IsEnabled(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level) -> bool
+Evariops.Kubernetes.Diagnostics.IKubernetesLog.IsEnabled(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, string! category) -> bool
 Evariops.Kubernetes.Diagnostics.IKubernetesLog.Write(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, string! category, string! message, System.Exception? exception) -> void
 Evariops.Kubernetes.Diagnostics.KubernetesLog
 Evariops.Kubernetes.Diagnostics.KubernetesLog.BeginObjectScope(string! kind, string? ns, string! name) -> System.IDisposable?
