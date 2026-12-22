@@ -257,6 +257,11 @@ public sealed class ResourceLease : IAsyncDisposable
     public TimeSpan Duration { get; }
 
     /// <summary>The term of this holding: the lease's creation and the transition that gave it to this process.</summary>
+    /// <remarks>
+    /// A release deletes the lease, and the API server dates a lease to the second: two holdings of a lock taken, released
+    /// and taken again within one second have the same term, and a receiver cannot tell the late order of the first from
+    /// the second's. What such a short lock protects is guarded by a precondition (<c>resourceVersion</c>), not by its term.
+    /// </remarks>
     public LeadershipTerm Term { get; }
 
     /// <summary>

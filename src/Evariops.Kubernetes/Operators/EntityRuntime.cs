@@ -210,9 +210,14 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
 
     /// <summary>
     /// Watches the children of a type this resource owns: a change that matters queues the parent, found by the child's
-    /// controller reference (group, kind and uid) or its owner labels. Read Secrets as
-    /// <c>PartialObjectMetadata&lt;V1Secret&gt;</c>: no Secret data in the cache. Call before <see cref="RunAsync"/>.
+    /// controller reference (group, kind and uid) or its owner labels. Call before <see cref="RunAsync"/>.
     /// </summary>
+    /// <remarks>
+    /// The cache holds every object of <typeparamref name="TChild"/> that <see cref="OwnsOptions.Watch"/> selects, owned or
+    /// not, and by default that is the whole cluster's: all its ConfigMaps, with their data, for a few children. Select them
+    /// by a label the operator puts on what it creates, or watch <c>PartialObjectMetadata&lt;TChild&gt;</c>, which caches
+    /// the metadata alone: enough to route a child, and no Secret's data in the process.
+    /// </remarks>
     /// <typeparam name="TChild">The children's resource.</typeparam>
     /// <param name="options">What is watched, and how a child names its parent.</param>
     /// <param name="matters">Which changes matter; <see cref="OwnedChanges.Default{T}"/> by default.</param>

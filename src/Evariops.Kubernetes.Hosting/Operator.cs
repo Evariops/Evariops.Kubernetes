@@ -324,7 +324,8 @@ public sealed class OperatorBuilder
 
     /// <summary>A kind of child the last controller owns: its changes go to its parent. RBAC: owns <typeparamref name="TChild"/>.</summary>
     /// <typeparam name="TChild">The child.</typeparam>
-    /// <param name="options">How the children are watched and routed.</param>
+    /// <param name="options">How the children are watched and routed. By default the cache holds every <typeparamref name="TChild"/>
+    /// of the cluster, owned or not: select them by a label, or watch <c>PartialObjectMetadata&lt;TChild&gt;</c>.</param>
     /// <param name="matters">Which changes of a child matter to its parent; <see cref="OwnedChanges.Default{T}"/> by default, <see cref="OwnedChanges.Pod"/> for pods.</param>
     /// <returns>This builder.</returns>
     public OperatorBuilder Owns<TChild>(OwnsOptions? options = null, ResourceChangeFilter<TChild>? matters = null) where TChild : class, IKubernetesResource<TChild>

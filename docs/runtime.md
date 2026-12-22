@@ -118,7 +118,11 @@ and its indexes. Disposing a handle ends that caller's part only, twice as well 
   parent by its controller owner reference, group, kind **and uid** (a child of a deleted and recreated parent does not
   wake the new one). A child that loses its owner reference, or changes hands, wakes the parent it had. A child deleted
   while the watch was down still wakes its parent. A watch of children that is refused or silent degrades the runtime's
-  readiness. `Owns<PartialObjectMetadata<V1Secret>>()` keeps no secret value in the cache; `Owns<V1Secret>()` does.
+  readiness.
+- **The cache of owned resources holds all of them**, owned by this operator or not: `Owns<V1ConfigMap>()` alone caches every
+  ConfigMap of the cluster, with its data. Give the children a label and select it (`OwnsOptions.Watch`), or watch
+  `Owns<PartialObjectMetadata<V1ConfigMap>>()`: the metadata is enough to route a child. For Secrets it is also what keeps
+  their values out of the process.
 - **Another loop wakes a key** through the runtime, which is in the services: `EntityRuntime<T>.Enqueue(key)`.
 
 ## Leadership
