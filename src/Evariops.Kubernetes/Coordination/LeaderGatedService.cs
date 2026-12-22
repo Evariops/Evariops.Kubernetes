@@ -24,10 +24,10 @@ public sealed class LeaderScope
     public LeadershipTerm? Term { get; }
 
     /// <summary>Says the loop is alive; the heartbeat probe fails when it has not for its interval.</summary>
-    public void Beat() => Volatile.Write(ref _beat, _time.GetUtcNow().UtcTicks);
+    public void Beat() => Volatile.Write(ref _beat, _time.GetTimestamp());
 
     /// <summary>How long since the last heartbeat.</summary>
-    public TimeSpan SinceBeat => TimeSpan.FromTicks(_time.GetUtcNow().UtcTicks - Volatile.Read(ref _beat));
+    public TimeSpan SinceBeat => _time.GetElapsedTime(Volatile.Read(ref _beat)); // monotonic: a clock set right is no silence
 }
 
 /// <summary>
@@ -91,17 +91,18 @@ public abstract class LeaderGatedService
         }
         while (!cancellationToken.IsCancellationRequested)
         {
+            LeadershipTerm term;
+            CancellationToken ended;
             try
             {
-                await Leadership.WaitForLeadershipAsync(cancellationToken).ConfigureAwait(false);
+                (term, ended) = await NextLeadership.WaitAsync(Leadership, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 return;
             }
-            using var leading = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, Leadership.LeadershipEnded);
-            LeadershipTerm? term = Leadership.Term;
-            _log.Information($"The leader-gated loop {Name} starts, under term {term?.ToString() ?? "none"}.");
+            using var leading = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ended);
+            _log.Information($"The leader-gated loop {Name} starts, under term {term}.");
             try
             {
                 await RunScopeAsync(new LeaderScope(term, Time), leading.Token).ConfigureAwait(false);
@@ -110,7 +111,7 @@ public abstract class LeaderGatedService
             {
             }
             // A loop that returns while still leading waits for the next leadership, not for the end of this one.
-            if (Leadership.IsLeader && !cancellationToken.IsCancellationRequested)
+            if (!leading.IsCancellationRequested)
             {
                 try
                 {

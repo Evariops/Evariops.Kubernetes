@@ -97,7 +97,7 @@ public sealed class EventRecorder
     private long _dropped;
     private int _deferredLive;
     private int _running;
-    private long _lastWarning = long.MinValue;
+    private long? _warnedAt;
 
     /// <summary>Creates a recorder; <see cref="RunAsync"/> writes.</summary>
     /// <param name="api">The client.</param>
@@ -518,8 +518,9 @@ public sealed class EventRecorder
             // Stopping: the entry stays dirty, for the flush.
             Release(entry, written: false, _time.GetUtcNow());
         }
-        catch (Exception exception) when (exception is KubernetesApiException or HttpRequestException or OperationCanceledException)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
+            // Whatever it is: an Event that cannot be written is lost, and never stops the operator that recorded it.
             lock (_gate)
             {
                 entry.InFlight = false;
@@ -625,9 +626,17 @@ public sealed class EventRecorder
     /// <summary>A refused write is logged as a warning once a minute at most (a missing verb in the role refuses them all).</summary>
     private void Failed(Entry entry, Exception exception)
     {
-        long now = _time.GetUtcNow().UtcTicks;
-        long last = Interlocked.Read(ref _lastWarning);
-        if (now - last >= TimeSpan.TicksPerMinute && Interlocked.CompareExchange(ref _lastWarning, now, last) == last)
+        bool warn;
+        lock (_gate)
+        {
+            // No value until the first failure: a sentinel in the far past overflows the subtraction, and stays silent.
+            warn = _warnedAt is not { } warned || _time.GetElapsedTime(warned) >= TimeSpan.FromMinutes(1);
+            if (warn)
+            {
+                _warnedAt = _time.GetTimestamp();
+            }
+        }
+        if (warn)
         {
             _log.Warning($"The Event {entry.Key.Reason} on {entry.Key.Kind} {entry.Key.Name} could not be written; others may fail alike.", exception);
         }

@@ -131,6 +131,85 @@ public sealed class CertificateSigningTests : IDisposable
         Assert.StartsWith("Fail: the subject", Says(CertificateSigner.Decision(Observation(Csr(RequestPem(key, "CN=agent-node-2"), conditions: "Approved")))), StringComparison.Ordinal);
     }
 
+    public static TheoryData<string> OtherNames => ["uri", "email", "upn"];
+
+    private static string RequestPemWith(ECDsa key, string form)
+    {
+        var request = new CertificateRequest("CN=agent-node-1", key, HashAlgorithmName.SHA256);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddDnsName("agent-node-1.agents.svc");
+        switch (form)
+        {
+            case "uri":
+                names.AddUri(new Uri("spiffe://cluster.local/ns/kube-system/sa/admin"));
+                break;
+            case "email":
+                names.AddEmailAddress("admin@example.com");
+                break;
+            default:
+                names.AddUserPrincipalName("admin@example.com");
+                break;
+        }
+        request.CertificateExtensions.Add(names.Build());
+        return PemEncoding.WriteString("CERTIFICATE REQUEST", request.CreateSigningRequest());
+    }
+
+    [Theory]
+    [MemberData(nameof(OtherNames))]
+    public void A_name_that_is_neither_dns_nor_an_address_is_never_signed(string form)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        string pem = RequestPemWith(key, form);
+
+        SignerAction denied = CertificateSigner.Decision(Observation(Csr(pem), names: "agent-node-1.agents.svc")).Action;
+        Assert.Equal(SignerActionKind.Deny, denied.Kind);
+        Assert.Contains("only DNS names and IP addresses are signed", denied.Reason, StringComparison.Ordinal);
+        // Nor by the authority alone, for who calls it without the signer.
+        Assert.Throws<CryptographicException>(() => _authority.Sign(pem, TimeSpan.FromDays(1), TimeProvider.System.GetUtcNow()));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_request_replaced_under_its_name_is_not_signed_on_the_word_of_the_first(bool approved)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        V1CertificateSigningRequest good = Csr(RequestPem(key, "CN=agent-node-1"), conditions: "Approved");
+        _server.Seed(good);
+        ResourceInformer<V1CertificateSigningRequest> requests = _api.Informer<V1CertificateSigningRequest>();
+        await requests.WaitForSyncAsync(Ct);
+        await requests.DisposeAsync(); // the cache stops there: what a watch a little late looks like
+
+        await _api.DeleteAsync<V1CertificateSigningRequest>(null, "agent-node-1", cancellationToken: Ct);
+        _server.Seed(Csr(RequestPem(key, "CN=cluster-admin"), conditions: approved ? ["Approved"] : []));
+
+        CertificateSigner signer = NewSigner(requests);
+        signer.Queue.Add("agent-node-1");
+        await signer.PassAsync(await signer.Queue.GetAsync(Ct), Ct);
+
+        Assert.Equal(ActionResult.RefusedStale, Assert.Single(signer.GetTrace("agent-node-1")).Result);
+        V1CertificateSigningRequest stored = _server.Get<V1CertificateSigningRequest>(null, "agent-node-1")!;
+        Assert.Null(stored.Status?.Certificate);
+    }
+
+    [Fact]
+    public async Task A_request_whose_approval_was_withdrawn_is_not_signed()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        _server.Seed(Csr(RequestPem(key, "CN=agent-node-1"), conditions: "Approved"));
+        ResourceInformer<V1CertificateSigningRequest> requests = _api.Informer<V1CertificateSigningRequest>();
+        await requests.WaitForSyncAsync(Ct);
+        await requests.DisposeAsync();
+        await _api.OptimisticUpdateStatusAsync<V1CertificateSigningRequest>(null, "agent-node-1", request => request.Status!.Conditions = [], cancellationToken: Ct);
+
+        CertificateSigner signer = NewSigner(requests);
+        signer.Queue.Add("agent-node-1");
+        await signer.PassAsync(await signer.Queue.GetAsync(Ct), Ct);
+
+        Assert.Equal(ActionResult.RefusedStale, Assert.Single(signer.GetTrace("agent-node-1")).Result);
+        Assert.Null(_server.Get<V1CertificateSigningRequest>(null, "agent-node-1")!.Status?.Certificate);
+    }
+
     [Fact]
     public void The_requestor_is_read_from_what_the_api_server_stamped()
     {

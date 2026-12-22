@@ -1,0 +1,232 @@
+using System.Net;
+using System.Text;
+using Evariops.Kubernetes.Certificates;
+using Evariops.Kubernetes.Coordination;
+using Evariops.Kubernetes.Models;
+using Evariops.Kubernetes.Operators;
+using Evariops.Kubernetes.Testing;
+using Evariops.Kubernetes.Tests.Operators;
+
+namespace Evariops.Kubernetes.Tests.Resilience;
+
+/// <summary>
+/// Every loop that runs behind an operator, before every way a request fails. The loop must not end, which would stop
+/// the process, nor spin, and must do its work once the fault is over. A loop added to the library is added here.
+/// </summary>
+public sealed class FaultMatrixTests : IDisposable
+{
+    /// <summary>The faults of a run, one per request: a few, so that a loop that gives up at the first is caught.</summary>
+    private const int Repeats = 3;
+
+    public enum Fault
+    {
+        /// <summary>The API server never answers.</summary>
+        Timeout,
+
+        /// <summary>The connection is refused, or lost before the request arrives.</summary>
+        Refused,
+
+        /// <summary>The request lands, its answer does not.</summary>
+        LostAnswer,
+
+        /// <summary>A right missing for a while: a role applied after the deployment.</summary>
+        Forbidden,
+
+        /// <summary>The API server fails.</summary>
+        ServerError,
+
+        /// <summary>The answer is cut half-way.</summary>
+        CutBody,
+
+        /// <summary>The answer stops half-way.</summary>
+        StalledBody,
+    }
+
+    private readonly FakeApiServer _server = new() { BookmarkInterval = null };
+    private readonly CapturedLog _log = new();
+    private readonly KubernetesApi _api;
+
+    public FaultMatrixTests()
+    {
+        _server.Register<Gadget>();
+        _api = _server.CreateClient(o => o with
+        {
+            TimeProvider = TimeProvider.System,
+            RequestTimeout = TimeSpan.FromMilliseconds(100),
+            ReadRetries = 0,
+            RateLimit = null,
+            Log = _log,
+        });
+    }
+
+    public void Dispose()
+    {
+        _api.Dispose();
+        _server.Dispose();
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private void Inject(Fault fault, string? method, string? resource)
+    {
+        for (int i = 0; i < Repeats; i++)
+        {
+            _server.Inject(fault switch
+            {
+                Fault.Timeout => FakeFault.Hang(method, resource),
+                Fault.Refused => FakeFault.LoseRequest(method, resource),
+                Fault.LostAnswer => FakeFault.LoseResponse(method, resource),
+                Fault.Forbidden => FakeFault.Respond(HttpStatusCode.Forbidden, method, resource),
+                Fault.ServerError => FakeFault.Respond(HttpStatusCode.InternalServerError, method, resource),
+                Fault.CutBody => FakeFault.CutResponse(method, resource),
+                _ => FakeFault.StallResponse(method, resource),
+            });
+        }
+    }
+
+    /// <summary>The loop runs, the faults pass, the work is done; then it stops when asked, without an exception.</summary>
+    private async Task SurvivesAsync(Func<CancellationToken, Task> loop, Func<ValueTask<bool>> done, int mostRequests = 200)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        Task run = loop(stop.Token);
+        long deadline = Environment.TickCount64 + 20_000;
+        bool worked = false;
+        while (!worked && !run.IsFaulted && Environment.TickCount64 < deadline)
+        {
+            await Task.Delay(10, Ct);
+            worked = _server.PendingFaults == 0 && await done();
+        }
+        Assert.False(run.IsFaulted, "the loop ended: " + run.Exception);
+        Assert.True(worked, "the work is not done; the log: " + string.Join(" | ", _log.Lines.Select(l => l.Message)));
+        Assert.InRange(_server.Accesses.Count, 0, mostRequests);
+        await stop.CancelAsync();
+        await run.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+    }
+
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public async Task The_event_recorder(Fault fault)
+    {
+        Gadget gadget = await _api.CreateAsync(Gadget.Of("shop", "a"), cancellationToken: Ct);
+        var recorder = new EventRecorder(_api, new EventRecorderOptions { ReportingController = "tests.evariops.io/operator" });
+        for (int i = 0; i < Repeats; i++)
+        {
+            recorder.Warning(gadget, "Refused" + i, "lost, and nothing more than that");
+        }
+        Inject(fault, "POST", "events");
+        // An Event is not tried again: those of the faults are lost or not, the one after them is written.
+        await SurvivesAsync(recorder.RunAsync, async () =>
+        {
+            recorder.Normal(gadget, "Recovered", "written");
+            return (await _api.ListAsync<Eventsv1Event>("shop", cancellationToken: Ct)).Items.Exists(e => e.Reason == "Recovered");
+        });
+        Assert.Contains(_log.Lines, line => line.Level == Diagnostics.KubernetesLogLevel.Warning && line.Message.Contains("could not be written", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public async Task The_crd_installer_as_it_applies(Fault fault)
+    {
+        var installer = new CrdInstaller(_api, [Definition()], new CrdInstallerOptions { FieldManager = "tests", RetryDelay = TimeSpan.FromMilliseconds(20) }, Leading());
+        Inject(fault, "PATCH", "customresourcedefinitions");
+        await SurvivesAsync(installer.RunAsync, () => new(installer.Gate.IsOpen));
+        Assert.Contains(_log.Lines, line => line.Level == Diagnostics.KubernetesLogLevel.Warning);
+    }
+
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public async Task The_crd_installer_as_it_waits(Fault fault)
+    {
+        var installer = new CrdInstaller(_api, [Definition()], new CrdInstallerOptions { FieldManager = "tests", RetryDelay = TimeSpan.FromMilliseconds(20) }, Leading());
+        Inject(fault, "GET", "customresourcedefinitions");
+        await SurvivesAsync(installer.RunAsync, () => new(installer.Gate.IsOpen));
+    }
+
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public async Task The_certificate_requester(Fault fault)
+    {
+        using var authority = CertificateAuthority.Create("CN=ca", TimeSpan.FromDays(1), TimeProvider.System.GetUtcNow());
+        using var requester = new CertificateRequester(_api, new CertificateRequesterOptions
+        {
+            SignerName = "tests.evariops.io/agents",
+            Name = "agent",
+            Subject = "CN=agent",
+            RetryAfter = TimeSpan.FromMilliseconds(20),
+        });
+        Inject(fault, null, "certificatesigningrequests");
+        await SurvivesAsync(requester.RunAsync, async () =>
+        {
+            // The signer, as a hand that signs what it finds.
+            if (await _api.GetAsync<V1CertificateSigningRequest>(null, "agent", Ct) is { } asked && asked.Status?.Certificate is null)
+            {
+                string pem = authority.Sign(Encoding.ASCII.GetString(asked.Spec!.Request!), TimeSpan.FromHours(1), TimeProvider.System.GetUtcNow());
+                asked.Status = new V1CertificateSigningRequestStatus { Certificate = Encoding.ASCII.GetBytes(pem) };
+                try
+                {
+                    await _api.ReplaceStatusAsync(asked, cancellationToken: Ct);
+                }
+                catch (KubernetesApiException exception) when (exception.IsConflict || exception.IsNotFound)
+                {
+                    // Asked again meanwhile, under another key.
+                }
+            }
+            return requester.Current is not null;
+        }, mostRequests: 600);
+    }
+
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public async Task The_elector_as_it_takes_and_renews_its_lease(Fault fault)
+    {
+        using var elector = new LeaderElector(_api, new LeaderElectorOptions
+        {
+            LeaseName = "matrix",
+            Namespace = "ops",
+            Identity = "a",
+            LeaseDuration = TimeSpan.FromSeconds(10),
+            RetryPeriod = TimeSpan.FromMilliseconds(100),
+            ClockSkewMargin = TimeSpan.FromMilliseconds(200),
+            ExitDelay = TimeSpan.Zero,
+        });
+        Inject(fault, null, "leases");
+        int renewals = -1;
+        await SurvivesAsync(elector.RunAsync, () =>
+        {
+            int updates = _server.Writes.Count(w => w is { Resource: "leases", Verb: "update" });
+            if (renewals < 0 && elector.IsLeader)
+            {
+                // Now its renewals: three fail, the leadership stands, the next ones land.
+                Inject(fault, "PUT", "leases");
+                renewals = updates + Repeats;
+                return new(false);
+            }
+            return new(elector.IsLeader && renewals >= 0 && updates > renewals + 1);
+        });
+        Assert.Equal("stopped", elector.EndReason);
+    }
+
+    private static FakeLeadership Leading()
+    {
+        var leadership = new FakeLeadership();
+        leadership.Grant();
+        return leadership;
+    }
+
+    private static V1CustomResourceDefinition Definition() => new()
+    {
+        ApiVersion = "apiextensions.k8s.io/v1",
+        Kind = "CustomResourceDefinition",
+        Metadata = new V1ObjectMeta { Name = "gadgets.tests.evariops.io" },
+        Spec = new V1CustomResourceDefinitionSpec
+        {
+            Group = "tests.evariops.io",
+            Scope = "Namespaced",
+            Names = new V1CustomResourceDefinitionNames { Kind = "Gadget", Plural = "gadgets", Singular = "gadget", ListKind = "GadgetList" },
+            Versions = [new V1CustomResourceDefinitionVersion { Name = "v1", Served = true, Storage = true }],
+        },
+    };
+
+    /// <summary>Every fault, so that a loop's test cannot leave one out.</summary>
+    public static TheoryData<Fault> Faults => [.. Enum.GetValues<Fault>()];
+}

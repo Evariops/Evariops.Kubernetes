@@ -26,6 +26,9 @@ public interface ILeadership
 
     /// <summary>Waits until this process leads.</summary>
     /// <param name="cancellationToken">Stops waiting.</param>
-    /// <returns>A task that completes once this process leads.</returns>
+    /// <returns>
+    /// A task that completes once this process leads, at once if it does already. It stays pending, until cancelled, for
+    /// a process that led and cannot lead again: a <see cref="LeaderElector"/> leads once.
+    /// </returns>
     Task WaitForLeadershipAsync(CancellationToken cancellationToken = default);
 }

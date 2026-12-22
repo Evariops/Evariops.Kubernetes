@@ -89,7 +89,10 @@ public sealed class CertificateRequester : IDisposable
     public X509Certificate2? Current
         => Volatile.Read(ref _current) is { } held && ExpiresAt(held) > Options.TimeProvider.GetUtcNow() ? held : null;
 
-    /// <summary>Raised when a certificate is taken: issued, or read from where it was kept.</summary>
+    /// <summary>
+    /// Raised when a certificate is taken: issued, or read from where it was kept. The one it replaces stays usable for
+    /// the handshakes that present it.
+    /// </summary>
     public event Action<X509Certificate2>? Changed;
 
     /// <summary>
@@ -120,7 +123,7 @@ public sealed class CertificateRequester : IDisposable
                 {
                     return;
                 }
-                catch (Exception exception) when (exception is KubernetesApiException or TimeoutException or CertificateRequestRefusedException or CryptographicException)
+                catch (Exception exception) when (exception is not OutOfMemoryException)
                 {
                     _log.Warning($"The certificate request {Options.Name} failed: asked again in {Options.RetryAfter.TotalSeconds:0} s.", exception);
                 }
@@ -207,7 +210,9 @@ public sealed class CertificateRequester : IDisposable
 
     private void Take(X509Certificate2 certificate)
     {
-        Interlocked.Exchange(ref _current, certificate)?.Dispose();
+        // The one replaced is not disposed: a handshake may be presenting it now. Its handle goes with it once nobody
+        // refers to it.
+        Volatile.Write(ref _current, certificate);
         Changed?.Invoke(certificate);
     }
 
@@ -382,7 +387,14 @@ public enum SignerBlocker
 /// <param name="Kind">Deny, approve or sign.</param>
 /// <param name="Reason">Why, for its condition.</param>
 /// <param name="Lifetime">How long the certificate lives, when it signs.</param>
-public readonly record struct SignerAction(SignerActionKind Kind, string Reason, TimeSpan Lifetime = default);
+public readonly record struct SignerAction(SignerActionKind Kind, string Reason, TimeSpan Lifetime = default)
+{
+    /// <summary>
+    /// The uid of the request it was decided on: a request deleted and posted again under the same name is another one,
+    /// which nothing has checked.
+    /// </summary>
+    public string? Uid { get; init; }
+}
 
 /// <summary>The actions of a <see cref="CertificateSigner"/>.</summary>
 public enum SignerActionKind
@@ -414,8 +426,10 @@ public readonly record struct SignerObservation(V1CertificateSigningRequest? Req
 /// The operator side of a CSR API identity (PLAN L8b, from spdk's agent CSR signer), as an Observe → Decide → Act
 /// reconciler: each request of its signer is checked (usages, requestor, the subject the application gives it, proof
 /// of possession, key strength), then denied, or approved and signed, one action per pass. The checks come before the
-/// approval: a request approved, then found bad, could only fail. Run it under the leadership: two replicas would sign
-/// twice.
+/// approval: a request approved, then found bad, could only fail; and again before each write, on the request as the API
+/// server holds it then. Only DNS names and IP addresses are signed, those the application gives the requestor: a request
+/// for a URI (a SPIFFE identity), an e-mail address or any other form of name is denied. Run it under the leadership: two
+/// replicas would sign twice.
 /// </summary>
 public sealed class CertificateSigner : Reconciler<string, SignerObservation, SignerAction, SignerBlocker>
 {
@@ -460,9 +474,14 @@ public sealed class CertificateSigner : Reconciler<string, SignerObservation, Si
     protected override ValueTask<SignerObservation> ObserveAsync(string key, CancellationToken cancellationToken)
     {
         _requests.TryGet(null, key, out V1CertificateSigningRequest? request);
+        return new(Observation(request));
+    }
+
+    private SignerObservation Observation(V1CertificateSigningRequest? request)
+    {
         CertificateRequestor? requestor = request?.Spec is { } spec ? new CertificateRequestor(spec.Username ?? "", spec.Groups ?? [], spec.Extra ?? []) : null;
-        return new(new SignerObservation(request, _signer.SignerName, requestor is null ? null : _signer.SubjectOf(requestor), _signer.AllowedUsages,
-            _signer.MaxLifetime, requestor is null ? [] : _signer.NamesOf(requestor)));
+        return new SignerObservation(request, _signer.SignerName, requestor is null ? null : _signer.SubjectOf(requestor), _signer.AllowedUsages,
+            _signer.MaxLifetime, requestor is null ? [] : _signer.NamesOf(requestor));
     }
 
     /// <inheritdoc/>
@@ -492,16 +511,16 @@ public sealed class CertificateSigner : Reconciler<string, SignerObservation, Si
         bool approved = CertificateSigningRequests.Condition(request, "Approved") is not null;
         if (Refusal(observation, spec) is { } refusal)
         {
-            return Verdict<SignerAction, SignerBlocker>.Act(new SignerAction(approved ? SignerActionKind.Fail : SignerActionKind.Deny, refusal));
+            return Verdict<SignerAction, SignerBlocker>.Act(new SignerAction(approved ? SignerActionKind.Fail : SignerActionKind.Deny, refusal) { Uid = request.Metadata?.Uid });
         }
         if (!approved)
         {
-            return Verdict<SignerAction, SignerBlocker>.Act(new SignerAction(SignerActionKind.Approve, $"{observation.Subject} for {spec.Username}"));
+            return Verdict<SignerAction, SignerBlocker>.Act(new SignerAction(SignerActionKind.Approve, $"{observation.Subject} for {spec.Username}") { Uid = request.Metadata?.Uid });
         }
         TimeSpan lifetime = spec.ExpirationSeconds is { } seconds && TimeSpan.FromSeconds(seconds) < observation.MaxLifetime
             ? TimeSpan.FromSeconds(seconds)
             : observation.MaxLifetime;
-        return Verdict<SignerAction, SignerBlocker>.Act(new SignerAction(SignerActionKind.Sign, observation.Subject!, lifetime));
+        return Verdict<SignerAction, SignerBlocker>.Act(new SignerAction(SignerActionKind.Sign, observation.Subject!, lifetime) { Uid = request.Metadata?.Uid });
     }
 
     private static string? Refusal(SignerObservation observation, V1CertificateSigningRequestSpec spec)
@@ -529,26 +548,23 @@ public sealed class CertificateSigner : Reconciler<string, SignerObservation, Si
             {
                 return $"the subject '{asked.SubjectName.Name}' is not the requestor's '{subject}'";
             }
-            foreach (X509Extension extension in asked.CertificateExtensions)
+            AskedNames names = AskedNames.Of(asked);
+            if (names.OtherForm is { } form)
             {
-                if (extension.Oid?.Value != "2.5.29.17")
+                return $"it asks for {form}: only DNS names and IP addresses are signed";
+            }
+            foreach (string dns in names.DnsNames)
+            {
+                if (!Contains(observation.Names, dns))
                 {
-                    continue;
+                    return $"the name '{dns}' is not the requestor's";
                 }
-                var names = new X509SubjectAlternativeNameExtension(extension.RawData);
-                foreach (string dns in names.EnumerateDnsNames())
+            }
+            foreach (IPAddress ip in names.Addresses)
+            {
+                if (!Contains(observation.Names, ip.ToString()))
                 {
-                    if (!Contains(observation.Names, dns))
-                    {
-                        return $"the name '{dns}' is not the requestor's";
-                    }
-                }
-                foreach (IPAddress ip in names.EnumerateIPAddresses())
-                {
-                    if (!Contains(observation.Names, ip.ToString()))
-                    {
-                        return $"the address '{ip}' is not the requestor's";
-                    }
+                    return $"the address '{ip}' is not the requestor's";
                 }
             }
             if (Weakness(asked.PublicKey) is { } weak)
@@ -594,10 +610,13 @@ public sealed class CertificateSigner : Reconciler<string, SignerObservation, Si
     protected override async ValueTask<ActionResult> ActAsync(string key, SignerAction action, CancellationToken cancellationToken)
     {
         V1CertificateSigningRequest? request = await _api.GetAsync<V1CertificateSigningRequest>(null, key, cancellationToken).ConfigureAwait(false);
-        if (request is null)
+        // The decision again, on the request about to be answered: the one decided on came from a cache, and its name may
+        // hold another now. What is approved or signed is what has just been checked, under the version it was read at.
+        if (request is null || request.Metadata?.Uid != action.Uid || Decision(Observation(request)) is not { IsAct: true } again || again.Action.Kind != action.Kind)
         {
             return ActionResult.RefusedStale;
         }
+        action = again.Action;
         request.Status ??= new V1CertificateSigningRequestStatus();
         try
         {

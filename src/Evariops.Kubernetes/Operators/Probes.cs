@@ -112,8 +112,11 @@ public static class Probes
 
     /// <summary>
     /// A readiness probe of the API server: its <c>/readyz</c>, which any identity may read, asked at most each
-    /// <paramref name="cacheFor"/>. Never a liveness probe: an API server down would restart every replica, which
-    /// helps nothing.
+    /// <paramref name="cacheFor"/>, in one try of 800 ms outside the client's rate limit, so that it answers within the
+    /// second a kubelet waits. Unhealthy until the API server answered once; degraded when it no longer does: a pod out
+    /// of its Service takes its admission webhooks with it, and they would refuse the writes of the whole cluster while
+    /// the pod can still answer them. Never a liveness probe: an API server down would restart every replica, which helps
+    /// nothing.
     /// </summary>
     /// <param name="name">The probe's name.</param>
     /// <param name="api">The client.</param>
@@ -137,9 +140,14 @@ public static class Probes
 
     private sealed class ApiServerProbe(string name, KubernetesApi api, TimeSpan cacheFor) : IProbe
     {
+        private static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(800);
+
+        // The connections of the client, and nothing of what makes its requests wait.
+        private readonly KubernetesApi _probing = api.With(static options => options with { RateLimit = null, ReadRetries = 0, RequestTimeout = Patience });
         private readonly SemaphoreSlim _gate = new(1, 1);
         private ProbeResult _last;
-        private DateTimeOffset _at = DateTimeOffset.MinValue;
+        private long? _askedAt;
+        private bool _reached;
 
         public string Name => name;
 
@@ -149,23 +157,25 @@ public static class Probes
             await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                if (time.GetUtcNow() - _at < cacheFor)
+                if (_askedAt is { } at && time.GetElapsedTime(at) < cacheFor)
                 {
                     return _last;
                 }
+                string? fault;
                 try
                 {
-                    using HttpResponseMessage response = await api.SendAsync(HttpMethod.Get, "/readyz", null, cancellationToken).ConfigureAwait(false);
-                    _last = response.StatusCode == HttpStatusCode.OK
-                        ? new ProbeResult(ProbeStatus.Healthy, "The API server is ready.")
-                        : new ProbeResult(ProbeStatus.Unhealthy, $"The API server answers {(int)response.StatusCode} on /readyz.");
+                    HttpStatusCode status = await _probing.ReadyzAsync(cancellationToken).ConfigureAwait(false);
+                    fault = status == HttpStatusCode.OK ? null : $"The API server answers {(int)status} on /readyz.";
                 }
-                catch (Exception exception) when (exception is HttpRequestException or KubernetesApiException
-                    || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested && exception is not OutOfMemoryException)
                 {
-                    _last = new ProbeResult(ProbeStatus.Unhealthy, $"The API server cannot be reached: {exception.Message}");
+                    fault = $"The API server cannot be reached: {exception.Message}";
                 }
-                _at = time.GetUtcNow();
+                _reached |= fault is null;
+                _last = fault is null
+                    ? new ProbeResult(ProbeStatus.Healthy, "The API server is ready.")
+                    : new ProbeResult(_reached ? ProbeStatus.Degraded : ProbeStatus.Unhealthy, fault);
+                _askedAt = time.GetTimestamp();
                 return _last;
             }
             finally

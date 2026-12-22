@@ -149,7 +149,7 @@ public sealed class CasRegisterTests : IDisposable
         await register.CreateAsync(EntryCodec.Initial(Ns, Name), Ct);
         _server.Inject(FakeFault.LoseResponse("PATCH", "configmaps"));
 
-        await Assert.ThrowsAsync<HttpRequestException>(async () => await register.ReplaceAsync(new Entry(1, "v1"), Ct));
+        await Assert.ThrowsAsync<KubernetesTransportException>(async () => await register.ReplaceAsync(new Entry(1, "v1"), Ct));
 
         // Applied without its answer: the register reads again, and finds its own value at that revision.
         CasResult<Entry> again = await register.ReplaceAsync(new Entry(1, "v1"), Ct);

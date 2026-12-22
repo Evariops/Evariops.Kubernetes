@@ -108,7 +108,11 @@ public sealed class LeaderElector : ILeadership, IDisposable
     internal bool Holds => _holds;
 
     /// <inheritdoc/>
-    public Task WaitForLeadershipAsync(CancellationToken cancellationToken = default) => _leading.Task.WaitAsync(cancellationToken);
+    public Task WaitForLeadershipAsync(CancellationToken cancellationToken = default)
+        => _leading.Task.IsCompletedSuccessfully && _ended.IsCancellationRequested
+            // It led, and will not again: a loop that waits for the next leadership waits, instead of finding this one.
+            ? Task.Delay(Timeout.InfiniteTimeSpan, _time, cancellationToken)
+            : _leading.Task.WaitAsync(cancellationToken);
 
     /// <summary>
     /// Contends for the lease, then leads until <paramref name="cancellationToken"/> is cancelled or the leadership is

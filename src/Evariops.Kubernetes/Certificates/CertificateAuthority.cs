@@ -84,21 +84,27 @@ public sealed class CertificateAuthority : IDisposable
         ArgumentNullException.ThrowIfNull(request);
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var leaf = new CertificateRequest(request.Subject, key, HashAlgorithmName.SHA256);
-        if (request.DnsNames.Count > 0 || request.IpAddresses.Count > 0)
-        {
-            var names = new SubjectAlternativeNameBuilder();
-            foreach (string dns in request.DnsNames)
-            {
-                names.AddDnsName(dns);
-            }
-            foreach (IPAddress ip in request.IpAddresses)
-            {
-                names.AddIpAddress(ip);
-            }
-            leaf.CertificateExtensions.Add(names.Build());
-        }
+        AddNames(leaf, request.DnsNames, request.IpAddresses);
         AddLeafExtensions(leaf, request.Server, request.Client);
         return new PemPair(Create(leaf, request.Lifetime, now), key.ExportPkcs8PrivateKeyPem());
+    }
+
+    private static void AddNames(CertificateRequest leaf, IReadOnlyCollection<string> dnsNames, IReadOnlyCollection<IPAddress> addresses)
+    {
+        if (dnsNames.Count == 0 && addresses.Count == 0)
+        {
+            return;
+        }
+        var names = new SubjectAlternativeNameBuilder();
+        foreach (string dns in dnsNames)
+        {
+            names.AddDnsName(dns);
+        }
+        foreach (IPAddress ip in addresses)
+        {
+            names.AddIpAddress(ip);
+        }
+        leaf.CertificateExtensions.Add(names.Build());
     }
 
     private void AddLeafExtensions(CertificateRequest leaf, bool server, bool client)
@@ -145,7 +151,7 @@ public sealed class CertificateAuthority : IDisposable
     }
 
     /// <summary>
-    /// Signs a certificate signing request (PLAN L8b): its subject and its subject alternative names as asked, its key
+    /// Signs a certificate signing request (PLAN L8b): its subject, its DNS names and its IP addresses as asked, its key
     /// the requester's, which never left it. The request's own signature proves the key is the requester's; this
     /// authority decides the rest: not an authority, digital signature, the usages given. The names are signed as asked:
     /// the caller has checked them (<c>CertificateSigner</c> does), or a requester gets a certificate for any name.
@@ -156,20 +162,23 @@ public sealed class CertificateAuthority : IDisposable
     /// <param name="server">Whether a server may present it.</param>
     /// <param name="client">Whether a client may present it.</param>
     /// <returns>The certificate, PEM.</returns>
-    /// <exception cref="CryptographicException">The request does not read, or its signature is not its key's.</exception>
+    /// <exception cref="CryptographicException">
+    /// The request does not read, its signature is not its key's, or it asks for a name that is neither a DNS name nor an
+    /// IP address (a URI, an e-mail address): those are never signed.
+    /// </exception>
     public string Sign(string requestPem, TimeSpan lifetime, DateTimeOffset now, bool server = true, bool client = true)
     {
         ArgumentException.ThrowIfNullOrEmpty(requestPem);
         CertificateRequest asked = LoadRequest(requestPem);
         var leaf = new CertificateRequest(asked.SubjectName, asked.PublicKey, HashAlgorithmName.SHA256);
-        foreach (X509Extension extension in asked.CertificateExtensions)
+        // The names are the requester's to ask; the rest is the authority's to decide. They are written anew from what was
+        // read, and never copied: the extension could hold what nobody looked at.
+        AskedNames names = AskedNames.Of(asked);
+        if (names.OtherForm is { } form)
         {
-            // The names are the requester's to ask; the rest is the authority's to decide.
-            if (extension.Oid?.Value == "2.5.29.17")
-            {
-                leaf.CertificateExtensions.Add(extension);
-            }
+            throw new CryptographicException($"The request asks for {form}: only DNS names and IP addresses are signed.");
         }
+        AddNames(leaf, names.DnsNames, names.Addresses);
         AddLeafExtensions(leaf, server, client);
         return Create(leaf, lifetime, now);
     }

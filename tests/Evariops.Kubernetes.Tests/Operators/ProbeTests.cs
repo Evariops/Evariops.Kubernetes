@@ -87,12 +87,44 @@ public sealed class ProbeTests : IDisposable
         _server.Inject(FakeFault.LoseRequest("GET"));
         Assert.Equal(ProbeStatus.Healthy, (await probe.CheckAsync(Ct)).Status);
         _time.Advance(TimeSpan.FromSeconds(10));
+        // Degraded, and still served: the pod answers its webhooks without the API server, which would refuse every write
+        // without them.
         ProbeResult down = await probe.CheckAsync(Ct);
-        Assert.Equal(ProbeStatus.Unhealthy, down.Status);
+        Assert.Equal(ProbeStatus.Degraded, down.Status);
         Assert.Contains("cannot be reached", down.Description, StringComparison.Ordinal);
 
         _time.Advance(TimeSpan.FromSeconds(10));
         Assert.Equal(ProbeStatus.Healthy, (await probe.CheckAsync(Ct)).Status);
+    }
+
+    [Theory]
+    [InlineData(FakeFaultKind.Hang)]
+    [InlineData(FakeFaultKind.LoseRequest)]
+    [InlineData(FakeFaultKind.Status)]
+    public async Task The_api_server_probe_answers_whatever_fails_and_is_not_ready_before_a_first_answer(FakeFaultKind kind)
+    {
+        using KubernetesApi api = _server.CreateClient(o => o with { TimeProvider = TimeProvider.System });
+        _server.Inject(kind switch
+        {
+            FakeFaultKind.Hang => FakeFault.Hang("GET"),
+            FakeFaultKind.LoseRequest => FakeFault.LoseRequest("GET"),
+            _ => FakeFault.Respond((System.Net.HttpStatusCode)429, "GET", retryAfter: TimeSpan.FromSeconds(20)),
+        });
+        IProbe probe = Probes.ApiServer("api-server", api, cacheFor: TimeSpan.Zero);
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+
+        Assert.Equal(ProbeStatus.Unhealthy, (await probe.CheckAsync(Ct)).Status);
+        Assert.InRange(System.Diagnostics.Stopwatch.GetElapsedTime(started), TimeSpan.Zero, TimeSpan.FromSeconds(5));
+        Assert.Equal(ProbeStatus.Healthy, (await probe.CheckAsync(Ct)).Status);
+    }
+
+    [Fact]
+    public async Task The_api_server_probe_does_not_wait_behind_the_client_s_requests()
+    {
+        using KubernetesApi api = _server.CreateClient(o => o with { TimeProvider = TimeProvider.System, RateLimit = new ClientRateLimit(0.01, 1) });
+        Assert.Empty((await api.ListAsync<Gadget>("nowhere", cancellationToken: Ct)).Items); // the burst, spent
+        IProbe probe = Probes.ApiServer("api-server", api);
+        Assert.Equal(ProbeStatus.Healthy, (await probe.CheckAsync(Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), Ct)).Status);
     }
 
     private sealed class Idle : IEntityController<Gadget>

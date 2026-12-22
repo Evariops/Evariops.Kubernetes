@@ -57,8 +57,7 @@ public sealed class LeaderGatedServiceTests
         await WaitUntil(() => sweeper.Terms.Count == 1);
         Assert.NotNull(sweeper.Scope);
         leadership.Revoke();
-        await WaitUntil(() => sweeper.Ended.Count == 1);
-        Assert.Null(sweeper.Scope);
+        await WaitUntil(() => sweeper.Ended.Count == 1 && sweeper.Scope is null);
         LeadershipTerm second = leadership.Grant();
         await WaitUntil(() => sweeper.Terms.Count == 2);
 
@@ -83,6 +82,40 @@ public sealed class LeaderGatedServiceTests
         leadership.Grant();
         await WaitUntil(() => sweeper.Terms.Count == 2);
 
+        await stop.CancelAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Once_an_elector_has_lost_the_loop_waits_and_does_not_start_again()
+    {
+        using var server = new FakeApiServer { BookmarkInterval = null };
+        using KubernetesApi api = server.CreateClient(o => o with { TimeProvider = TimeProvider.System });
+        using var elector = new LeaderElector(api, new LeaderElectorOptions
+        {
+            LeaseName = "sweeper",
+            Namespace = "ops",
+            Identity = "a",
+            LeaseDuration = TimeSpan.FromSeconds(3),
+            RetryPeriod = TimeSpan.FromMilliseconds(200),
+            ClockSkewMargin = TimeSpan.FromMilliseconds(200),
+            ExitDelay = TimeSpan.Zero,
+        });
+        var sweeper = new Sweeper(elector);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        Task run = sweeper.RunAsync(stop.Token);
+        Task electing = elector.RunAsync(stop.Token);
+        await WaitUntil(() => sweeper.Terms.Count == 1);
+
+        await api.DeleteAsync<Evariops.Kubernetes.Models.V1Lease>("ops", "sweeper", cancellationToken: Ct);
+        await Assert.ThrowsAsync<LeadershipLostException>(() => electing);
+        await WaitUntil(() => sweeper.Ended.Count == 1);
+        await Task.Delay(300, Ct);
+
+        // An elector leads once: the loop ran once, and neither ended nor span.
+        Assert.Single(sweeper.Terms);
+        Assert.False(run.IsCompleted);
+        Assert.False(elector.WaitForLeadershipAsync(Ct).IsCompleted);
         await stop.CancelAsync();
         await run;
     }
