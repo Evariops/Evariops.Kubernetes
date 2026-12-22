@@ -1,0 +1,37 @@
+id	parent	depth	kind	method	mode	name	file	line	call_line	calls	framed	work_ns	wait_ns	own_wait_ns	bytes	shared	observed	cpu_samples	cpu_ns	tree_work_ns	tree_bytes	tree_cpu_ns	gc_pause_estimate_ns	gc_pause_bound_ns
+0	-1	0	outside	0		(outside)		0	0	0	0	907563488	0	0	848984	0	0	5	6390667	4001637212	36778320	3042285403	7306877	106930000
+1	0	1	overflow	0		(beyond the size of the tree)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+2	0	1	counted-only	0		(only counted: calls whose caller is not known)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+3	0	1	method	1770	async	Program.<Main>$	bench/profiles/Program.cs#b3ee59089cb5edcd	13	0	1	2	34194	725635661	0	4808	0	0	0	0	3094073724	35929336	3035894736	0	34194
+4	3	2	method	1789	async	Evariops.Kubernetes.Profiles.Scenarios.IdlePassesAsync	bench/profiles/Program.cs#b3ee59089cb5edcd	122	18	1	75	38555301	725474607	0	35818152	0	0	16	32744112	3094039530	35924528	3035894736	0	5811189
+5	4	3	method	1449	async	Evariops.Kubernetes.Operators.Reconciler`4.RunAsync	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	223	124	1	2	25347	763914380	0	8952	0	0	0	0	3055482506	106376	3003150624	0	25347
+6	5	4	method	1451	async	Evariops.Kubernetes.Operators.Reconciler`4.WorkerAsync	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	258	0	4	11	132354289	770566	0	33536	0	786	463	1059057875	3055457159	97424	3003150624	0	0
+7	6	5	await	1452	framed	Evariops.Kubernetes.Operators.Reconciler`4.WorkerAsync (await, line 258: Task.Yield)	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	258	0	0	0	0	321487	321487	0	0	0	0	0	0	0	0	0	0
+8	6	5	method	1486	async-counted	Evariops.Kubernetes.Operators.WorkQueue`1.GetAsync	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	212	0	3	5	33583	416026	0	0	0	0	0	0	33583	0	0	275	33583
+9	8	6	await	1487	framed	Evariops.Kubernetes.Operators.WorkQueue`1.GetAsync (await, line 216: SemaphoreSlim.WaitAsync)	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	216	0	0	0	0	416026	416026	0	0	0	0	0	0	0	0	0	0
+10	6	5	await	1454	framed	Evariops.Kubernetes.Operators.Reconciler`4.WorkerAsync (await, line 269: WorkQueue.GetAsync)	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	269	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+11	6	5	method	1447	async	Evariops.Kubernetes.Operators.Reconciler`4.PassAsync	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	296	0	2024245	2024245	1970901276	0	0	63888	0	11891	913	1944092749	2076567209	63888	1944092749	16146163	26808527
+12	0	1	ledger	2		(the profiler weighing its boundaries: the caller it times)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+13	12	2	ledger	1		(the profiler weighing its boundaries: the method it times)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+14	12	2	handed-off	4		(handed off)		0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+15	4	3	await	1790	framed	Evariops.Kubernetes.Profiles.Scenarios.IdlePassesAsync (await, line 132: Task.Delay)	bench/profiles/Program.cs#b3ee59089cb5edcd	132	0	0	0	0	725465890	725465890	0	0	0	0	0	0	0	0	0	0
+16	4	3	handed-off	4		(handed off)		0	0	0	0	1723	0	0	0	0	0	0	0	1723	0	0	14	1723
+17	4	3	await	1791	framed	Evariops.Kubernetes.Profiles.Scenarios.IdlePassesAsync (await, line 134: CancellationTokenSource.CancelAsync)	bench/profiles/Program.cs#b3ee59089cb5edcd	134	0	0	0	0	3897	3897	0	0	0	0	0	0	0	0	0	0
+18	5	4	await	1450	framed	Evariops.Kubernetes.Operators.Reconciler`4.RunAsync (await, line 244: Task.WhenAll)	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	244	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+19	4	3	await	1792	framed	Evariops.Kubernetes.Profiles.Scenarios.IdlePassesAsync (await, line 135)	bench/profiles/Program.cs#b3ee59089cb5edcd	135	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+20	3	2	await	1772	framed	Program.<Main>$ (await, line 18: Scenarios.IdlePassesAsync)	bench/profiles/Program.cs#b3ee59089cb5edcd	18	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+21	6	5	method	1480	counted	Evariops.Kubernetes.Operators.WorkQueue`1.TryTake	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	290	0	0	0	699771388	0	0	0	0	4431	0	0	846502078	0	0	5736265	106930000
+22	11	6	method	1440	counted	Evariops.Kubernetes.Operators.Reconciler`4.Sweep	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	448	0	0	0	73055521	0	0	0	0	438	0	0	73055521	0	0	598861	73055521
+23	21	6	method	1482	counted	Evariops.Kubernetes.Operators.WorkQueue`1.TakeLocked	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	333	0	0	0	143892413	0	0	0	0	918	0	0	146730690	0	0	1179535	106930000
+24	11	6	method	1441	counted	Evariops.Kubernetes.Operators.Reconciler`4+KeyState.Pend	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	543	0	0	0	25548495	0	0	0	0	166	0	0	25548495	0	0	209429	25548495
+25	23	7	method	1484	counted	Evariops.Kubernetes.Operators.WorkQueue`1.DampingWait	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	440	0	0	0	2838277	0	0	0	0	16	0	0	2838277	0	0	23266	2838277
+26	11	6	method	1439	counted	Evariops.Kubernetes.Operators.Reconciler`4.Speak	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	403	0	0	0	7061917	0	0	0	0	42	0	0	7061917	0	0	57888	7061917
+66975	2	2	counted-only	1439	counted	Evariops.Kubernetes.Operators.Reconciler`4.Speak	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	403	0	2024245	0	0	0	0	0	0	0			0	0	0		
+66976	2	2	counted-only	1440	counted	Evariops.Kubernetes.Operators.Reconciler`4.Sweep	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	448	0	2024245	0	0	0	0	0	0	0			0	0	0		
+66977	2	2	counted-only	1441	counted	Evariops.Kubernetes.Operators.Reconciler`4+KeyState.Pend	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	543	0	2034245	0	0	0	0	0	0	0			0	0	0		
+66979	2	2	counted-only	1443	async-counted	Evariops.Kubernetes.Operators.Reconciler`4.BodyAsync	src/Evariops.Kubernetes/Operators/Reconciler.cs#8699a4135da0190f	353	0	2024245	0	0	0	0	0	0	0			0	0	0		
+67016	2	2	counted-only	1480	counted	Evariops.Kubernetes.Operators.WorkQueue`1.TryTake	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	290	0	2024245	0	0	0	0	0	0	0			0	0	0		
+67017	2	2	counted-only	1481	counted	Evariops.Kubernetes.Operators.WorkQueue`1.TryTakeAfterPermit	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	308	0	3	0	0	0	0	0	0	0			0	0	0		
+67018	2	2	counted-only	1482	counted	Evariops.Kubernetes.Operators.WorkQueue`1.TakeLocked	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	333	0	2024245	0	0	0	0	0	0	0			0	0	0		
+67020	2	2	counted-only	1484	counted	Evariops.Kubernetes.Operators.WorkQueue`1.DampingWait	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	440	0	2024245	0	0	0	0	0	0	0			0	0	0		
+67022	2	2	counted-only	1486	async-counted	Evariops.Kubernetes.Operators.WorkQueue`1.GetAsync	src/Evariops.Kubernetes/Operators/WorkQueue.cs#07fed8aea224ee0a	212	0	2024242	0	0	0	0	0	0	0			0	0	0		

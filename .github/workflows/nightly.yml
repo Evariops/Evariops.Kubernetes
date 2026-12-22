@@ -1,0 +1,231 @@
+name: Nightly
+
+# The third tier of PLAN section 6.3, and the writer of the NuGet cache the pull requests only read (CI-2): a scheduled
+# run on main restores with the lock files, saves ~/.nuget/packages under their hash, and runs what is too long for a
+# pull request: the election model on 10 000 seeds, an hour of endurance, a quarter of an hour of chaos, the profiles, the
+# next Kubernetes minor from its first release candidate; and how long the pull requests' runs take.
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One nightly at a time: a manual run waits for the scheduled one instead of racing it for the cache it writes.
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+# bash named, and not left to the runner: it then stops at the first failure of a pipe too. Without it, a step such as
+# `check.sh | tee` passes whatever check.sh found.
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+
+jobs:
+  cache:
+    name: NuGet cache for the pull requests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore with the lock files
+        run: dotnet restore Evariops.Kubernetes.slnx --locked-mode
+
+      # Written here only, from main, by a run that executes no pull request's code. (zizmor does not tell this job's
+      # trigger from a pull request's, hence the ignore.)
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/packages.lock.json') }}
+
+  # The contract against every pinned version, on its own, so that a server that starts failing shows up even when no
+  # pull request runs; and the fake beside each of them on 100 sequences of writes (a pull request runs 4).
+  contract:
+    name: contract, every pinned version
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      EVARIOPS_FIDELITY_SEEDS: "100"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+
+      - name: Contract
+        run: |
+          dotnet build tests/Evariops.Kubernetes.Contract.Tests -c Release
+          dotnet test --project tests/Evariops.Kubernetes.Contract.Tests -c Release --no-build
+
+  # T7, long: an API server that restarts, dies and hangs 150 times under two caches, two candidates and a writer. The
+  # seed of a failure is in the log, and runs its rounds again (EVARIOPS_CHAOS_SEED).
+  chaos:
+    name: chaos, 150 rounds
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      EVARIOPS_CHAOS_ROUNDS: "150"
+      EVARIOPS_K8S_VERSIONS: v1.38.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Chaos
+        run: |
+          dotnet build tests/Evariops.Kubernetes.Contract.Tests -c Release
+          dotnet test --project tests/Evariops.Kubernetes.Contract.Tests -c Release --no-build -f net11.0 \
+            --filter-class "*ChaosTests"
+
+  # PLAN Q4: the minor after the last one pinned, from its first release candidate until it is pinned itself
+  # (tools/apiserver/pin.sh). An alpha or a beta is not run: what it breaks may well be mended before anyone meets it.
+  next-minor:
+    name: contract, the next Kubernetes minor
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Is there one?
+        id: next
+        run: |
+          minor=$(awk '$1 == "kube-apiserver" { split($2, v, "."); if (v[2] > m) m = v[2] } END { print m + 1 }' tools/apiserver/versions.txt)
+          version=$(curl --silent --location --fail "https://dl.k8s.io/release/latest-1.$minor.txt" || true)
+          if [[ "$version" =~ ^v1\.$minor\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            echo "Running the contract against $version." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "1.$minor has no release candidate yet (${version:-nothing published})." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: steps.next.outputs.version != ''
+        with:
+          global-json-file: global.json
+
+      - name: Contract
+        if: steps.next.outputs.version != ''
+        env:
+          EVARIOPS_K8S_VERSIONS: ${{ steps.next.outputs.version }}
+        run: |
+          tools/apiserver/pin.sh "$EVARIOPS_K8S_VERSIONS"
+          dotnet build tests/Evariops.Kubernetes.Contract.Tests -c Release
+          dotnet test --project tests/Evariops.Kubernetes.Contract.Tests -c Release --no-build -f net11.0
+
+  # CI-10: the 90th percentile of the pull requests' runs over a week, and an issue once it is over 5 minutes.
+  durations:
+    name: how long the pull requests' runs take
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # check out the script
+      actions: read # list the runs
+      issues: write # open the issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: tools/ci/durations.sh --open-issue | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # PLAN L3: the leader election model on 10 000 seeds (a pull request runs 300).
+  model:
+    name: election model, 10 000 seeds
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+
+      - name: Model
+        env:
+          EVARIOPS_MODEL_SEEDS: "10000"
+        run: |
+          dotnet build tests/Evariops.Kubernetes.Tests -c Release
+          dotnet test --project tests/Evariops.Kubernetes.Tests -c Release --no-build --filter-class "*LeaderElectionModelTests"
+
+  # T8 (PLAN L2): an informer over 10 000 objects under churn for an hour; its memory flat and its cache right.
+  endurance:
+    name: endurance, an hour at 10 000 objects
+    runs-on: ubuntu-26.04
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Endurance
+        run: |
+          set -euo pipefail
+          dotnet build tests/Evariops.Kubernetes.Endurance -c Release
+          tools/apiserver/start.sh v1.38.0 "$RUNNER_TEMP/server" > /dev/null
+          trap 'tools/apiserver/stop.sh "$RUNNER_TEMP/server" > /dev/null 2>&1 || true' EXIT
+          dotnet tests/Evariops.Kubernetes.Endurance/bin/Release/net11.0/Evariops.Kubernetes.Endurance.dll \
+            "$RUNNER_TEMP/server/kubeconfig" 10000 60 100 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  profiles:
+    name: Profiles against their references (evprof, PLAN LP, T13)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # evprof is packed from profile-line until profile-line publishes it (tools/evprof/pack-local.sh).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Evariops/profile-line
+          path: profile-line
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: evprof
+        run: tools/evprof/pack-local.sh profile-line
+
+      # Each scenario in Native AOT on .NET 11, compared with its reference: bytes within 10 %, CPU within twice. The
+      # operator's starts its own API server (tools/apiserver).
+      - name: The scenarios
+        run: bench/profiles/check.sh

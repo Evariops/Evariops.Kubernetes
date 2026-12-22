@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- T8, the endurance run of the nightly tier (PLAN L2, section 6.2): an informer under churn for an hour, its memory
+       flat and its cache right. Run by hand or by nightly.yml, never by a pull request. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes.Client\Evariops.Kubernetes.Client.csproj" />
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes.Testing\Evariops.Kubernetes.Testing.csproj" />
+  </ItemGroup>
+
+</Project>

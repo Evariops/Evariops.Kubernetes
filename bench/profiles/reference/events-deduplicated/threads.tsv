@@ -1,0 +1,16 @@
+tid	name	cpu_user_ns	cpu_system_ns	on_cpu_ns	alive	run_wait_ns	timeslices	switches_voluntary	switches_involuntary
+1379989	.NET TP Worker	260000000	0	266565446	true	131646	6	1	5
+1379985	frames-budget	40000000	0	45881322	true	6061	5	3	2
+1379987	.NET TP Worker	30000000	0	35393016	true	7313	813	811	2
+1379977	Evariops.Kubern	0	0	6866444	true	6523	4	1	2
+1379978	.NET EventPipe	0	0	29766	true	0	1	1	0
+1379979	.NET Finalizer	0	0	53170	true	0	2	2	0
+1379981	.NET Long Task	0	0	72557	true	0	4	4	0
+1379982	ledger-probe	0	0	204407	true	0	27	27	0
+1379983	.NET SigHandler	0	0	19076	true	0	1	1	0
+1379984	evprof-trace	0	0	256369	true	0	3	3	0
+1379986	ledger-observer	0	0	4162327	true	0	28	28	0
+1379988	.NET TP Gate	0	0	46456	true	0	1	1	0
+1379990	.NET TP Worker	0	0	8302503	true	2675	218	217	1
+1379991	.NET Timer	0	0	41327	true	0	3	3	0
+-1	(the rest of the process's CPU: threads that began and ended between two readings, and the rounding of each thread to 10 ms)	34819000	3225000		false				

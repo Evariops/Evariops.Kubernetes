@@ -1,0 +1,12 @@
+# The sample operator's image (T4b, PLAN §6.2): its Native AOT binary on .NET's chiseled runtime-deps (glibc, OpenSSL,
+# no shell, no package manager), for amd64 and arm64. Nothing runs at build time, so both are built on one machine
+# without emulation: bin/<arch>/AotOperator is published beforehand on a runner of that architecture
+# (.github/workflows/pr-images.yml).
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled@sha256:60f122b04983d628ade272415da828786a987d929162c9e73c7e7baf6a8c2871
+ARG TARGETARCH
+LABEL org.opencontainers.image.source="https://github.com/Evariops/Evariops.Kubernetes" \
+      org.opencontainers.image.description="samples/AotOperator, the greetings operator of Evariops.Kubernetes' end-to-end tests"
+COPY --chmod=0555 bin/${TARGETARCH}/AotOperator /app/AotOperator
+# The chiseled image's app user, by number: runAsNonRoot checks a numeric user.
+USER 1654
+ENTRYPOINT ["/app/AotOperator"]

@@ -1,0 +1,9 @@
+place	resumes	moved	by_child	inline	from_pool	from_loop	completions_foreign_context	foreign_contexts	completions_async	posted	queued	suspensions_measured	suspension_bytes_measured	suspensions_allocating	woken_by
+8	0	0	0	0	0	0	0		0	0	1	0	0	0	
+13	0	0	0	0	0	0	0		1	0	0	0	0	0	
+24	1	1	0	1	0	0	0		0	0	0	0	0	0	18
+26	0	0	0	0	0	0	0		1	0	0	0	0	0	
+28	1	0	0	0	1	0	0		0	0	0	0	0	0	
+29	1	0	1	0	0	0	0		0	0	0	0	0	0	
+30	1	0	1	0	0	0	0		0	0	0	0	0	0	
+32	1	1	1	0	0	0	0		0	0	0	0	0	0	

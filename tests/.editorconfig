@@ -1,0 +1,5 @@
+# The tests play the other writers on purpose: a whole-object or whole-status replace is what they check the library
+# against (the analyzers of PLAN L9 still run here, these two as suggestions).
+[*.cs]
+dotnet_diagnostic.EVKUBE020.severity = suggestion
+dotnet_diagnostic.EVKUBE022.severity = suggestion

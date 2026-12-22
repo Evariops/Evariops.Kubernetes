@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "evariops.profiling.cli": {
+      "version": "0.8.0-local.g0762202",
+      "commands": [
+        "evprof"
+      ],
+      "rollForward": false
+    }
+  }
+}

@@ -1,0 +1,258 @@
+#nullable enable
+Evariops.Kubernetes.Testing.ArgoCdApplication
+Evariops.Kubernetes.Testing.ArgoCdApplication.ArgoCdApplication() -> void
+Evariops.Kubernetes.Testing.ArgoCdApplicationSpec
+Evariops.Kubernetes.Testing.ArgoCdApplicationSpec.ArgoCdApplicationSpec() -> void
+Evariops.Kubernetes.Testing.ArgoCdApplicationSpec.SyncPolicy.get -> Evariops.Kubernetes.Testing.ArgoCdSyncPolicy?
+Evariops.Kubernetes.Testing.ArgoCdApplicationSpec.SyncPolicy.set -> void
+Evariops.Kubernetes.Testing.ArgoCdSyncGuard
+Evariops.Kubernetes.Testing.ArgoCdSyncGuard.Application.get -> string!
+Evariops.Kubernetes.Testing.ArgoCdSyncGuard.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Evariops.Kubernetes.Testing.ArgoCdSyncGuard.Namespace.get -> string!
+Evariops.Kubernetes.Testing.ArgoCdSyncGuard.ResumeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Testing.ArgoCdSyncGuard.Suspended.get -> bool
+Evariops.Kubernetes.Testing.ArgoCdSyncPolicy
+Evariops.Kubernetes.Testing.ArgoCdSyncPolicy.ArgoCdSyncPolicy() -> void
+Evariops.Kubernetes.Testing.ArgoCdSyncPolicy.Automated.get -> Evariops.Kubernetes.Models.RawJson?
+Evariops.Kubernetes.Testing.ArgoCdSyncPolicy.Automated.set -> void
+Evariops.Kubernetes.Testing.BoundaryAudit
+Evariops.Kubernetes.Testing.BoundaryNames
+Evariops.Kubernetes.Testing.BoundaryNames.<Clone>$() -> Evariops.Kubernetes.Testing.BoundaryNames!
+Evariops.Kubernetes.Testing.BoundaryNames.Application.get -> string!
+Evariops.Kubernetes.Testing.BoundaryNames.Application.init -> void
+Evariops.Kubernetes.Testing.BoundaryNames.BoundaryNames() -> void
+Evariops.Kubernetes.Testing.BoundaryNames.ClusterObjects.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Evariops.Kubernetes.Testing.BoundaryNames.ClusterObjects.init -> void
+Evariops.Kubernetes.Testing.BoundaryNames.Domains.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Evariops.Kubernetes.Testing.BoundaryNames.Domains.init -> void
+Evariops.Kubernetes.Testing.BoundaryNames.Equals(Evariops.Kubernetes.Testing.BoundaryNames? other) -> bool
+Evariops.Kubernetes.Testing.BoundaryNames.FieldManagers.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Evariops.Kubernetes.Testing.BoundaryNames.FieldManagers.init -> void
+Evariops.Kubernetes.Testing.BoundaryNames.Namespaces.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Evariops.Kubernetes.Testing.BoundaryNames.Namespaces.init -> void
+Evariops.Kubernetes.Testing.ClusterLeases
+Evariops.Kubernetes.Testing.ClusterNodes
+Evariops.Kubernetes.Testing.ClusterWaits
+Evariops.Kubernetes.Testing.DrivenPass
+Evariops.Kubernetes.Testing.DrivenPass.<Clone>$() -> Evariops.Kubernetes.Testing.DrivenPass!
+Evariops.Kubernetes.Testing.DrivenPass.Deconstruct(out Evariops.Kubernetes.ResourceKey Key, out bool Success, out System.Exception? Error) -> void
+Evariops.Kubernetes.Testing.DrivenPass.DrivenPass(Evariops.Kubernetes.ResourceKey Key, bool Success, System.Exception? Error) -> void
+Evariops.Kubernetes.Testing.DrivenPass.Equals(Evariops.Kubernetes.Testing.DrivenPass? other) -> bool
+Evariops.Kubernetes.Testing.DrivenPass.Error.get -> System.Exception?
+Evariops.Kubernetes.Testing.DrivenPass.Error.init -> void
+Evariops.Kubernetes.Testing.DrivenPass.Key.get -> Evariops.Kubernetes.ResourceKey
+Evariops.Kubernetes.Testing.DrivenPass.Key.init -> void
+Evariops.Kubernetes.Testing.DrivenPass.Success.get -> bool
+Evariops.Kubernetes.Testing.DrivenPass.Success.init -> void
+Evariops.Kubernetes.Testing.FakeApiServer
+Evariops.Kubernetes.Testing.FakeApiServer.Accesses.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Manifests.ApiAccess>!
+Evariops.Kubernetes.Testing.FakeApiServer.ActiveWatches.get -> int
+Evariops.Kubernetes.Testing.FakeApiServer.AfterList.get -> System.Action<Evariops.Kubernetes.Testing.FakeApiServer!, Evariops.Kubernetes.ResourceDescriptor!>?
+Evariops.Kubernetes.Testing.FakeApiServer.AfterList.set -> void
+Evariops.Kubernetes.Testing.FakeApiServer.AfterRead.get -> System.Action<Evariops.Kubernetes.Testing.FakeApiServer!, Evariops.Kubernetes.ResourceKey>?
+Evariops.Kubernetes.Testing.FakeApiServer.AfterRead.set -> void
+Evariops.Kubernetes.Testing.FakeApiServer.BlockEviction.get -> System.Predicate<Evariops.Kubernetes.ResourceKey>?
+Evariops.Kubernetes.Testing.FakeApiServer.BlockEviction.set -> void
+Evariops.Kubernetes.Testing.FakeApiServer.BookmarkInterval.get -> System.TimeSpan?
+Evariops.Kubernetes.Testing.FakeApiServer.BookmarkInterval.set -> void
+Evariops.Kubernetes.Testing.FakeApiServer.BreakWatches() -> void
+Evariops.Kubernetes.Testing.FakeApiServer.ClearFaults() -> void
+Evariops.Kubernetes.Testing.FakeApiServer.CloseWatches() -> void
+Evariops.Kubernetes.Testing.FakeApiServer.Compact() -> void
+Evariops.Kubernetes.Testing.FakeApiServer.Count<T>() -> int
+Evariops.Kubernetes.Testing.FakeApiServer.CreateClient(System.Func<Evariops.Kubernetes.KubernetesApiOptions!, Evariops.Kubernetes.KubernetesApiOptions!>? configure = null) -> Evariops.Kubernetes.KubernetesApi!
+Evariops.Kubernetes.Testing.FakeApiServer.Exec.get -> System.Func<Evariops.Kubernetes.Testing.FakeExecution!, System.Threading.CancellationToken, System.Threading.Tasks.Task<int>!>?
+Evariops.Kubernetes.Testing.FakeApiServer.Exec.set -> void
+Evariops.Kubernetes.Testing.FakeApiServer.FakeApiServer(System.TimeProvider? time = null) -> void
+Evariops.Kubernetes.Testing.FakeApiServer.GarbageCollection.get -> bool
+Evariops.Kubernetes.Testing.FakeApiServer.GarbageCollection.set -> void
+Evariops.Kubernetes.Testing.FakeApiServer.Get<T>(string? ns, string! name) -> T?
+Evariops.Kubernetes.Testing.FakeApiServer.Inject(Evariops.Kubernetes.Testing.FakeFault! fault) -> void
+Evariops.Kubernetes.Testing.FakeApiServer.PendingFaults.get -> int
+Evariops.Kubernetes.Testing.FakeApiServer.Register(Evariops.Kubernetes.ResourceDescriptor! descriptor) -> void
+Evariops.Kubernetes.Testing.FakeApiServer.Register<T>() -> void
+Evariops.Kubernetes.Testing.FakeApiServer.RegisterCustomResourceDefinitions(System.Collections.Generic.IEnumerable<Evariops.Kubernetes.Models.V1CustomResourceDefinition!>! definitions) -> void
+Evariops.Kubernetes.Testing.FakeApiServer.RegisterCustomResourceDefinitions(string! directory) -> int
+Evariops.Kubernetes.Testing.FakeApiServer.ResourceVersion.get -> long
+Evariops.Kubernetes.Testing.FakeApiServer.Seed<T>(T! resource) -> T!
+Evariops.Kubernetes.Testing.FakeApiServer.SendBookmarks() -> void
+Evariops.Kubernetes.Testing.FakeApiServer.SendWatchError(System.Net.HttpStatusCode code = System.Net.HttpStatusCode.Gone) -> void
+Evariops.Kubernetes.Testing.FakeApiServer.Time.get -> System.TimeProvider!
+Evariops.Kubernetes.Testing.FakeApiServer.Writes.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Testing.FakeWrite!>!
+Evariops.Kubernetes.Testing.FakeExecution
+Evariops.Kubernetes.Testing.FakeExecution.Command.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Evariops.Kubernetes.Testing.FakeExecution.Container.get -> string?
+Evariops.Kubernetes.Testing.FakeExecution.Namespace.get -> string!
+Evariops.Kubernetes.Testing.FakeExecution.Pod.get -> string!
+Evariops.Kubernetes.Testing.FakeExecution.StandardError.get -> System.IO.Stream!
+Evariops.Kubernetes.Testing.FakeExecution.StandardInput.get -> System.IO.Stream!
+Evariops.Kubernetes.Testing.FakeExecution.StandardOutput.get -> System.IO.Stream!
+Evariops.Kubernetes.Testing.FakeFault
+Evariops.Kubernetes.Testing.FakeFault.Kind.get -> Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeFault.Method.get -> string?
+Evariops.Kubernetes.Testing.FakeFault.Reason.get -> string?
+Evariops.Kubernetes.Testing.FakeFault.Resource.get -> string?
+Evariops.Kubernetes.Testing.FakeFault.RetryAfter.get -> System.TimeSpan?
+Evariops.Kubernetes.Testing.FakeFault.StatusCode.get -> System.Net.HttpStatusCode
+Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeFaultKind.CutResponse = 4 -> Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeFaultKind.Hang = 2 -> Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeFaultKind.LoseRequest = 0 -> Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeFaultKind.LoseResponse = 1 -> Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeFaultKind.StallResponse = 5 -> Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeFaultKind.Status = 3 -> Evariops.Kubernetes.Testing.FakeFaultKind
+Evariops.Kubernetes.Testing.FakeLeadership
+Evariops.Kubernetes.Testing.FakeLeadership.FakeLeadership(System.TimeProvider? time = null) -> void
+Evariops.Kubernetes.Testing.FakeLeadership.Grant(Evariops.Kubernetes.Coordination.LeadershipTerm? term = null) -> Evariops.Kubernetes.Coordination.LeadershipTerm
+Evariops.Kubernetes.Testing.FakeLeadership.IsLeader.get -> bool
+Evariops.Kubernetes.Testing.FakeLeadership.LeaderSince.get -> System.DateTimeOffset?
+Evariops.Kubernetes.Testing.FakeLeadership.LeadershipEnded.get -> System.Threading.CancellationToken
+Evariops.Kubernetes.Testing.FakeLeadership.Revoke() -> void
+Evariops.Kubernetes.Testing.FakeLeadership.Term.get -> Evariops.Kubernetes.Coordination.LeadershipTerm?
+Evariops.Kubernetes.Testing.FakeLeadership.WaitForLeadershipAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Testing.FakeSecretVolume
+Evariops.Kubernetes.Testing.FakeSecretVolume.Directory.get -> string!
+Evariops.Kubernetes.Testing.FakeSecretVolume.Dispose() -> void
+Evariops.Kubernetes.Testing.FakeSecretVolume.FakeSecretVolume(System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>! entries, System.TimeProvider? time = null) -> void
+Evariops.Kubernetes.Testing.FakeSecretVolume.Version.get -> string!
+Evariops.Kubernetes.Testing.FakeSecretVolume.Write(System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>! entries) -> void
+Evariops.Kubernetes.Testing.FakeServiceAccount
+Evariops.Kubernetes.Testing.FakeServiceAccount.CaPem.get -> string!
+Evariops.Kubernetes.Testing.FakeServiceAccount.Directory.get -> string!
+Evariops.Kubernetes.Testing.FakeServiceAccount.Dispose() -> void
+Evariops.Kubernetes.Testing.FakeServiceAccount.FakeServiceAccount(string! ns = "default", string! token = "fake-service-account-token") -> void
+Evariops.Kubernetes.Testing.FakeServiceAccount.Options(string! host = "10.96.0.1", int port = 443) -> Evariops.Kubernetes.KubernetesApiOptions!
+Evariops.Kubernetes.Testing.FakeServiceAccount.RotateToken(string! token) -> void
+Evariops.Kubernetes.Testing.FakeWrite
+Evariops.Kubernetes.Testing.FakeWrite.<Clone>$() -> Evariops.Kubernetes.Testing.FakeWrite!
+Evariops.Kubernetes.Testing.FakeWrite.Deconstruct(out string! Verb, out string! Group, out string! Resource, out string? Subresource, out string? Namespace, out string! Name, out string? FieldManager) -> void
+Evariops.Kubernetes.Testing.FakeWrite.Equals(Evariops.Kubernetes.Testing.FakeWrite? other) -> bool
+Evariops.Kubernetes.Testing.FakeWrite.FakeWrite(string! Verb, string! Group, string! Resource, string? Subresource, string? Namespace, string! Name, string? FieldManager) -> void
+Evariops.Kubernetes.Testing.FakeWrite.FieldManager.get -> string?
+Evariops.Kubernetes.Testing.FakeWrite.FieldManager.init -> void
+Evariops.Kubernetes.Testing.FakeWrite.Group.get -> string!
+Evariops.Kubernetes.Testing.FakeWrite.Group.init -> void
+Evariops.Kubernetes.Testing.FakeWrite.Name.get -> string!
+Evariops.Kubernetes.Testing.FakeWrite.Name.init -> void
+Evariops.Kubernetes.Testing.FakeWrite.Namespace.get -> string?
+Evariops.Kubernetes.Testing.FakeWrite.Namespace.init -> void
+Evariops.Kubernetes.Testing.FakeWrite.Resource.get -> string!
+Evariops.Kubernetes.Testing.FakeWrite.Resource.init -> void
+Evariops.Kubernetes.Testing.FakeWrite.Subresource.get -> string?
+Evariops.Kubernetes.Testing.FakeWrite.Subresource.init -> void
+Evariops.Kubernetes.Testing.FakeWrite.Verb.get -> string!
+Evariops.Kubernetes.Testing.FakeWrite.Verb.init -> void
+Evariops.Kubernetes.Testing.KubeApiErrors
+Evariops.Kubernetes.Testing.ManualTimeProvider
+Evariops.Kubernetes.Testing.ManualTimeProvider.Advance(System.TimeSpan delta) -> void
+Evariops.Kubernetes.Testing.ManualTimeProvider.ArmedTimers.get -> int
+Evariops.Kubernetes.Testing.ManualTimeProvider.AutoAdvance.get -> bool
+Evariops.Kubernetes.Testing.ManualTimeProvider.AutoAdvance.set -> void
+Evariops.Kubernetes.Testing.ManualTimeProvider.ManualTimeProvider(System.DateTimeOffset? start = null) -> void
+Evariops.Kubernetes.Testing.ManualTimeProvider.SetUtcNow(System.DateTimeOffset value) -> void
+Evariops.Kubernetes.Testing.NodeDrainOptions
+Evariops.Kubernetes.Testing.NodeDrainOptions.<Clone>$() -> Evariops.Kubernetes.Testing.NodeDrainOptions!
+Evariops.Kubernetes.Testing.NodeDrainOptions.Equals(Evariops.Kubernetes.Testing.NodeDrainOptions? other) -> bool
+Evariops.Kubernetes.Testing.NodeDrainOptions.GracePeriodSeconds.get -> long?
+Evariops.Kubernetes.Testing.NodeDrainOptions.GracePeriodSeconds.init -> void
+Evariops.Kubernetes.Testing.NodeDrainOptions.NodeDrainOptions() -> void
+Evariops.Kubernetes.Testing.NodeDrainOptions.RetryInterval.get -> System.TimeSpan
+Evariops.Kubernetes.Testing.NodeDrainOptions.RetryInterval.init -> void
+Evariops.Kubernetes.Testing.NodeDrainOptions.Timeout.get -> System.TimeSpan
+Evariops.Kubernetes.Testing.NodeDrainOptions.Timeout.init -> void
+Evariops.Kubernetes.Testing.ReconcileDriver<T>
+Evariops.Kubernetes.Testing.ReconcileDriver<T>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Evariops.Kubernetes.Testing.ReconcileDriver<T>.Passes.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Testing.DrivenPass!>!
+Evariops.Kubernetes.Testing.ReconcileDriver<T>.RunOnceAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Evariops.Kubernetes.Testing.DrivenPass?>!
+Evariops.Kubernetes.Testing.ReconcileDriver<T>.RunUntilIdleAsync(Evariops.Kubernetes.Testing.FakeApiServer? server = null, int maxPasses = 100, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Testing.DrivenPass!>!>!
+Evariops.Kubernetes.Testing.ReconcileDriver<T>.Runtime.get -> Evariops.Kubernetes.Operators.EntityRuntime<T!>!
+Evariops.Kubernetes.Testing.ReconcileDriver<T>.SettleAsync(Evariops.Kubernetes.Testing.FakeApiServer! server, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Testing.TargetGuard
+Evariops.Kubernetes.Testing.TargetGuard.Decision
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Context.get -> string?
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Context.init -> void
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Decision() -> void
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Decision(Evariops.Kubernetes.Testing.TargetGuard.Verdict Verdict, string? Context, string! Message) -> void
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Deconstruct(out Evariops.Kubernetes.Testing.TargetGuard.Verdict Verdict, out string? Context, out string! Message) -> void
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Equals(Evariops.Kubernetes.Testing.TargetGuard.Decision other) -> bool
+Evariops.Kubernetes.Testing.TargetGuard.Decision.HasTarget.get -> bool
+Evariops.Kubernetes.Testing.TargetGuard.Decision.KubectlArguments() -> System.Collections.Generic.IReadOnlyList<string!>!
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Message.get -> string!
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Message.init -> void
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Options() -> Evariops.Kubernetes.KubernetesApiOptions!
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Verdict.get -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
+Evariops.Kubernetes.Testing.TargetGuard.Decision.Verdict.init -> void
+Evariops.Kubernetes.Testing.TargetGuard.Verdict
+Evariops.Kubernetes.Testing.TargetGuard.Verdict.ExplicitContext = 1 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
+Evariops.Kubernetes.Testing.TargetGuard.Verdict.InCluster = 0 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
+Evariops.Kubernetes.Testing.TargetGuard.Verdict.Skip = 2 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
+Evariops.Kubernetes.Testing.TargetGuard.Verdict.UnknownContext = 3 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
+Evariops.Kubernetes.Testing.TestPods
+const Evariops.Kubernetes.Testing.TestPods.PauseImage = "registry.k8s.io/pause:3.10" -> string!
+override Evariops.Kubernetes.Testing.BoundaryNames.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Testing.BoundaryNames.GetHashCode() -> int
+override Evariops.Kubernetes.Testing.BoundaryNames.ToString() -> string!
+override Evariops.Kubernetes.Testing.DrivenPass.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Testing.DrivenPass.GetHashCode() -> int
+override Evariops.Kubernetes.Testing.DrivenPass.ToString() -> string!
+override Evariops.Kubernetes.Testing.FakeWrite.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Testing.FakeWrite.GetHashCode() -> int
+override Evariops.Kubernetes.Testing.FakeWrite.ToString() -> string!
+override Evariops.Kubernetes.Testing.ManualTimeProvider.CreateTimer(System.Threading.TimerCallback! callback, object? state, System.TimeSpan dueTime, System.TimeSpan period) -> System.Threading.ITimer!
+override Evariops.Kubernetes.Testing.ManualTimeProvider.GetTimestamp() -> long
+override Evariops.Kubernetes.Testing.ManualTimeProvider.GetUtcNow() -> System.DateTimeOffset
+override Evariops.Kubernetes.Testing.ManualTimeProvider.LocalTimeZone.get -> System.TimeZoneInfo!
+override Evariops.Kubernetes.Testing.ManualTimeProvider.TimestampFrequency.get -> long
+override Evariops.Kubernetes.Testing.NodeDrainOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Testing.NodeDrainOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Testing.NodeDrainOptions.ToString() -> string!
+override Evariops.Kubernetes.Testing.TargetGuard.Decision.GetHashCode() -> int
+static Evariops.Kubernetes.Testing.ArgoCdApplication.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
+static Evariops.Kubernetes.Testing.ArgoCdSyncGuard.SuspendAsync(Evariops.Kubernetes.KubernetesApi! api, string! ns, string! application, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Evariops.Kubernetes.Testing.ArgoCdSyncGuard!>!
+static Evariops.Kubernetes.Testing.BoundaryAudit.Objects(System.Collections.Generic.IEnumerable<Evariops.Kubernetes.IKubernetesObject!>! objects, params System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Testing.BoundaryNames!>! applications) -> System.Collections.Generic.IReadOnlyList<string!>!
+static Evariops.Kubernetes.Testing.BoundaryAudit.Writes(System.Collections.Generic.IEnumerable<Evariops.Kubernetes.Testing.FakeWrite!>! writes, params System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Testing.BoundaryNames!>! applications) -> System.Collections.Generic.IReadOnlyList<string!>!
+static Evariops.Kubernetes.Testing.BoundaryNames.operator !=(Evariops.Kubernetes.Testing.BoundaryNames? left, Evariops.Kubernetes.Testing.BoundaryNames? right) -> bool
+static Evariops.Kubernetes.Testing.BoundaryNames.operator ==(Evariops.Kubernetes.Testing.BoundaryNames? left, Evariops.Kubernetes.Testing.BoundaryNames? right) -> bool
+static Evariops.Kubernetes.Testing.ClusterLeases.LeaderPodAsync(this Evariops.Kubernetes.KubernetesApi! api, string! ns, string! lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Evariops.Kubernetes.Models.V1Pod?>!
+static Evariops.Kubernetes.Testing.ClusterNodes.CordonAsync(this Evariops.Kubernetes.KubernetesApi! api, string! node, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+static Evariops.Kubernetes.Testing.ClusterNodes.DrainAsync(this Evariops.Kubernetes.KubernetesApi! api, string! node, Evariops.Kubernetes.Testing.NodeDrainOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string!>!>!
+static Evariops.Kubernetes.Testing.ClusterNodes.TaintAsync(this Evariops.Kubernetes.KubernetesApi! api, string! node, Evariops.Kubernetes.Models.V1Taint! taint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IAsyncDisposable!>!
+static Evariops.Kubernetes.Testing.ClusterNodes.UncordonAsync(this Evariops.Kubernetes.KubernetesApi! api, string! node, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+static Evariops.Kubernetes.Testing.ClusterWaits.Ready(Evariops.Kubernetes.Models.V1Pod! pod) -> bool
+static Evariops.Kubernetes.Testing.ClusterWaits.WaitForAsync<T>(this Evariops.Kubernetes.KubernetesApi! api, string? ns, string! name, System.Func<T?, bool>! condition, System.TimeSpan timeout, string! what, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<T?>!
+static Evariops.Kubernetes.Testing.ClusterWaits.WaitForClaimBoundAsync(this Evariops.Kubernetes.KubernetesApi! api, string! ns, string! name, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Evariops.Kubernetes.Models.V1PersistentVolumeClaim!>!
+static Evariops.Kubernetes.Testing.ClusterWaits.WaitForCrdEstablishedAsync(this Evariops.Kubernetes.KubernetesApi! api, string! name, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Evariops.Kubernetes.Models.V1CustomResourceDefinition!>!
+static Evariops.Kubernetes.Testing.ClusterWaits.WaitForDeletionAsync<T>(this Evariops.Kubernetes.KubernetesApi! api, string? ns, string! name, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+static Evariops.Kubernetes.Testing.ClusterWaits.WaitForPodReadyAsync(this Evariops.Kubernetes.KubernetesApi! api, string! ns, string! name, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Evariops.Kubernetes.Models.V1Pod!>!
+static Evariops.Kubernetes.Testing.ClusterWaits.WaitForPodsReadyAsync(this Evariops.Kubernetes.KubernetesApi! api, string! ns, string! labelSelector, int count, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1Pod!>!>!
+static Evariops.Kubernetes.Testing.DrivenPass.operator !=(Evariops.Kubernetes.Testing.DrivenPass? left, Evariops.Kubernetes.Testing.DrivenPass? right) -> bool
+static Evariops.Kubernetes.Testing.DrivenPass.operator ==(Evariops.Kubernetes.Testing.DrivenPass? left, Evariops.Kubernetes.Testing.DrivenPass? right) -> bool
+static Evariops.Kubernetes.Testing.FakeFault.CutResponse(string? method = null, string? resource = null) -> Evariops.Kubernetes.Testing.FakeFault!
+static Evariops.Kubernetes.Testing.FakeFault.Hang(string? method = null, string? resource = null) -> Evariops.Kubernetes.Testing.FakeFault!
+static Evariops.Kubernetes.Testing.FakeFault.LoseRequest(string? method = null, string? resource = null) -> Evariops.Kubernetes.Testing.FakeFault!
+static Evariops.Kubernetes.Testing.FakeFault.LoseResponse(string? method = null, string? resource = null) -> Evariops.Kubernetes.Testing.FakeFault!
+static Evariops.Kubernetes.Testing.FakeFault.Respond(System.Net.HttpStatusCode statusCode, string? method = null, string? resource = null, System.TimeSpan? retryAfter = null) -> Evariops.Kubernetes.Testing.FakeFault!
+static Evariops.Kubernetes.Testing.FakeFault.StallResponse(string? method = null, string? resource = null) -> Evariops.Kubernetes.Testing.FakeFault!
+static Evariops.Kubernetes.Testing.FakeWrite.operator !=(Evariops.Kubernetes.Testing.FakeWrite? left, Evariops.Kubernetes.Testing.FakeWrite? right) -> bool
+static Evariops.Kubernetes.Testing.FakeWrite.operator ==(Evariops.Kubernetes.Testing.FakeWrite? left, Evariops.Kubernetes.Testing.FakeWrite? right) -> bool
+static Evariops.Kubernetes.Testing.KubeApiErrors.AlreadyExists(Evariops.Kubernetes.ResourceDescriptor! descriptor, string! name) -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.Conflict(Evariops.Kubernetes.ResourceDescriptor! descriptor, string! name) -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.Forbidden(Evariops.Kubernetes.ResourceDescriptor! descriptor, string! verb, string! user, string? ns = null) -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.Gone() -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.Invalid(Evariops.Kubernetes.ResourceDescriptor! descriptor, string! name, params System.ReadOnlySpan<(string! Field, string! Message)> causes) -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.NotFound(Evariops.Kubernetes.ResourceDescriptor! descriptor, string! name) -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.PatchNotApplicable() -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.TooManyRequests(int retryAfterSeconds = 1) -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.KubeApiErrors.Unauthorized() -> Evariops.Kubernetes.KubernetesApiException!
+static Evariops.Kubernetes.Testing.NodeDrainOptions.operator !=(Evariops.Kubernetes.Testing.NodeDrainOptions? left, Evariops.Kubernetes.Testing.NodeDrainOptions? right) -> bool
+static Evariops.Kubernetes.Testing.NodeDrainOptions.operator ==(Evariops.Kubernetes.Testing.NodeDrainOptions? left, Evariops.Kubernetes.Testing.NodeDrainOptions? right) -> bool
+static Evariops.Kubernetes.Testing.ReconcileDriver<T>.StartAsync(Evariops.Kubernetes.Operators.EntityRuntime<T!>! runtime, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Evariops.Kubernetes.Testing.ReconcileDriver<T!>!>!
+static Evariops.Kubernetes.Testing.TargetGuard.Connect(string! kubeconfigPath, string? context = null) -> Evariops.Kubernetes.KubernetesApi!
+static Evariops.Kubernetes.Testing.TargetGuard.Decide(bool inCluster, string! contextVariable, string? requestedContext, System.Collections.Generic.IReadOnlyCollection<string!>! availableContexts, string? ambientContext, string? danger = null) -> Evariops.Kubernetes.Testing.TargetGuard.Decision
+static Evariops.Kubernetes.Testing.TargetGuard.Decision.operator !=(Evariops.Kubernetes.Testing.TargetGuard.Decision left, Evariops.Kubernetes.Testing.TargetGuard.Decision right) -> bool
+static Evariops.Kubernetes.Testing.TargetGuard.Decision.operator ==(Evariops.Kubernetes.Testing.TargetGuard.Decision left, Evariops.Kubernetes.Testing.TargetGuard.Decision right) -> bool
+static Evariops.Kubernetes.Testing.TargetGuard.EnsureLocal(Evariops.Kubernetes.KubernetesApiOptions! options) -> void
+static Evariops.Kubernetes.Testing.TargetGuard.Resolve(string! contextVariable, string? danger = null) -> Evariops.Kubernetes.Testing.TargetGuard.Decision
+static Evariops.Kubernetes.Testing.TestPods.Pod(string! ns, string! name, string! image = "registry.k8s.io/pause:3.10", params string![]! command) -> Evariops.Kubernetes.Models.V1Pod!
+~override Evariops.Kubernetes.Testing.TargetGuard.Decision.Equals(object obj) -> bool
+~override Evariops.Kubernetes.Testing.TargetGuard.Decision.ToString() -> string

@@ -1,0 +1,31 @@
+<Project>
+
+  <!-- Every package version, in one place (central package management). -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The JSON engine (D9), from nuget.org. tools/simdjson/pack-local.sh still packs a sibling checkout into
+         local-feed, to try an unreleased change before it is published. -->
+    <PackageVersion Include="Evariops.Formats.SimdJson" Version="0.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The libraries' build-time checks: no reflection, no LINQ, and every change of the public API declared. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
+    <!-- The compiler of the oldest supported SDK (10.0.100), which every SDK can load the source generators against
+         (D12). -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <!-- The coverage of the engine's folders, measured by tools/coverage/check.sh (PLAN section 6.4). -->
+    <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
+    <!-- Hosting's tests only, at each target's runtime (PLAN L7). -->
+    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.1" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+
+</Project>

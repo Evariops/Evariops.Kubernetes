@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A user of the packages, built outside the repository by tools/packaging/consume.sh, under SDK 10 and SDK 11 (PLAN
+       AOT-11): the packages restore, both generators load from analyzers/dotnet/cs, and the code they generate runs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Evariops.Kubernetes.Testing" Version="$(EvariopsKubernetesVersion)" />
+  </ItemGroup>
+
+</Project>

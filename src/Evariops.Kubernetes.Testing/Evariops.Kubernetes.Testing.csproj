@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <IsPackable>true</IsPackable>
+    <!-- A package names the packages it references, not those that transitive pinning would promote into its
+         nuspec: Evariops.Formats.SimdJson comes through Client alone (PLAN L0, packaging check). -->
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Test kit for Evariops.Kubernetes: a fake API server under the real client, fault injection, a manual clock, deterministic reconcile passes, drift, RBAC and boundary assertions. Independent of the test framework. Native AOT.</Description>
+    <PackageTags>kubernetes;operator;controller;native-aot;zero-allocation</PackageTags>
+    <!-- FakeSecretVolume renames a link over another with rename(2), as the kubelet does: the generated P/Invoke marshals
+         its paths on the stack. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Evariops.Kubernetes.Client\Evariops.Kubernetes.Client.csproj" />
+    <ProjectReference Include="..\Evariops.Kubernetes\Evariops.Kubernetes.csproj" />
+    <!-- The resource generator, for the views of the resources the helpers read (Argo CD's Application). -->
+    <ProjectReference Include="..\Evariops.Kubernetes.Client.SourceGeneration\Evariops.Kubernetes.Client.SourceGeneration.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- No reflection, no LINQ, no wall clock (PLAN AOT-2, ALLOC-13, invariant 9). The fake API server may use
+         System.Text.Json's DOM: it handles any resource's JSON, off every hot path. -->
+    <AdditionalFiles Include="BannedSymbols.txt" />
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <!-- The public API is listed in PublicAPI.Shipped.txt / PublicAPI.Unshipped.txt: any change to it fails the build
+         until the files say it (tools/publicapi/update.sh writes them). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+</Project>
