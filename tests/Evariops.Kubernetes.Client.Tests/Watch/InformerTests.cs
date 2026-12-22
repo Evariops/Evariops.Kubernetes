@@ -53,7 +53,7 @@ public sealed class InformerTests : IDisposable
         string[] all = [.. changes];
         Assert.Equal(["Added c >v", "Updated a v>w", "Deleted b >v"], all[2..]);
         Assert.Equal(2, informer.Count);
-        Assert.Equal(_server.ResourceVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), informer.ResourceVersion);
+        await Wait.Until(() => informer.ResourceVersion == _server.ResourceVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), "the version of the last change");
     }
 
     // kubectl apply writes the whole Secret there: metadata alone would have cached its values.
@@ -570,10 +570,11 @@ public sealed class ScriptedInformerTests
         using KubernetesApi api = server.Client();
         await using ResourceInformer<V1ConfigMap> informer = api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", ListMode = InformerListMode.Paginated });
         await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        await Wait.Until(() => informer.TryGet("default", "b", out _), "the stream read to its end");
+        // The version comes after the object it is the version of: never ahead of the cache.
+        await Wait.Until(() => informer.ResourceVersion == "12", "the stream read to its end");
+        Assert.True(informer.TryGet("default", "b", out _));
         Assert.True(informer.TryGet("default", "a", out V1ConfigMap? a));
         Assert.Equal("new", a.Data!["k"]);
-        Assert.Equal("12", informer.ResourceVersion);
     }
 
     [Fact]
@@ -652,7 +653,7 @@ public sealed class ScriptedInformerTests
         using KubernetesApi api = server.Client();
         await using ResourceInformer<V1ConfigMap> informer = api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", ListMode = InformerListMode.Paginated });
         await Wait.Until(() => informer.TryGet("default", "a", out V1ConfigMap? a) && a.Data!["k"] == "restored", "the restored state");
-        Assert.Equal("7", informer.ResourceVersion);
+        await Wait.Until(() => informer.ResourceVersion == "7", "the version of the restored list");
     }
 
     /// <summary>One list answer; each watch sends the lines, then stays open, silent, until the client leaves.</summary>

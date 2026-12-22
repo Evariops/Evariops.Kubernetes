@@ -50,6 +50,8 @@ public sealed class DesiredStateCache<T>
     /// <param name="state">The state.</param>
     /// <param name="cancellationToken">Cancels the write; the previous state stays.</param>
     /// <returns>A task.</returns>
+    /// <exception cref="IOException">The file could not be written; the previous state stays.</exception>
+    /// <exception cref="UnauthorizedAccessException">The file may not be written; the previous state stays.</exception>
     public async Task SaveAsync(T state, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -85,8 +87,9 @@ public sealed class DesiredStateCache<T>
             {
                 File.Delete(temporary);
             }
-            catch (IOException)
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
             {
+                // What matters is why the save failed.
             }
             throw;
         }

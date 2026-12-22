@@ -4,7 +4,7 @@ name: CI
 # required check, aggregates them: the budget from push to gate is 5 minutes at the 90th percentile. The merge queue
 # adds what is too slow for a pull request (arm64, Windows). A published release runs everything again on its tag,
 # without any cache, then publishes the four packages (section 6.7, D13): a pre-release to GitHub Packages, a version
-# to nuget.org; and gives the release its packages, their bill of materials and the attestation of where they come from.
+# to nuget.org; and attests where the packages come from, with their bill of materials.
 #
 # Nothing here reads a secret, and nothing writes to the repository: only the publish jobs raise a permission.
 
@@ -310,10 +310,11 @@ jobs:
       - name: Consume the packages
         run: tools/packaging/consume.sh
 
-  # The merge queue only (CI-9): the AOT client on arm64, and the client's tests on Windows, whose runners start slowly.
+  # Not on a pull request (CI-9): the AOT client on arm64, and the client's tests on Windows, whose runners start slowly.
+  # The merge queue runs them, and main after a merge that did not go through it: a release is too late to learn of them.
   arm64:
     name: Native AOT (arm64)
-    if: github.event_name == 'merge_group' || github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 15
     steps:
@@ -330,7 +331,7 @@ jobs:
 
   windows:
     name: client tests (Windows)
-    if: github.event_name == 'merge_group' || github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'pull_request'
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
@@ -370,7 +371,8 @@ jobs:
 
   # Where the packages come from and what they hold: a signed statement that this run built these files from this commit,
   # and the bill of materials of the libraries, both kept by GitHub (`gh attestation verify <file> --repo <repository>`).
-  # The files go to the release as well: nuget.org adds its own signature to a package, whose digest is then another.
+  # The files stay with the run: a published release is immutable and takes none, and nuget.org adds its own signature to
+  # a package, whose digest is then another.
   provenance:
     name: attest the packages
     needs: gate
@@ -378,7 +380,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
-      contents: write # attach the packages and the bill of materials to the release
+      contents: read # check out the lock files
       id-token: write # the identity the attestations are signed with
       attestations: write # store the attestations
     steps:
@@ -411,12 +413,12 @@ jobs:
           subject-path: packages/*.nupkg
           sbom-path: packages/sbom.spdx.json
 
-      - name: Attach them to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" packages/*.nupkg packages/sbom.spdx.json --clobber
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: attested-packages
+          path: packages/
+          if-no-files-found: error
+          retention-days: 90
 
   # A published pre-release (v0.1.0-preview.N) goes to the organisation's GitHub Packages, once the gate has passed.
   # GitHub Packages has no trusted publishing: the credential is the run's own token, which ends with the run.
