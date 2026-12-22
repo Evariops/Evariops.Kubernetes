@@ -756,7 +756,9 @@ Evariops.Kubernetes.Manifests.RbacRules.Allows<T>(string? subresource, params st
 Evariops.Kubernetes.Manifests.RbacRules.Build(bool clusterScopedOnly = false, bool namespacedOnly = false) -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1PolicyRule!>!
 Evariops.Kubernetes.Manifests.RbacRules.Events() -> Evariops.Kubernetes.Manifests.RbacRules!
 Evariops.Kubernetes.Manifests.RbacRules.Impersonates(System.Collections.Generic.IReadOnlyList<string!>! users, System.Collections.Generic.IReadOnlyList<string!>? groups = null) -> Evariops.Kubernetes.Manifests.RbacRules!
-Evariops.Kubernetes.Manifests.RbacRules.InstallsCrds() -> Evariops.Kubernetes.Manifests.RbacRules!
+Evariops.Kubernetes.Manifests.RbacRules.In(string? ns, System.Action<Evariops.Kubernetes.Manifests.RbacRules!>! rules) -> Evariops.Kubernetes.Manifests.RbacRules!
+Evariops.Kubernetes.Manifests.RbacRules.InstallsCrds(params System.Collections.Generic.IReadOnlyList<string!>! names) -> Evariops.Kubernetes.Manifests.RbacRules!
+Evariops.Kubernetes.Manifests.RbacRules.LeaderElection(string! lease, string? ns = null) -> Evariops.Kubernetes.Manifests.RbacRules!
 Evariops.Kubernetes.Manifests.RbacRules.Leases() -> Evariops.Kubernetes.Manifests.RbacRules!
 Evariops.Kubernetes.Manifests.RbacRules.Owns<T>() -> Evariops.Kubernetes.Manifests.RbacRules!
 Evariops.Kubernetes.Manifests.RbacRules.RbacRules() -> void

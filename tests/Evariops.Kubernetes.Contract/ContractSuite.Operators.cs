@@ -347,7 +347,7 @@ public static partial class ContractSuite
             Namespace = c.Namespace,
             Image = "registry.example.com/contract-operator:0.1.0",
             ClusterWide = false,
-            Rbac = new Manifests.RbacRules().Reconciles<Sprocket>().Owns<V1ConfigMap>().Leases().Events().InstallsCrds(),
+            Rbac = new Manifests.RbacRules().Reconciles<Sprocket>().Owns<V1ConfigMap>().LeaderElection(name).Events().InstallsCrds("sprockets.contract.evariops.io"),
             CustomResourceDefinitions = [Sprocket.CustomResourceDefinition()],
             Executable = "/app/contract-operator",
             ApiPriority = new Manifests.ApiPriority(),

@@ -73,7 +73,6 @@ public static class KubernetesServiceCollectionExtensions
                 return new LeaderElector(sp.GetRequiredService<KubernetesApi>(), options.ExitDelay is { } delay ? elected with { ExitDelay = delay } : elected);
             });
             services.TryAddSingleton<ILeadership>(static sp => sp.GetRequiredService<LeaderElector>());
-            state.Rbac.Leases();
         }
         if (options.EventOptions is { } events)
         {
@@ -85,7 +84,15 @@ public static class KubernetesServiceCollectionExtensions
             // In the services: a runtime resolved before the host starts finds its gate too.
             services.TryAddSingleton(sp => new CrdInstaller(sp.GetRequiredService<KubernetesApi>(), crds,
                 new CrdInstallerOptions { FieldManager = options.FieldManagerName, Force = options.ForceCrds }, sp.GetService<ILeadership>()));
-            state.Rbac.InstallsCrds();
+            var names = new List<string>(crds.Count);
+            foreach (V1CustomResourceDefinition crd in crds)
+            {
+                names.Add(crd.Metadata?.Name ?? throw new InvalidOperationException("A CRD to install has no name."));
+            }
+            if (names.Count > 0)
+            {
+                state.Rbac.InstallsCrds(names);
+            }
         }
         services.AddHostedService(static sp => new OperatorHost(sp, sp.GetRequiredService<OperatorState>(),
             sp.GetRequiredService<IHostApplicationLifetime>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("Evariops.Kubernetes.Hosting")));
@@ -99,6 +106,8 @@ public sealed class OperatorOptions
     internal string? FieldManagerName { get; private set; }
 
     internal Func<IServiceProvider, LeaderElectorOptions>? Election { get; private set; }
+
+    internal Action<RbacRules>? ElectionRole { get; private set; }
 
     internal IReadOnlyList<V1CustomResourceDefinition>? Crds { get; private set; }
 
@@ -126,11 +135,28 @@ public sealed class OperatorOptions
     /// </summary>
     /// <param name="lease">The Lease's name.</param>
     /// <param name="ns">Its namespace; the pod's when left out.</param>
-    /// <param name="configure">Changes the election's options.</param>
+    /// <param name="configure">
+    /// Changes the election's options. It is called by <c>generate</c> too, for the rights they ask for, outside a pod: the
+    /// identity, and the namespace when it is the pod's, are then empty. A label on the leader's pod is told from them:
+    /// <c>o => o with { PodLabel = new(o.Namespace, o.Identity, "example.com/leader") }</c>.
+    /// </param>
     /// <returns>These options.</returns>
     public OperatorOptions LeaderElection(string lease, string? ns = null, Func<LeaderElectorOptions, LeaderElectorOptions>? configure = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(lease);
+        // At generation, neither the pod nor its namespace is known: an empty one is the operator's.
+        ElectionRole = rules =>
+        {
+            var asked = new LeaderElectorOptions { LeaseName = lease, Namespace = ns ?? "", Identity = "" };
+            asked = configure?.Invoke(asked) ?? asked;
+            rules.LeaderElection(asked.LeaseName, asked.Namespace.Length == 0 ? null : asked.Namespace);
+            if (asked.PodLabel is { } label)
+            {
+                // By no name: a pod's is not known before it runs.
+                rules.In(label.Namespace.Length == 0 ? null : label.Namespace,
+                    static role => role.Add(new V1PolicyRule { ApiGroups = [V1Pod.Descriptor.Group], Resources = [V1Pod.Descriptor.Plural], Verbs = ["patch"] }));
+            }
+        };
         Election = _ =>
         {
             PodIdentity? pod = PodIdentity.TryFromEnvironment();
@@ -148,6 +174,8 @@ public sealed class OperatorOptions
 
     /// <summary>
     /// Installs the CRDs at the start (PLAN F3, F5): off unless asked. Not with a GitOps tool that manages the same CRDs.
+    /// It costs the operator a strong right, to create CRDs whatever their names (<see cref="RbacRules.InstallsCrds"/>):
+    /// CRDs applied with the manifests, which <c>generate</c> writes, need none.
     /// </summary>
     /// <param name="crds">The CRDs: <c>CustomResourceDefinitions.All()</c>.</param>
     /// <param name="force">Takes over the fields another manager owns.</param>

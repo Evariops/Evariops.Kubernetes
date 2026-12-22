@@ -29,6 +29,8 @@ public sealed class RbacRules
         static (a, b) => string.CompareOrdinal(a.Group, b.Group) is var byGroup and not 0 ? byGroup : string.CompareOrdinal(a.Resource, b.Resource)));
     // The rules added with names or URLs, as given, and whether they belong in a ClusterRole.
     private readonly List<(V1PolicyRule Rule, bool Cluster)> _added = [];
+    // The rules that hold in one namespace alone; empty for the one the operator runs in.
+    private readonly SortedDictionary<string, RbacRules> _places = new(StringComparer.Ordinal);
 
     /// <summary>A resource the application reconciles: read, updated, its status written, its finalizers set.</summary>
     /// <typeparam name="T">The resource.</typeparam>
@@ -62,7 +64,47 @@ public sealed class RbacRules
     /// <returns>These rules.</returns>
     public RbacRules Allows<T>(string? subresource, params string[] verbs) where T : class, IKubernetesResource<T> => Add(T.Descriptor, subresource, verbs);
 
-    /// <summary>The leases of a leader election, a resource lease or a heartbeat (coordination.k8s.io).</summary>
+    /// <summary>
+    /// Rules that hold in one namespace alone: a Role there and its binding, whatever the operator's scope. The leases, a
+    /// Secret of the operator's own: a right on them in every namespace would reach those of the control plane.
+    /// </summary>
+    /// <param name="ns">The namespace; <see langword="null"/> for the one the operator runs in.</param>
+    /// <param name="rules">The rules, on namespaced resources.</param>
+    /// <returns>These rules.</returns>
+    public RbacRules In(string? ns, Action<RbacRules> rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        if (!_places.TryGetValue(ns ?? "", out RbacRules? place))
+        {
+            place = new RbacRules();
+            _places[ns ?? ""] = place;
+        }
+        rules(place);
+        if (place._places.Count > 0 || place.Build(clusterScopedOnly: true).Count > 0)
+        {
+            throw new ArgumentException("A Role grants rights on the namespaced resources of its own namespace: these rules hold others.", nameof(rules));
+        }
+        return this;
+    }
+
+    /// <summary>
+    /// The Lease of a <c>LeaderElector</c>: created, then read and written by its name, in its namespace alone.
+    /// </summary>
+    /// <param name="lease">The Lease's name.</param>
+    /// <param name="ns">Its namespace; <see langword="null"/> for the one the operator runs in.</param>
+    /// <returns>These rules.</returns>
+    public RbacRules LeaderElection(string lease, string? ns = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(lease);
+        // RBAC cannot limit a creation to a name: the request does not hold it where RBAC looks.
+        return In(ns, rules => rules.Add(V1Lease.Descriptor, null, ["create"]).AddNamed(V1Lease.Descriptor, [lease], ["get", "update"]));
+    }
+
+    /// <summary>
+    /// The leases of a resource lease, a heartbeat or its monitor, an execution epoch (coordination.k8s.io), whatever
+    /// their names. Give them in their namespace, <c>In(ns, static r => r.Leases())</c>: everywhere, they are every lease
+    /// of the cluster, those that elect its control plane too. A leader election needs less: <see cref="LeaderElection"/>.
+    /// </summary>
     /// <returns>These rules.</returns>
     public RbacRules Leases() => Add(V1Lease.Descriptor, null, ["get", "list", "watch", "create", "update", "patch", "delete"]);
 
@@ -70,9 +112,22 @@ public sealed class RbacRules
     /// <returns>These rules.</returns>
     public RbacRules Events() => Add(Eventsv1Event.Descriptor, null, ["get", "create", "patch", "delete"]);
 
-    /// <summary>The CRDs a <c>CrdInstaller</c> applies: read, created and patched by server-side apply.</summary>
+    /// <summary>
+    /// The CRDs a <c>CrdInstaller</c> applies: read and patched by their names, and created. A strong right still: RBAC
+    /// cannot limit a creation to a name, so that who may create these may create any the cluster does not have. An
+    /// operator whose CRDs are applied with its manifests needs none of it.
+    /// </summary>
+    /// <param name="names">The CRDs' names: <c>gadgets.example.com</c>.</param>
     /// <returns>These rules.</returns>
-    public RbacRules InstallsCrds() => Add(V1CustomResourceDefinition.Descriptor, null, ["get", "list", "watch", "create", "patch"]);
+    public RbacRules InstallsCrds(params IReadOnlyList<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        if (names.Count == 0)
+        {
+            throw new ArgumentException("The CRDs installed are given by name.", nameof(names));
+        }
+        return Add(V1CustomResourceDefinition.Descriptor, null, ["create"]).AddNamed(V1CustomResourceDefinition.Descriptor, names, ["get", "patch"]);
+    }
 
     /// <summary>
     /// The identities the application acts as (<c>KubernetesApi.Impersonating</c>): the <c>impersonate</c> verb on these
@@ -126,7 +181,8 @@ public sealed class RbacRules
         ArgumentNullException.ThrowIfNull(rule);
         if (rule.ResourceNames is { Count: > 0 } || rule.NonResourceURLs is { Count: > 0 } || rule.ApiGroups is null || rule.Resources is null || rule.Verbs is null)
         {
-            _added.Add((rule, false));
+            // A URL is no namespace's: only a ClusterRole may name one.
+            _added.Add((rule, rule.NonResourceURLs is { Count: > 0 }));
             return this;
         }
         foreach (string group in rule.ApiGroups)
@@ -142,6 +198,13 @@ public sealed class RbacRules
     private RbacRules Add(ResourceDescriptor descriptor, string? subresource, string[] verbs)
     {
         Entry(descriptor.Group, subresource is null ? descriptor.Plural : descriptor.Plural + "/" + subresource, descriptor.Scope == ResourceScope.Cluster).UnionWith(verbs);
+        return this;
+    }
+
+    private RbacRules AddNamed(ResourceDescriptor descriptor, IReadOnlyList<string> names, string[] verbs)
+    {
+        _added.Add((new V1PolicyRule { ApiGroups = [descriptor.Group], Resources = [descriptor.Plural], ResourceNames = [.. names], Verbs = [.. verbs] },
+            descriptor.Scope == ResourceScope.Cluster));
         return this;
     }
 
@@ -161,12 +224,51 @@ public sealed class RbacRules
 
     /// <summary>
     /// The rules: one per API group and set of verbs, resources together, in a stable order; then the rules added with
-    /// names or URLs, as given (the impersonation's with the cluster-scoped ones).
+    /// names or URLs, as given (the impersonation's with the cluster-scoped ones). Without a filter, those of one
+    /// namespace (<see cref="In"/>) are among them, for a check of what the application did; the manifests put them in
+    /// Roles of their own.
     /// </summary>
     /// <param name="clusterScopedOnly">Only the rules on cluster-scoped resources, for the ClusterRole beside a Role.</param>
-    /// <param name="namespacedOnly">Only the rules on namespaced resources, for a Role.</param>
+    /// <param name="namespacedOnly">Only the rules on namespaced resources, those of the operator's own namespace included, for a Role there.</param>
     /// <returns>The rules.</returns>
     public IReadOnlyList<V1PolicyRule> Build(bool clusterScopedOnly = false, bool namespacedOnly = false)
+    {
+        if (clusterScopedOnly || _places.Count == 0)
+        {
+            return Everywhere(clusterScopedOnly, namespacedOnly);
+        }
+        var merged = new RbacRules();
+        merged.Merge(this);
+        foreach (KeyValuePair<string, RbacRules> place in _places)
+        {
+            if (!namespacedOnly || place.Key.Length == 0)
+            {
+                merged.Merge(place.Value);
+            }
+        }
+        return merged.Everywhere(clusterScopedOnly, namespacedOnly);
+    }
+
+    /// <summary>The namespaces with rules of their own, and these rules; <see langword="null"/> for the operator's.</summary>
+    internal IEnumerable<(string? Namespace, IReadOnlyList<V1PolicyRule> Rules)> Places()
+    {
+        foreach (KeyValuePair<string, RbacRules> place in _places)
+        {
+            yield return (place.Key.Length == 0 ? null : place.Key, place.Value.Build());
+        }
+    }
+
+    private void Merge(RbacRules other)
+    {
+        foreach (KeyValuePair<(string Group, string Resource), (SortedSet<string> Verbs, bool Cluster)> rule in other._rules)
+        {
+            Entry(rule.Key.Group, rule.Key.Resource, rule.Value.Cluster).UnionWith(rule.Value.Verbs);
+        }
+        _added.AddRange(other._added);
+    }
+
+    /// <summary>The rules that hold wherever the operator acts: <see cref="In"/>'s left out.</summary>
+    internal IReadOnlyList<V1PolicyRule> Everywhere(bool clusterScopedOnly = false, bool namespacedOnly = false)
     {
         var grouped = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
         foreach (KeyValuePair<(string Group, string Resource), (SortedSet<string> Verbs, bool Cluster)> rule in _rules)
