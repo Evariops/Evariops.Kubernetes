@@ -70,6 +70,7 @@ public sealed class LeaseHeartbeat
     /// <summary>Renews the lease, or creates it.</summary>
     /// <param name="cancellationToken">Cancels the renewal.</param>
     /// <returns>Whether the lease was written; <see langword="false"/> when the right to write it is refused.</returns>
+    /// <exception cref="KubernetesTransportException">No answer, <see cref="LeaseHeartbeatOptions.CallTimeout"/> included: the next renewal may succeed.</exception>
     public async ValueTask<bool> BeatAsync(CancellationToken cancellationToken = default)
     {
         using var call = new KubernetesApi.Deadline(Options.CallTimeout, _time, cancellationToken);
@@ -105,6 +106,12 @@ public sealed class LeaseHeartbeat
                 _log.Warning($"The heartbeat lease {Options.Namespace}/{Options.LeaseName} cannot be written ({exception.Reason}): the right to write leases is missing.");
             }
             return false;
+        }
+        catch (OperationCanceledException exception) when (call.Passed)
+        {
+            // Not a cancellation: a caller that stops at one would end its heartbeat at the first slow answer.
+            throw new KubernetesTransportException($"The heartbeat lease {Options.Namespace}/{Options.LeaseName} was not written within {Options.CallTimeout.TotalSeconds:0.###} s.",
+                exception, timeout: true, whileReading: false);
         }
     }
 

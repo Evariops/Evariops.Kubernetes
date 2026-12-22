@@ -182,8 +182,9 @@ public sealed class CoordinationFaultTests : FaultMatrix
     [MemberData(nameof(Faults))]
     public async Task The_heartbeat(Fault fault)
     {
+        var options = new LeaseHeartbeatOptions { Namespace = "ops", LeaseName = "node", Holder = "agent" };
+        await new LeaseHeartbeat(_api, options).BeatAsync(Ct); // no fault yet, and a first call may take longer than the bound below
         var heartbeat = new LeaseHeartbeat(_api, new LeaseHeartbeatOptions { Namespace = "ops", LeaseName = "node", Holder = "agent", CallTimeout = TimeSpan.FromMilliseconds(100) });
-        await heartbeat.BeatAsync(Ct);
         string? before = _server.Get<V1Lease>("ops", "node")!.Metadata!.ResourceVersion;
         Inject(fault, "PATCH", "leases");
         await SurvivesAsync(stop => heartbeat.RunAsync(TimeSpan.FromMilliseconds(20), stop),

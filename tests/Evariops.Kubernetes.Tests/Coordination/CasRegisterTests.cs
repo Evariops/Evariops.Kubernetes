@@ -367,6 +367,29 @@ public sealed class LeaseHeartbeatTests : IDisposable
     }
 
     [Fact]
+    public async Task A_renewal_past_its_own_bound_is_a_timeout_not_a_cancellation()
+    {
+        _server.Inject(FakeFault.Hang("PATCH", "leases"));
+        var heartbeat = new LeaseHeartbeat(_api, new LeaseHeartbeatOptions
+        {
+            Namespace = Ns,
+            LeaseName = "heartbeat-n1",
+            Holder = "agent-n1",
+            CallTimeout = TimeSpan.FromMilliseconds(100),
+        });
+
+        KubernetesTransportException late = await Assert.ThrowsAsync<KubernetesTransportException>(() => heartbeat.BeatAsync(Ct).AsTask());
+        Assert.True(late.IsTimeout);
+
+        // The caller's own cancellation stays one.
+        _server.Inject(FakeFault.Hang("PATCH", "leases"));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        Task beating = Heartbeat("n1").BeatAsync(stop.Token).AsTask();
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => beating);
+    }
+
+    [Fact]
     public async Task A_monitor_vouches_for_a_node_once_it_saw_its_lease_change()
     {
         LeaseHeartbeat n1 = Heartbeat("n1");
