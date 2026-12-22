@@ -43,8 +43,9 @@ public sealed class GreetingController(KubernetesApi api) : IEntityController<Gr
             Spec = entity.Spec,
             Status = new GreetingStatus { Phase = "Written", ObservedGeneration = entity.Metadata.Generation },
         };
-        await _status.WriteAsync(entity, written, context.CancellationToken);
-        return ReconcileResult.Done;
+        StatusWriteResult<Greeting> write = await _status.WriteAsync(entity, written, context.CancellationToken);
+        // Another wrote the status meanwhile: a change of the status alone wakes no pass, so this one asks for the next.
+        return write.Outcome == StatusWrite.Conflict ? ReconcileResult.Success(TimeSpan.FromSeconds(1)) : ReconcileResult.Done;
     }
 
     /// <summary>The validating webhook: a greeting does not shout.</summary>

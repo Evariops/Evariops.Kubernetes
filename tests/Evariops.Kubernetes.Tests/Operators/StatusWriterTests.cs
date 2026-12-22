@@ -33,7 +33,7 @@ public sealed class StatusWriterTests : IDisposable
 
     private static Gadget With(Gadget read, string phase, Action<GadgetStatus>? more = null)
     {
-        Gadget copy = Formats.SimdJson.SimdJsonSerializer.Deserialize<Gadget>(Formats.SimdJson.SimdJsonSerializer.SerializeToUtf8Bytes(read))!;
+        Gadget copy = read.DeepCopy();
         copy.Status ??= new GadgetStatus();
         copy.Status.Phase = phase;
         more?.Invoke(copy.Status);
@@ -58,6 +58,79 @@ public sealed class StatusWriterTests : IDisposable
         // A status equal to the stored one is not sent either, even from a new writer.
         Assert.Equal(StatusWrite.Skipped, (await new StatusWriter<Gadget>(_api).WriteAsync(first.Resource, With(first.Resource, "Running"), Ct)).Outcome);
         Assert.Equal(1, StatusWrites());
+    }
+
+    // The writer remembered what it had written, not that it was no longer there: a status changed by hand stayed so.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("gadgets")]
+    public async Task A_status_another_changed_is_written_again(string? fieldManager)
+    {
+        var writer = new StatusWriter<Gadget>(_api, new StatusWriterOptions { FieldManager = fieldManager });
+        Gadget read = await CreateAsync();
+        await writer.WriteAsync(read, With(read, "Running"), Ct);
+        Gadget theirs = _server.Get<Gadget>(Ns, "a")!;
+        theirs.Status!.Phase = "Edited";
+        await _api.ReplaceStatusAsync(theirs, cancellationToken: Ct);
+
+        Gadget next = _server.Get<Gadget>(Ns, "a")!;
+        Assert.Equal(StatusWrite.Written, (await writer.WriteAsync(next, With(next, "Running"), Ct)).Outcome);
+        Assert.Equal("Running", _server.Get<Gadget>(Ns, "a")!.Status!.Phase);
+    }
+
+    [Fact]
+    public async Task A_change_outside_the_status_does_not_make_a_write()
+    {
+        var writer = new StatusWriter<Gadget>(_api);
+        Gadget read = await CreateAsync();
+        await writer.WriteAsync(read, With(read, "Running"), Ct);
+        for (int i = 0; i < 3; i++)
+        {
+            Gadget stored = _server.Get<Gadget>(Ns, "a")!;
+            stored.Metadata!.Annotations = new() { ["note"] = i.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            stored = await _api.ReplaceAsync(stored, cancellationToken: Ct);
+            Assert.Equal(StatusWrite.Skipped, (await writer.WriteAsync(stored, With(stored, "Running"), Ct)).Outcome);
+        }
+        Assert.Equal(1, StatusWrites());
+    }
+
+    // The cache still holds the first status when the pass wants it back: equal to what was read, it is not what is stored.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("gadgets")]
+    public async Task A_cache_behind_the_last_write_does_not_hide_a_status_to_write(string? fieldManager)
+    {
+        var writer = new StatusWriter<Gadget>(_api, new StatusWriterOptions { FieldManager = fieldManager });
+        Gadget read = await CreateAsync();
+        Gadget first = (await writer.WriteAsync(read, With(read, "Running"), Ct)).Resource;
+        await writer.WriteAsync(first, With(first, "Degraded"), Ct);
+
+        Assert.Equal(StatusWrite.Written, (await writer.WriteAsync(first, With(first, "Running"), Ct)).Outcome);
+        Assert.Equal("Running", _server.Get<Gadget>(Ns, "a")!.Status!.Phase);
+    }
+
+    // The status was lost without a word: nothing told it from the one read.
+    [Fact]
+    public async Task A_status_written_in_the_instance_read_is_refused()
+    {
+        var writer = new StatusWriter<Gadget>(_api);
+        Gadget read = await CreateAsync();
+        read.Status = new GadgetStatus { Phase = "Running" };
+
+        ArgumentException exception = await Assert.ThrowsAsync<ArgumentException>(async () => await writer.WriteAsync(read, read, Ct));
+        Assert.Contains("DeepCopy", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_copy_shares_nothing_with_the_original()
+    {
+        Gadget read = await CreateAsync();
+        read.Metadata!.Labels = new() { ["a"] = "1" };
+        Gadget copy = read.DeepCopy();
+        copy.Metadata!.Labels!["a"] = "2";
+        copy.Spec!.Size = 9;
+        Assert.Equal(("1", 1), (read.Metadata.Labels["a"], read.Spec!.Size));
+        Assert.Equal((read.Metadata.Uid, read.Metadata.ResourceVersion), (copy.Metadata.Uid, copy.Metadata.ResourceVersion));
     }
 
     [Fact]

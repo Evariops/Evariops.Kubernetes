@@ -43,7 +43,10 @@ public interface IEntityController<T>
     where T : class, IKubernetesResource<T>
 {
     /// <summary>Makes the world match <paramref name="entity"/>; called with the resource as cached, its finalizer set.</summary>
-    /// <param name="entity">The resource; never modify the cached instance's metadata.</param>
+    /// <param name="entity">
+    /// The resource, as the cache holds it for everyone: modify nothing of it, its status included, but a copy
+    /// (<see cref="KubernetesResources.DeepCopy{T}"/>). With <see cref="EntityRuntimeOptions.FreshRead"/>, it is the pass's own.
+    /// </param>
     /// <param name="context">The pass.</param>
     /// <returns>What the pass decided.</returns>
     ValueTask<ReconcileResult> ReconcileAsync(T entity, ReconcileContext context);
@@ -70,7 +73,7 @@ public interface IEntityFinalizer<T>
     IReadOnlyList<string> LegacyIdentifiers => [];
 
     /// <summary>Cleans up before the resource goes; the finalizer is removed only once this succeeds.</summary>
-    /// <param name="entity">The resource, with its deletion timestamp.</param>
+    /// <param name="entity">The resource, with its deletion timestamp; shared with the cache, as in a pass.</param>
     /// <param name="context">The pass.</param>
     /// <returns>Success, or the failure that keeps the finalizer.</returns>
     ValueTask<ReconcileResult> FinalizeAsync(T entity, ReconcileContext context);

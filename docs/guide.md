@@ -78,7 +78,7 @@ if (pods.TryGet("shop", "web-0", out V1Pod? cached)) { /* no request */ }
 var onNode = pods.GetByIndex("node", "node-1");
 ```
 
-The cached objects are shared: treat them as read-only. The informer is yours to dispose; the watch behind it is shared
+The cached objects are shared: treat them as read-only, and modify a copy (`pod.DeepCopy()`). The informer is yours to dispose; the watch behind it is shared
 with whoever asked for the same resource, scope and selectors.
 
 ## Custom resources
@@ -155,8 +155,9 @@ public sealed class GreetingController(KubernetesApi api) : IEntityController<Gr
             Spec = entity.Spec,
             Status = new GreetingStatus { Phase = "Written", ObservedGeneration = entity.Metadata.Generation },
         };
-        await _status.WriteAsync(entity, written, context.CancellationToken);   // nothing sent if nothing changed
-        return ReconcileResult.Done;
+        StatusWriteResult<Greeting> write = await _status.WriteAsync(entity, written, context.CancellationToken);   // nothing sent if nothing changed
+        // Another wrote the status meanwhile: a change of the status alone wakes no pass, so this one asks for the next.
+        return write.Outcome == StatusWrite.Conflict ? ReconcileResult.Success(TimeSpan.FromSeconds(1)) : ReconcileResult.Done;
     }
 }
 ```

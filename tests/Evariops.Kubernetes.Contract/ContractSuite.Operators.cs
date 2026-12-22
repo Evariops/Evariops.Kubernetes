@@ -60,7 +60,7 @@ public static partial class ContractSuite
 
     private static Widget WithPhase(Widget read, string phase)
     {
-        Widget copy = Formats.SimdJson.SimdJsonSerializer.Deserialize<Widget>(Formats.SimdJson.SimdJsonSerializer.SerializeToUtf8Bytes(read))!;
+        Widget copy = read.DeepCopy();
         copy.Status ??= new WidgetStatus();
         copy.Status.Phase = phase;
         return copy;
@@ -127,6 +127,66 @@ public static partial class ContractSuite
             Check.Equal(StatusWrite.Written, (await writer.WriteAsync(theirs, WithPhase(theirs, "Ours"), c.CancellationToken)).Outcome,
                 "an apply with force over another manager's field");
             Check.Equal("Ours", (await c.Api.GetAsync<Widget>(c.Namespace, "applied", c.CancellationToken))!.Status?.Phase, "the field taken over");
+        }
+    }
+
+    /// <summary>A controller that applies its status, under the field manager the runtime writes the pause with.</summary>
+    private sealed class PausedController(KubernetesApi api) : IEntityController<Widget>
+    {
+        private readonly StatusWriter<Widget> _writer = new(api, new StatusWriterOptions { FieldManager = "contract-operator" });
+
+        public async ValueTask<ReconcileResult> ReconcileAsync(Widget entity, ReconcileContext context)
+        {
+            Widget next = WithPhase(entity, "Running");
+            Operators.Conditions.Set(next.GetConditions(create: true)!, "Ready", Operators.Conditions.True, "Up", null, entity.Metadata!.Generation,
+                TimeProvider.System.GetUtcNow());
+            StatusWriteResult<Widget> written = await _writer.WriteAsync(entity, next, context.CancellationToken);
+            return written.Outcome == StatusWrite.Conflict ? ReconcileResult.Failure("the status changed meanwhile") : ReconcileResult.Done;
+        }
+    }
+
+    // A real API server removes what an apply no longer sends: the pause, applied under the operator's own manager, had
+    // left of the status nothing but itself.
+    private static async Task PauseCase(ContractContext c)
+    {
+        await using var runtime = new EntityRuntime<Widget>(c.Api, new PausedController(c.Api), options: new EntityRuntimeOptions
+        {
+            Watch = new InformerOptions { Namespace = c.Namespace, FieldSelector = c.IsReal ? "metadata.name=paused" : null },
+            PauseAnnotation = "contract.evariops.io/paused",
+            PausedCondition = "ReconcilePaused",
+            ReadyCondition = "Ready",
+            FieldManager = "contract-operator",
+        });
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(c.CancellationToken);
+        Task run = runtime.RunAsync(stop.Token);
+        await c.Api.CreateAsync(NewWidget(c, "paused"), cancellationToken: c.CancellationToken);
+        await StatusAsync("running", s => s.Phase == "Running" && Operators.Conditions.IsTrue(s.Conditions, "Ready"));
+
+        await AnnotateAsync(KubernetesPatch.FromJson(PatchType.Merge, """{"metadata":{"annotations":{"contract.evariops.io/paused":"true"}}}"""));
+        await StatusAsync("paused, the phase kept, no longer ready", s => s.Phase == "Running" && Operators.Conditions.IsTrue(s.Conditions, "ReconcilePaused")
+            && Operators.Conditions.Find(s.Conditions, "Ready") is { Status: "False", Reason: "Paused" });
+
+        await AnnotateAsync(KubernetesPatch.FromJson(PatchType.Merge, """{"metadata":{"annotations":{"contract.evariops.io/paused":null}}}"""));
+        await StatusAsync("resumed and ready", s => s.Phase == "Running" && Operators.Conditions.IsTrue(s.Conditions, "Ready")
+            && Operators.Conditions.Find(s.Conditions, "ReconcilePaused") is { Status: "False" });
+        await stop.CancelAsync();
+        await run;
+
+        async Task AnnotateAsync(KubernetesPatch patch) => await c.Api.PatchAsync<Widget>(c.Namespace, "paused", patch, cancellationToken: c.CancellationToken);
+
+        async Task StatusAsync(string what, Func<WidgetStatus, bool> expected)
+        {
+            WidgetStatus? status = null;
+            for (int i = 0; i < 500; i++)
+            {
+                status = (await c.Api.GetAsync<Widget>(c.Namespace, "paused", c.CancellationToken))!.Status;
+                if (status is not null && expected(status))
+                {
+                    return;
+                }
+                await Task.Delay(20, c.CancellationToken);
+            }
+            Check.True(false, $"{what}: {status?.Phase}, {string.Join(", ", (status?.Conditions ?? []).Select(x => x.Type + "=" + x.Status))}");
         }
     }
 

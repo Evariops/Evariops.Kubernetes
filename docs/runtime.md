@@ -75,8 +75,11 @@ and its indexes. Disposing a handle ends that caller's part only, twice as well 
   removed or brought back.
 - **Deletion**: `FinalizeAsync` runs while the finalizer holds the resource; the finalizer goes only once it succeeds.
   `DeletedAsync` hears of the deletion once, with the last known state, and is retried until it succeeds.
-- **Pause** by an annotation the application names: reconciliation is skipped, deletion is not, and the pause is
-  stated in the status under a condition type the application names.
+- **Pause** by an annotation the application names: reconciliation is skipped, deletion is not. The pause is stated in the
+  status under a condition type the application names (`PausedCondition`), and the readiness with it when the application
+  names that condition too (`ReadyCondition`). The rest of the status stays; the next pass after the pause writes it again.
+- **A pass gets the resource as cached**, shared: modify a copy (`DeepCopy()`). A pass that comes soon after a write can
+  see the resource as it was before it. With `FreshRead`, each pass reads its own from the API server, for a GET per pass.
 - **A failure is a failure**: logged and backed off. A shutdown is not: it ends quietly.
 - **A successful pass comes back** after `Resync` (5 min), ±20 %, so that drift on owned resources is repaired without a
   change to the resource.
@@ -100,8 +103,9 @@ and its indexes. Disposing a handle ends that caller's part only, twice as well 
 
 ## Status, Events, owned resources
 
-- **A status equal to the stored one, or to the last one this process wrote, is not written**, and sends no request: a
-  controller that writes the same status at each pass would wake itself at each write.
+- **A status equal to the stored one is not written**, nor the last one this process wrote while it is still the stored
+  one, and neither sends a request: a controller that writes the same status at each pass would wake itself at each write.
+  A status another writer changed since is written again.
 - **A status is written as a merge patch of what changed** under the `resourceVersion` read, or by server-side apply
   under the application's field manager. **A 409 is written again only if the stored status is still the one this
   process wrote last**; otherwise the pass reads again.

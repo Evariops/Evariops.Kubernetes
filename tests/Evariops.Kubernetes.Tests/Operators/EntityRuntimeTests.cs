@@ -51,10 +51,16 @@ public sealed class EntityRuntimeTests : IAsyncDisposable
 
         public IReadOnlyList<string> LegacyIdentifiers => Legacy;
 
-        public ValueTask<ReconcileResult> ReconcileAsync(Gadget entity, ReconcileContext context)
+        public Func<Gadget, ReconcileContext, ValueTask>? ReconcileAsyncWith { get; set; }
+
+        public async ValueTask<ReconcileResult> ReconcileAsync(Gadget entity, ReconcileContext context)
         {
             Calls.Enqueue($"reconcile {entity.Metadata!.Name} size {entity.Spec!.Size}");
-            return ValueTask.FromResult(Reconcile(entity));
+            if (ReconcileAsyncWith is { } with)
+            {
+                await with(entity, context);
+            }
+            return Reconcile(entity);
         }
 
         public ValueTask<ReconcileResult> FinalizeAsync(Gadget entity, ReconcileContext context)
@@ -214,6 +220,73 @@ public sealed class EntityRuntimeTests : IAsyncDisposable
         V1Condition condition = Conditions.Find(Stored("a").Status?.Conditions, "ReconcilePaused")!;
         Assert.Equal(Conditions.False, condition.Status);
         Assert.Equal("Resumed", condition.Reason);
+    }
+
+    // Applied under the controller's own field manager, the pause removed the status the controller had applied.
+    [Fact]
+    public async Task A_pause_leaves_the_controllers_status_in_place_but_for_its_readiness()
+    {
+        var writer = new StatusWriter<Gadget>(_admin, new StatusWriterOptions { FieldManager = "gadgets" });
+        await _admin.CreateAsync(Gadget.Of(Ns, "a"), cancellationToken: Ct);
+        _controller.ReconcileAsyncWith = async (gadget, _) =>
+        {
+            Gadget modified = gadget.DeepCopy();
+            modified.Status ??= new GadgetStatus();
+            modified.Status.Phase = "Running";
+            modified.Status.Conditions ??= [];
+            Conditions.Set(modified.Status.Conditions, "Ready", Conditions.True, "Up", null, gadget.Metadata!.Generation, _time.GetUtcNow());
+            await writer.WriteAsync(gadget, modified, Ct);
+        };
+        ReconcileDriver<Gadget> driver = await StartAsync(new EntityRuntimeOptions
+        {
+            PauseAnnotation = "tests.evariops.io/paused",
+            PausedCondition = "ReconcilePaused",
+            ReadyCondition = "Ready",
+            FieldManager = "gadgets",
+        }, finalizer: false);
+        await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
+        Assert.True(Conditions.IsTrue(Stored("a").Status!.Conditions, "Ready"));
+
+        await _admin.PatchAsync<Gadget>(Ns, "a", KubernetesPatch.FromJson(PatchType.Merge, """{"metadata":{"annotations":{"tests.evariops.io/paused":"true"}}}"""), cancellationToken: Ct);
+        await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
+
+        GadgetStatus paused = Stored("a").Status!;
+        Assert.Equal("Running", paused.Phase);
+        Assert.True(Conditions.IsTrue(paused.Conditions, "ReconcilePaused"));
+        V1Condition ready = Conditions.Find(paused.Conditions, "Ready")!;
+        Assert.Equal((Conditions.False, "Paused"), (ready.Status, ready.Reason));
+        int writes = _server.Writes.Count;
+        _time.Advance(TimeSpan.FromSeconds(31));
+        await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
+        Assert.Equal(writes, _server.Writes.Count);
+
+        // Resumed: the pass writes the same status as before the pause, which is not what is stored any more.
+        await _admin.PatchAsync<Gadget>(Ns, "a", KubernetesPatch.FromJson(PatchType.Merge, """{"metadata":{"annotations":{"tests.evariops.io/paused":null}}}"""), cancellationToken: Ct);
+        await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
+        GadgetStatus resumed = Stored("a").Status!;
+        Assert.Equal("Running", resumed.Phase);
+        Assert.True(Conditions.IsTrue(resumed.Conditions, "Ready"));
+        Assert.False(Conditions.IsTrue(resumed.Conditions, "ReconcilePaused"));
+    }
+
+    [Fact]
+    public async Task A_fresh_read_shows_a_pass_what_is_stored_and_not_what_is_cached()
+    {
+        await _admin.CreateAsync(Gadget.Of(Ns, "a"), cancellationToken: Ct);
+        ReconcileDriver<Gadget> driver = await StartAsync(new EntityRuntimeOptions { FreshRead = true }, finalizer: false);
+        await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
+        Gadget? given = null;
+        _controller.ReconcileAsyncWith = (gadget, _) =>
+        {
+            given = gadget;
+            return ValueTask.CompletedTask;
+        };
+        Assert.True(driver.Runtime.Informer!.TryGet(Ns, "a", out Gadget? cached));
+        driver.Runtime.Enqueue(new ResourceKey(Ns, "a"));
+        await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
+
+        Assert.NotSame(cached, given);
+        Assert.Equal(cached.Metadata!.Uid, given!.Metadata!.Uid);
     }
 
     [Fact]
