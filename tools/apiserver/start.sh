@@ -25,8 +25,20 @@ started=$(date +%s.%N)
 # Whatever fails after this point, nothing started here keeps running.
 trap '"$here/stop.sh" "$work" > /dev/null 2>&1 || true' ERR
 
+# Out of the range the kernel hands to outgoing connections (32768 and up): one of them, or another server started at the
+# same time, would take the port between this look and etcd's own.
 free_port() {
-  python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'
+  python3 -c '
+import random, socket
+while True:
+    port = random.randint(20000, 32000)
+    with socket.socket() as s:
+        try:
+            s.bind(("127.0.0.1", port))
+        except OSError:
+            continue
+    print(port)
+    break'
 }
 
 # A throwaway CA, the API server's serving certificate, and the service account key pair. ECDSA keys: fast to make.

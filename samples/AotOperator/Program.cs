@@ -33,7 +33,8 @@ builder.Services.AddOperator(static o => o
             ApiPriority = new ApiPriority(),
         }))
     .AddController<Greeting, GreetingController>()
-    .Owns<V1ConfigMap>()
+    // Their metadata is enough to wake the owner: no ConfigMap's data in the cache, whoever wrote it.
+    .Owns<PartialObjectMetadata<V1ConfigMap>>()
     // The second model: Observe → Decide → Act, a roster per namespace, woken by the greetings' cache.
     .AddInformer<Greeting>()
     .AddReconciler(static (services, options) =>

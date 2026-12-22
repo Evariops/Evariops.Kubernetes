@@ -68,6 +68,19 @@ public sealed class ExecutionEpochTests : IDisposable
     }
 
     [Fact]
+    public async Task An_epoch_does_not_wait_behind_the_requests_of_a_busy_pass()
+    {
+        // A lease gone silent for want of a token would let a leader judge this process ended.
+        using KubernetesApi busy = _server.CreateClient(o => o with { RateLimit = new ClientRateLimit(0.001, 1) });
+        await busy.GetAsync<V1Pod>(Ns, "any", Ct); // the one token there is
+        var epoch = new ExecutionEpoch(busy, _leadership, new ExecutionEpochOptions { Namespace = Ns, Identity = "pod-a", LeasePrefix = "app-epoch-", LabelKey = Label, TermAnnotation = TermKey });
+
+        Assert.True(await epoch.PassAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        Assert.True(await epoch.PassAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        Assert.NotNull(_server.Get<V1Lease>(Ns, epoch.LeaseName));
+    }
+
+    [Fact]
     public async Task The_first_pass_creates_the_epochs_lease_and_the_next_stamp_the_term_by_a_patch()
     {
         ExecutionEpoch epoch = Epoch(o => o with { Labels = new Dictionary<string, string> { ["app.kubernetes.io/managed-by"] = "app" } });

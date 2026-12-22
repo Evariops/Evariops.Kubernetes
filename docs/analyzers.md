@@ -64,3 +64,4 @@ says (a warning).
 | EVKUBE106, 107 | Error | Versions of a CRD that disagree; a naming policy the generator does not apply | The message says which |
 | EVKUBE108 | Warning | An enum written as a number: a manifest cannot name its values, and reordering them changes what is stored | `[JsonConverter(typeof(JsonStringEnumConverter<T>))]` |
 | EVKUBE109 | Warning | A nullable member written as `null` when it has no value: the API server refuses the object | `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]`; `JsonIgnoreCondition.Never` when a null means something, which makes the member `nullable` in the schema |
+| EVKUBE110 | Error | A `scale` subresource that reads a member the schema does not have, or not as a number: `/scale` would fail on every object | `[ScalePaths]` names its members |

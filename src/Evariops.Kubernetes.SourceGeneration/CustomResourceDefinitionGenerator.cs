@@ -150,6 +150,11 @@ public sealed class CustomResourceDefinitionGenerator : IIncrementalGenerator
             root.Set("description", summary);
         }
         root.Set("type", "object").Set("properties", properties);
+        if ((properties.Get("spec") as JsonObject)?.Get("required") is List<object> { Count: > 0 })
+        {
+            // An object without its spec would be one without the members the spec cannot do without.
+            root.Set("required", new List<object> { "spec" });
+        }
 
         var body = new JsonObject().Set("schema", new JsonObject().Set("openAPIV3Schema", root));
         var subresourceJson = new JsonObject();
@@ -159,7 +164,12 @@ public sealed class CustomResourceDefinitionGenerator : IIncrementalGenerator
         }
         if ((subresources & 2) != 0)
         {
-            subresourceJson.Set("scale", new JsonObject().Set("specReplicasPath", ".spec.replicas").Set("statusReplicasPath", ".status.replicas"));
+            subresourceJson.Set("scale", ScalePaths(type, properties, diagnostics, location));
+        }
+        else if (Has(type, Manifests + "ScalePathsAttribute"))
+        {
+            diagnostics.Add(new DiagnosticInfo(Diagnostics.ScalePath.Id, location,
+                new EquatableArray<string>([type.Name, "[ScalePaths] says where it reads, and Subresources does not have ResourceSubresources.Scale"])));
         }
         if (subresourceJson.Count > 0)
         {
@@ -186,6 +196,65 @@ public sealed class CustomResourceDefinitionGenerator : IIncrementalGenerator
         }
         string text = JsonText.Write(body);
         return text.Substring(1, text.Length - 2);
+    }
+
+    /// <summary>The scale subresource: its paths, each one of a member the schema has, or <c>/scale</c> would answer an error on every object.</summary>
+    private static JsonObject ScalePaths(INamedTypeSymbol type, JsonObject properties, List<DiagnosticInfo> diagnostics, LocationInfo? location)
+    {
+        AttributeData? paths = Attribute(type, Manifests + "ScalePathsAttribute");
+        string specReplicas = Named<string>(paths, "SpecReplicas") ?? ".spec.replicas";
+        string statusReplicas = Named<string>(paths, "StatusReplicas") ?? ".status.replicas";
+        string? labelSelector = Named<string>(paths, "LabelSelector");
+        Check(specReplicas, "integer", ".spec.");
+        Check(statusReplicas, "integer", ".status.");
+        var scale = new JsonObject().Set("specReplicasPath", specReplicas).Set("statusReplicasPath", statusReplicas);
+        if (labelSelector is not null)
+        {
+            Check(labelSelector, "string", ".spec.", ".status.");
+            scale.Set("labelSelectorPath", labelSelector);
+        }
+        return scale;
+
+        void Check(string path, string kind, params string[] roots)
+        {
+            string? problem = null;
+            if (!roots.Any(r => path.StartsWith(r, StringComparison.Ordinal)))
+            {
+                problem = $"'{path}' is not under {string.Join(" nor ", roots.Select(r => r.TrimEnd('.')))}";
+            }
+            else if (path.IndexOf('[') >= 0)
+            {
+                problem = $"'{path}' goes through a list or a map by its key, which the API server does not take here";
+            }
+            else
+            {
+                JsonObject? schema = new JsonObject().Set("properties", properties);
+                foreach (string name in path.Substring(1).Split('.'))
+                {
+                    if (schema.Get("x-kubernetes-preserve-unknown-fields") is true)
+                    {
+                        return; // kept as written: nothing says what is in it
+                    }
+                    schema = schema.Get("additionalProperties") as JsonObject ?? (schema.Get("properties") as JsonObject)?.Get(name) as JsonObject;
+                    if (schema is null)
+                    {
+                        break;
+                    }
+                }
+                if (schema is null)
+                {
+                    problem = $"no member is at '{path}'";
+                }
+                else if (schema.Get("type") is string found && found != kind)
+                {
+                    problem = $"'{path}' is of type {found}, not {kind}";
+                }
+            }
+            if (problem is not null)
+            {
+                diagnostics.Add(new DiagnosticInfo(Diagnostics.ScalePath.Id, location, new EquatableArray<string>([type.Name, problem])));
+            }
+        }
     }
 
     private static INamedTypeSymbol? CustomResourceBase(INamedTypeSymbol type)

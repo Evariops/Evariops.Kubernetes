@@ -55,6 +55,7 @@ public static partial class ContractSuite
         new("an unknown namespace's object is not found", ContractTarget.RealOnly, UnknownNamespace),
         new("a lease keeps an empty holder, its microseconds and its creation time", ContractTarget.Both, LeaseFields),
         new("an access review answers for a user and all their groups", ContractTarget.RealOnly, AccessReview),
+        new("a quantity is written as the API server writes it", ContractTarget.RealOnly, CanonicalQuantities),
         new("a replace that changes nothing keeps the version, so each renewal moves renewTime", ContractTarget.RealOnly, UnchangedReplace),
         new("an elector leads, renews, and hands the lease over on release", ContractTarget.Both, ElectorRelease),
         new("an elector takes a lease whose holder went silent", ContractTarget.Both, ElectorTakeover),
@@ -237,6 +238,54 @@ public static partial class ContractSuite
         Widget same = await c.Api.PatchAsync<Widget>(c.Namespace, "w",
             KubernetesPatch.FromJson(PatchType.Merge, """{"spec":{"size":5}}"""), cancellationToken: c.CancellationToken);
         Check.Equal(2L, same.Metadata?.Generation, "generation after a patch that changes nothing");
+    }
+
+    /// <summary>
+    /// The canonical form of a quantity, which decides whether an object read back differs from the one sent. On a bare
+    /// quantity: a <c>ResourceList</c> also rounds up to the thousandth.
+    /// </summary>
+    private static async Task CanonicalQuantities(ContractContext c)
+    {
+        string[] texts =
+        [
+            "0", "3.0", "1.5", "1.10", "0.1", "0.5", "100m", "1000m", "1500m", "1000", "1024", "1500", "5k", "1000k", "1.5k", "1E", "1.5E", "100E",
+            "1e2", "1e3", "15e2", "12e6", "1e18", "1e21", "1e25", "100e-3", "1e-3",
+            "1024Ki", "1000Mi", "1024Mi", "1.5Gi", "0.1Gi", "0.1Mi", "0.5Ki", "1.0001Ki",
+            "1.0005", "1234567890.123456789", "9223372036854775807", "10000000000000000000",
+            "0.0000000001", "0.00000000000000000000000000000000000000001", "0.3333333333333333333333333333333333",
+        ];
+        var different = new List<string>();
+        foreach (string text in texts)
+        {
+            string ours = ResourceQuantity.Parse(text).ToString();
+            if (await StoredAsync(text) is var theirs && ours != theirs)
+            {
+                different.Add($"{text}: {theirs}, not {ours}");
+            }
+        }
+        // Texts the API server keeps as they came, or whose zeros it loses before 1.38: what we write of them is stored as is.
+        foreach (string text in (string[])["+5", "01", "1E3", "2.5e1", "5E-3", "1000E", "10000E"])
+        {
+            string ours = ResourceQuantity.Parse(text).ToString();
+            if (await StoredAsync(ours) is var theirs && ours != theirs)
+            {
+                different.Add($"{text}, sent as {ours}: {theirs}");
+            }
+        }
+        Check.Equal("", string.Join("; ", different), "the forms that differ");
+
+        async Task<string> StoredAsync(string text)
+        {
+            using var body = new StringContent("""{"apiVersion":"storage.k8s.io/v1","kind":"CSIStorageCapacity","metadata":{"name":"q"},"storageClassName":"s","capacity":"$"}"""
+                .Replace("$", text, StringComparison.Ordinal), System.Text.Encoding.UTF8, "application/json");
+            using HttpResponseMessage response = await c.Api.SendAsync(HttpMethod.Post,
+                $"/apis/storage.k8s.io/v1/namespaces/{c.Namespace}/csistoragecapacities?dryRun=All", body, c.CancellationToken);
+            string answer = await response.Content.ReadAsStringAsync(c.CancellationToken);
+            const string Before = "\"capacity\":\"";
+            int start = answer.IndexOf(Before, StringComparison.Ordinal) + Before.Length;
+            Check.True(start >= Before.Length, $"a capacity of {text} accepted: {answer}");
+            return answer[start..answer.IndexOf('"', start)];
+        }
     }
 
     private static async Task Scale(ContractContext c)

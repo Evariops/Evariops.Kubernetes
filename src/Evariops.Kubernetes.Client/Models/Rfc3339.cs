@@ -10,7 +10,8 @@ internal static class Rfc3339
 
     /// <summary>
     /// Reads <c>yyyy-MM-ddTHH:mm:ss[.fraction](Z|±HH:MM)</c>, the forms the API server writes and accepts. The fraction
-    /// keeps up to seven digits (ticks); more are read and dropped.
+    /// keeps up to seven digits (ticks); more are read and dropped. Any offset of RFC 3339 is read, up to <c>±23:59</c>; an
+    /// instant out of the years 1 to 9999 in UTC is not one .NET can hold, and is refused.
     /// </summary>
     public static bool TryParse(ReadOnlySpan<byte> text, out DateTimeOffset value)
     {
@@ -52,15 +53,16 @@ internal static class Rfc3339
         {
             return false;
         }
-        TimeSpan offset;
+        long offset; // in ticks: DateTimeOffset stops at 14 hours, RFC 3339 does not
         if ((text[index] | 0x20) == 'z' && index == text.Length - 1)
         {
-            offset = TimeSpan.Zero;
+            offset = 0;
         }
         else if ((text[index] == '+' || text[index] == '-') && index + 6 == text.Length && text[index + 3] == ':'
-            && TryDigits(text.Slice(index + 1, 2), out int offsetHours) && TryDigits(text.Slice(index + 4, 2), out int offsetMinutes))
+            && TryDigits(text.Slice(index + 1, 2), out int offsetHours) && TryDigits(text.Slice(index + 4, 2), out int offsetMinutes)
+            && offsetHours <= 23 && offsetMinutes <= 59)
         {
-            offset = new TimeSpan(offsetHours, offsetMinutes, 0);
+            offset = offsetHours * TimeSpan.TicksPerHour + offsetMinutes * TimeSpan.TicksPerMinute;
             if (text[index] == '-')
             {
                 offset = -offset;
@@ -70,7 +72,7 @@ internal static class Rfc3339
         {
             return false;
         }
-        if (month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month) || hour > 23 || minute > 59 || second > 60)
+        if (year < 1 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month) || hour > 23 || minute > 59 || second > 60)
         {
             return false;
         }
@@ -78,7 +80,12 @@ internal static class Rfc3339
         {
             second = 59; // a leap second, which DateTime cannot hold
         }
-        value = new DateTimeOffset(year, month, day, hour, minute, second, offset).AddTicks(ticks).ToUniversalTime();
+        long utc = new DateTime(year, month, day, hour, minute, second, DateTimeKind.Utc).Ticks + ticks - offset;
+        if (utc < 0 || utc > DateTime.MaxValue.Ticks)
+        {
+            return false;
+        }
+        value = new DateTimeOffset(utc, TimeSpan.Zero);
         return true;
     }
 

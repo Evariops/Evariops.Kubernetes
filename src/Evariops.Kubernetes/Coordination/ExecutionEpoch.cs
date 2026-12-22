@@ -105,7 +105,7 @@ public sealed class ExecutionEpoch
         {
             throw new ArgumentException("An epoch's lease lasts 1 s at least, and is renewed more often than it lasts.", nameof(options));
         }
-        _api = api;
+        _api = api.Unthrottled(); // a lease does not wait behind the reads of a busy pass
         _leadership = leadership;
         Options = options;
         _time = api.Options.TimeProvider;
