@@ -103,9 +103,12 @@ public sealed class LeadershipTermTests
         Assert.True(ended.IsCancellationRequested);
         Assert.False(leadership.IsLeader);
         Assert.Null(leadership.Term);
-        Assert.False(leadership.LeadershipEnded.IsCancellationRequested);
+        // As an elector that lost its lease: ended for good, and no loop finds this leadership again.
+        Assert.True(leadership.LeadershipEnded.IsCancellationRequested);
+        Assert.False(leadership.WaitForLeadershipAsync(TestContext.Current.CancellationToken).IsCompleted);
 
         LeadershipTerm second = leadership.Grant();
+        Assert.False(leadership.LeadershipEnded.IsCancellationRequested);
         Assert.True(second > first);
         Assert.Equal(new LeadershipTerm(40), leadership.Grant(new LeadershipTerm(40)));
         Assert.Equal(new LeadershipTerm(41), leadership.Grant());
