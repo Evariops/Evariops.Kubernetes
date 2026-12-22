@@ -60,7 +60,7 @@ real API server (`operator.sh`). Their figures, per operation, the profiler incl
 | Scenario | Time | Bytes | Where the bytes go |
 |---|--:|--:|---|
 | Watch event of a pod (10,000 pods in rotation, cache, index, subscriber) | 7.3 µs | ~4,000 B | The object: 26 strings (41 %), its dictionaries and lists. The library's own share is nothing. |
-| Idle pass, Observe → Decide → Act, requeued at once | 0.37 µs | 0 B | Each key's state, its trace ring included, is allocated once: 3.5 KB a key. |
+| Idle pass, Observe → Decide → Act, requeued at once | 0.37 µs | 0 B | A key at rest holds a few hundred bytes; its trace grows with its transitions, up to 3.5 KB for 32 of them. |
 | Status write, unchanged | 1.24 µs | 0 B in the writer | No request. The scenario's own bytes are its copy of the object. |
 | Status write, changed | 3.5 µs | ~1,630 B in the write | The merge patch, the request, the object read back. |
 | Lease renewal | 2.7 µs | ~3,000 B | The replace (2,645 B: its request and its URL), the lease read back (243 B), the renewal's deadline (77 B). |

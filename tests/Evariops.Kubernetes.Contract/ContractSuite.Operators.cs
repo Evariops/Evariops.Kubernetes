@@ -116,18 +116,15 @@ public static partial class ContractSuite
         Check.Equal(again.Metadata!.Uid, recreated.Metadata!.Uid, "the recreated widget");
         Check.True(recreated.Status?.Phase is null, "the recreated widget's status untouched");
 
-        if (c.IsReal)
-        {
-            // Without force, a field another manager set is a conflict; with force (the default), it is taken over.
-            recreated.Status = new WidgetStatus { Phase = "Theirs" };
-            Widget theirs = await c.Api.ReplaceStatusAsync(recreated, new WriteOptions { FieldManager = "another-writer" }, c.CancellationToken);
-            var polite = new StatusWriter<Widget>(c.Api, new StatusWriterOptions { FieldManager = "contract-operator", Force = false });
-            Check.Equal(StatusWrite.Conflict, (await polite.WriteAsync(theirs, WithPhase(theirs, "Ours"), c.CancellationToken)).Outcome,
-                "an apply without force over another manager's field");
-            Check.Equal(StatusWrite.Written, (await writer.WriteAsync(theirs, WithPhase(theirs, "Ours"), c.CancellationToken)).Outcome,
-                "an apply with force over another manager's field");
-            Check.Equal("Ours", (await c.Api.GetAsync<Widget>(c.Namespace, "applied", c.CancellationToken))!.Status?.Phase, "the field taken over");
-        }
+        // Without force, a field another manager set is a conflict; with force (the default), it is taken over.
+        recreated.Status = new WidgetStatus { Phase = "Theirs" };
+        Widget theirs = await c.Api.ReplaceStatusAsync(recreated, new WriteOptions { FieldManager = "another-writer" }, c.CancellationToken);
+        var polite = new StatusWriter<Widget>(c.Api, new StatusWriterOptions { FieldManager = "contract-operator", Force = false });
+        Check.Equal(StatusWrite.Conflict, (await polite.WriteAsync(theirs, WithPhase(theirs, "Ours"), c.CancellationToken)).Outcome,
+            "an apply without force over another manager's field");
+        Check.Equal(StatusWrite.Written, (await writer.WriteAsync(theirs, WithPhase(theirs, "Ours"), c.CancellationToken)).Outcome,
+            "an apply with force over another manager's field");
+        Check.Equal("Ours", (await c.Api.GetAsync<Widget>(c.Namespace, "applied", c.CancellationToken))!.Status?.Phase, "the field taken over");
     }
 
     /// <summary>A controller that applies its status, under the field manager the runtime writes the pause with.</summary>
@@ -234,17 +231,14 @@ public static partial class ContractSuite
         V1CustomResourceDefinition stored = (await c.Api.GetAsync<V1CustomResourceDefinition>(null, "gizmos.contract.evariops.io", c.CancellationToken))!;
         Check.True(stored.Metadata?.ManagedFields?.Any(f => f.Manager == "contract-operator" && f.Operation == "Apply") == true, "applied under the field manager");
 
-        if (c.IsReal)
-        {
-            // Another owner (a GitOps tool) sets the version label: without force, the installer leaves it to it.
-            await c.Api.ApplyAsync(GizmoDefinition("0"), "gitops", force: true, cancellationToken: c.CancellationToken);
-            var polite = new CrdInstaller(c.Api, [GizmoDefinition("1")], new CrdInstallerOptions { FieldManager = "contract-operator" });
-            await polite.RunAsync(timeout.Token);
-            Check.True(polite.Gate.IsOpen, "the gate open, the CRD left to its other owner");
-            V1CustomResourceDefinition kept = (await c.Api.GetAsync<V1CustomResourceDefinition>(null, "gizmos.contract.evariops.io", c.CancellationToken))!;
-            Check.Equal("0", kept.Metadata?.Labels?["app.kubernetes.io/version"], "the other owner's label kept");
-            await c.Api.ApplyAsync(GizmoDefinition("1"), "contract-operator", force: true, cancellationToken: c.CancellationToken);
-        }
+        // Another owner (a GitOps tool) sets the version label: without force, the installer leaves it to it.
+        await c.Api.ApplyAsync(GizmoDefinition("0"), "gitops", force: true, cancellationToken: c.CancellationToken);
+        var polite = new CrdInstaller(c.Api, [GizmoDefinition("1")], new CrdInstallerOptions { FieldManager = "contract-operator" });
+        await polite.RunAsync(timeout.Token);
+        Check.True(polite.Gate.IsOpen, "the gate open, the CRD left to its other owner");
+        V1CustomResourceDefinition kept = (await c.Api.GetAsync<V1CustomResourceDefinition>(null, "gizmos.contract.evariops.io", c.CancellationToken))!;
+        Check.Equal("0", kept.Metadata?.Labels?["app.kubernetes.io/version"], "the other owner's label kept");
+        await c.Api.ApplyAsync(GizmoDefinition("1"), "contract-operator", force: true, cancellationToken: c.CancellationToken);
     }
 
     private static async Task<HttpResponseMessage> PostSprocketAsync(ContractContext c, string json)

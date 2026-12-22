@@ -34,7 +34,7 @@ public sealed class ContractTests(ApiServers servers)
         if (target == "fake")
         {
             using var fake = new FakeApiServer();
-            fake.Register<Widget>();
+            fake.RegisterCustomResourceDefinitions([Widget.CustomResourceDefinition()]);
             using KubernetesApi api = fake.CreateClient();
             await api.CreateAsync(new V1Namespace { Metadata = new V1ObjectMeta { Name = ns } }, cancellationToken: ct);
             await contractCase.Run(new ContractContext(api, ns, IsReal: false, ct));

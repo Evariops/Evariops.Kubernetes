@@ -12,11 +12,13 @@ namespace Evariops.Kubernetes.Testing;
 /// A fake API server, plugged under the real <see cref="KubernetesApi"/> as its HTTP handler: the client runs its
 /// whole code path (URIs, JSON, errors, retries) against an in-memory store that follows the API server's rules —
 /// monotonic resource versions, <c>generation</c>, the status subresource, finalizers, preconditions, conflicts,
-/// selectors, pagination. The contract suite proves it against a real API server (PLAN §6.1).
+/// server-side apply and the ownership of fields, selectors, pagination. The contract suite proves it against a real API
+/// server (PLAN §6.1).
 /// </summary>
 /// <remarks>
-/// Server-side apply is simplified: an apply creates the object or merges it, and records the field manager, without
-/// conflict detection; the contract cases about conflicts and field ownership run against a real API server only.
+/// A write that changes nothing makes no version and no event, as in the API server; it is in <see cref="Writes"/> all the
+/// same. Not simulated: the defaults and the validation of a schema, a CRD's or an API type's, namespaces that do not
+/// exist, admission, RBAC (see <see cref="Accesses"/>), and the controllers, but for the garbage collector.
 /// </remarks>
 public sealed partial class FakeApiServer : HttpMessageHandler
 {
@@ -24,6 +26,7 @@ public sealed partial class FakeApiServer : HttpMessageHandler
 
     private readonly Lock _lock = new();
     private readonly Dictionary<string, ResourceDescriptor> _resources = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, MergeSchema> _schemas = new(StringComparer.Ordinal); // of the CRDs written
     private readonly SortedDictionary<StoreKey, JsonObject> _objects = new();
     private readonly List<FakeWrite> _writes = [];
     private readonly ConcurrentQueue<FakeFault> _faults = new();
@@ -49,7 +52,10 @@ public sealed partial class FakeApiServer : HttpMessageHandler
     /// <summary>Called after a list is answered.</summary>
     public Action<FakeApiServer, ResourceDescriptor>? AfterList { get; set; }
 
-    /// <summary>The writes the server applied, in order: what a test or an RBAC assertion checks (PLAN L1.5, L6).</summary>
+    /// <summary>
+    /// The writes the server accepted, in order, those that changed nothing included: what a test or an RBAC assertion checks
+    /// (PLAN L1.5, L6).
+    /// </summary>
     public IReadOnlyList<FakeWrite> Writes
     {
         get
@@ -195,7 +201,11 @@ public sealed partial class FakeApiServer : HttpMessageHandler
         return new KubernetesApi(options);
     }
 
-    /// <summary>Puts an object in the store directly, as if it had been created, without going through a request.</summary>
+    /// <summary>
+    /// Puts an object in the store directly, as if it had been created, without going through a request. No one owns its
+    /// fields: the first apply finds them owned by <c>before-first-apply</c>, as on the API server, and conflicts with it
+    /// on what it would change, unless it is forced.
+    /// </summary>
     /// <typeparam name="T">The resource.</typeparam>
     /// <param name="resource">The object.</param>
     /// <returns>The object as stored, with its uid, version and timestamps.</returns>

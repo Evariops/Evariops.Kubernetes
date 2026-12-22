@@ -10,6 +10,10 @@
 // type name across the whole specification (Corev1Event, Eventsv1Event). A type the client models by hand (Time,
 // Quantity, IntOrString, free-form JSON) maps to its hand-written counterpart.
 //
+// It also writes src/Evariops.Kubernetes.Testing/Generated/BuiltInMergeRules.g.cs: how server-side apply merges the lists
+// and the maps of those types (x-kubernetes-list-type, -list-map-keys, -map-type), and how a strategic merge patch does
+// (x-kubernetes-patch-strategy, -patch-merge-key), which the fake API server follows.
+//
 // --check writes nothing: it exits with 1 when a generated file is missing, stale or extra (the CI job `generated`).
 
 using System.Globalization;
@@ -19,7 +23,8 @@ using System.Text.Json;
 string root = FindRepositoryRoot();
 string specPath = Path.Combine(root, "tools", "openapi", "v1.38.0", "swagger.json");
 string rootsPath = Path.Combine(root, "tools", "ModelGenerator", "roots.txt");
-string outputDirectory = Path.Combine(root, "src", "Evariops.Kubernetes.Client", "Models", "Generated");
+string modelsDirectory = Path.Combine(root, "src", "Evariops.Kubernetes.Client", "Models", "Generated");
+string rulesDirectory = Path.Combine(root, "src", "Evariops.Kubernetes.Testing", "Generated");
 bool check = args.Contains("--check");
 
 using JsonDocument spec = JsonDocument.Parse(File.ReadAllBytes(specPath));
@@ -31,56 +36,57 @@ string[] roots = File.ReadAllLines(rootsPath)
     .Where(line => line.Length > 0 && !line.StartsWith('#'))
     .ToArray();
 
-SortedDictionary<string, string> files = generator.Generate(roots);
+(string Directory, SortedDictionary<string, string> Files)[] outputs =
+[
+    (modelsDirectory, generator.Generate(roots)),
+    (rulesDirectory, new SortedDictionary<string, string>(StringComparer.Ordinal) { ["BuiltInMergeRules.g.cs"] = generator.EmitMergeRules() }),
+];
 
 if (check)
 {
     var stale = new List<string>();
-    foreach ((string name, string content) in files)
+    foreach ((string directory, SortedDictionary<string, string> files) in outputs)
     {
-        string path = Path.Combine(outputDirectory, name);
-        if (!File.Exists(path) || File.ReadAllText(path) != content)
+        foreach ((string name, string content) in files)
         {
-            stale.Add(name);
-        }
-    }
-    if (Directory.Exists(outputDirectory))
-    {
-        foreach (string path in Directory.GetFiles(outputDirectory, "*.g.cs"))
-        {
-            if (!files.ContainsKey(Path.GetFileName(path)))
+            string path = Path.Combine(directory, name);
+            if (!File.Exists(path) || File.ReadAllText(path) != content)
             {
-                stale.Add(Path.GetFileName(path) + " (extra)");
+                stale.Add(name);
             }
         }
+        stale.AddRange(Extra(directory, files).Select(path => Path.GetFileName(path) + " (extra)"));
     }
     if (stale.Count > 0)
     {
-        Console.Error.WriteLine($"{stale.Count} generated model file(s) are not up to date; run `dotnet run --project tools/ModelGenerator`:");
+        Console.Error.WriteLine($"{stale.Count} generated file(s) are not up to date; run `dotnet run --project tools/ModelGenerator`:");
         foreach (string name in stale)
         {
             Console.Error.WriteLine("  " + name);
         }
         return 1;
     }
-    Console.WriteLine($"{files.Count} generated model files are up to date.");
+    Console.WriteLine($"{outputs.Sum(o => o.Files.Count)} generated files are up to date.");
     return 0;
 }
 
-Directory.CreateDirectory(outputDirectory);
-foreach (string path in Directory.GetFiles(outputDirectory, "*.g.cs"))
+foreach ((string directory, SortedDictionary<string, string> files) in outputs)
 {
-    if (!files.ContainsKey(Path.GetFileName(path)))
+    Directory.CreateDirectory(directory);
+    foreach (string path in Extra(directory, files))
     {
         File.Delete(path);
     }
+    foreach ((string name, string content) in files)
+    {
+        File.WriteAllText(Path.Combine(directory, name), content);
+    }
+    Console.WriteLine($"{files.Count} files written to {Path.GetRelativePath(root, directory)}.");
 }
-foreach ((string name, string content) in files)
-{
-    File.WriteAllText(Path.Combine(outputDirectory, name), content);
-}
-Console.WriteLine($"{files.Count} model files written to {Path.GetRelativePath(root, outputDirectory)}.");
 return 0;
+
+static string[] Extra(string directory, SortedDictionary<string, string> files)
+    => Directory.Exists(directory) ? [.. Directory.GetFiles(directory, "*.g.cs").Where(path => !files.ContainsKey(Path.GetFileName(path)))] : [];
 
 static string FindRepositoryRoot()
 {
@@ -115,7 +121,6 @@ internal sealed class Generator(JsonElement definitions, JsonElement paths)
 
     public SortedDictionary<string, string> Generate(IEnumerable<string> roots)
     {
-        var closure = new SortedSet<string>(StringComparer.Ordinal);
         var queue = new Queue<string>();
         foreach (string id in roots)
         {
@@ -128,7 +133,7 @@ internal sealed class Generator(JsonElement definitions, JsonElement paths)
         while (queue.Count > 0)
         {
             string id = queue.Dequeue();
-            if (Special.ContainsKey(id) || !closure.Add(id))
+            if (Special.ContainsKey(id) || !_closure.Add(id))
             {
                 continue;
             }
@@ -140,7 +145,7 @@ internal sealed class Generator(JsonElement definitions, JsonElement paths)
 
         var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var resources = new List<string>();
-        foreach (string id in closure)
+        foreach (string id in _closure)
         {
             string name = _names[id];
             files.Add(name + ".g.cs", Emit(id, name, definitions.GetProperty(id), resources));
@@ -148,6 +153,140 @@ internal sealed class Generator(JsonElement definitions, JsonElement paths)
         files.Add("BuiltInResources.g.cs", EmitRegistry(resources));
         return files;
     }
+
+    // ---- How server-side apply merges the models: what differs from the default, a map merged by key and a list replaced whole. ----
+
+    /// <summary>
+    /// One line per type that has a rule, or leads to one: its name, <c>!</c> when it is replaced as a whole, then its
+    /// members, their marks and the type that says more of them, <c>name[=…][+[key]][~][#][^][*][%][&gt;Type]</c>:
+    /// <list type="bullet">
+    /// <item><c>=m:key,key|default</c> a list merged by keys, <c>=s</c> a set, <c>=a</c> a value replaced as a whole;</item>
+    /// <item>in a strategic merge patch, <c>+</c> a list merged by its first key, or by the one named, <c>~</c> an object that
+    /// takes the retainKeys directive, <c>#</c> one that is replaced;</item>
+    /// <item><c>^</c> a map, <c>*</c> a list written even when it is empty, <c>%</c> JSON of any form.</item>
+    /// </list>
+    /// The resources come first: <c>/v1/pods&gt;V1Pod</c>.
+    /// </summary>
+    public string EmitMergeRules()
+    {
+        // The types that have a rule, then those that lead to one, until no more is found: a type can hold itself.
+        var ruled = new HashSet<string>(StringComparer.Ordinal);
+        int found;
+        do
+        {
+            found = ruled.Count;
+            foreach (string id in _closure)
+            {
+                if (!Special.ContainsKey(id) && !ruled.Contains(id) && Rules(id, ruled).Contains(' '))
+                {
+                    ruled.Add(id);
+                }
+            }
+        }
+        while (ruled.Count > found);
+
+        var types = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var resources = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (string id in ruled)
+        {
+            if (SingleGroupVersionKind(definitions.GetProperty(id)) is { } gvk && _resources.TryGetValue(gvk, out Resource? resource))
+            {
+                resources[$"{gvk.Group}/{gvk.Version}/{resource.Plural}"] = _names[id];
+                Reach(id);
+            }
+        }
+        var code = new StringBuilder();
+        code.Append("// <auto-generated/>\n");
+        code.Append("// Generated by tools/ModelGenerator from the OpenAPI specification of Kubernetes v1.38.0: do not edit.\n");
+        code.Append("#nullable enable\n\n");
+        code.Append("namespace Evariops.Kubernetes.Testing.Internal;\n\n");
+        code.Append("/// <summary>How the API server merges the built-in resources, one line per type; <see cref=\"MergeSchema\"/> reads it.</summary>\n");
+        code.Append("internal static class BuiltInMergeRules\n{\n    public const string Text = \"\"\"\n");
+        foreach ((string path, string type) in resources)
+        {
+            code.Append("        ").Append(path).Append('>').Append(type).Append('\n');
+        }
+        foreach (string line in types.Values)
+        {
+            code.Append("        ").Append(line).Append('\n');
+        }
+        code.Append("        \"\"\";\n}\n");
+        return code.ToString();
+
+        void Reach(string id)
+        {
+            if (ruled.Contains(id) && types.TryAdd(_names[id], Rules(id, ruled)))
+            {
+                foreach (string inner in References(definitions.GetProperty(id)))
+                {
+                    Reach(inner);
+                }
+            }
+        }
+    }
+
+    private readonly SortedSet<string> _closure = new(StringComparer.Ordinal);
+
+    /// <summary>The line of a type, naming those of <paramref name="ruled"/> it leads to; its name alone when it says nothing.</summary>
+    private string Rules(string id, HashSet<string> ruled)
+    {
+        JsonElement type = definitions.GetProperty(id);
+        var line = new StringBuilder(_names[id]);
+        if (Is(type, "x-kubernetes-map-type", "atomic"))
+        {
+            line.Append(" !");
+        }
+        if (type.TryGetProperty("properties", out JsonElement properties))
+        {
+            foreach (JsonProperty property in properties.EnumerateObject())
+            {
+                JsonElement schema = property.Value;
+                string? inner = References(schema).FirstOrDefault();
+                bool isMap = schema.TryGetProperty("additionalProperties", out _);
+                bool isRequired = type.TryGetProperty("required", out JsonElement required) && required.EnumerateArray().Any(name => name.GetString() == property.Name);
+                string rule = (Is(schema, "x-kubernetes-map-type", "atomic") ? "=a"
+                        : Is(schema, "x-kubernetes-list-type", "set") ? "=s"
+                        : Is(schema, "x-kubernetes-list-type", "map") ? "=m:" + Keys(schema)
+                        : "")
+                    + PatchRule(schema)
+                    + (isMap ? "^" : "")
+                    + (isRequired && schema.TryGetProperty("items", out _) ? "*" : "")
+                    + (inner is not null && Special.TryGetValue(inner, out (string Name, bool) special) && special.Name == "RawJson" ? "%" : "")
+                    + (inner is not null && ruled.Contains(inner) ? ">" + _names[inner] : "");
+                if (rule.Length > 0)
+                {
+                    line.Append(' ').Append(property.Name).Append(rule);
+                }
+            }
+        }
+        return line.ToString();
+    }
+
+    private static string PatchRule(JsonElement schema)
+    {
+        if (!schema.TryGetProperty("x-kubernetes-patch-strategy", out JsonElement strategy))
+        {
+            return "";
+        }
+        string[] strategies = strategy.GetString()!.Split(',');
+        string key = schema.TryGetProperty("x-kubernetes-patch-merge-key", out JsonElement merged) ? merged.GetString()! : "";
+        if (schema.TryGetProperty("x-kubernetes-list-map-keys", out JsonElement keys) && keys[0].GetString() == key)
+        {
+            key = "";
+        }
+        return (strategies.Contains("merge") ? "+" + key : "") + (strategies.Contains("retainKeys") ? "~" : "") + (strategies.Contains("replace") ? "#" : "");
+    }
+
+    // The specification 2.0 says no default; the only one of a key, in the API's types, is a port's protocol.
+    private string Keys(JsonElement list)
+    {
+        JsonElement item = definitions.GetProperty(References(list.GetProperty("items")).First()).GetProperty("properties");
+        return string.Join(',', list.GetProperty("x-kubernetes-list-map-keys").EnumerateArray().Select(key => key.GetString()!).Select(key =>
+            item.TryGetProperty(key, out _) && key == "protocol" ? "protocol|TCP" : key));
+    }
+
+    private static bool Is(JsonElement schema, string extension, string value)
+        => schema.TryGetProperty(extension, out JsonElement found) && found.GetString() == value;
 
     private static IEnumerable<string> References(JsonElement schema)
     {
