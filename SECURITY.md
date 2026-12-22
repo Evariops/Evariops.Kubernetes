@@ -24,13 +24,13 @@ Nothing by itself: it creates no role, no namespace and no CRD that the applicat
 
 ## Checking a package
 
-A release carries its packages, a bill of materials (SPDX), and an attestation of the run and the commit that built them:
+Each release attests the run and the commit that built its packages, with their bill of materials (SPDX):
 
 ```sh
 gh attestation verify Evariops.Kubernetes.0.1.0.nupkg --repo Evariops/Evariops.Kubernetes
 ```
 
-Use the file of the GitHub release: nuget.org adds its own signature to a package, which changes its digest.
+Use the package from GitHub Packages, or the `attested-packages` artifact of the release run, kept 90 days: nuget.org adds its own signature to a package, which changes its digest.
 
 ## Supported versions
 

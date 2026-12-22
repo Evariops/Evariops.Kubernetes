@@ -90,7 +90,8 @@ public sealed class DesiredStateCacheTests : IDisposable
         DesiredStateCache<V1ConfigMap> cache = Cache();
         cache.Clear(); // no folder yet: nothing to delete
         Directory.CreateDirectory(cache.Path); // a folder in place of the file
-        await Assert.ThrowsAnyAsync<IOException>(() => cache.SaveAsync(State("v1"), Ct));
+        Exception? failure = await Record.ExceptionAsync(() => cache.SaveAsync(State("v1"), Ct));
+        Assert.True(failure is IOException or UnauthorizedAccessException, $"{failure}"); // the second on Windows
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(cache.Path)!));
     }
 }
