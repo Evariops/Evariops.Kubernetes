@@ -57,6 +57,11 @@ public sealed partial class WidgetStatus
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Phase { get; set; }
 
+    /// <summary>A map.</summary>
+    [JsonPropertyName("zones")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? Zones { get; set; }
+
     /// <summary>The conditions.</summary>
     [JsonPropertyName("conditions")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

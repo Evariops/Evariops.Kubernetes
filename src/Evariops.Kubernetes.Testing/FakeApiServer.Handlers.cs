@@ -159,7 +159,7 @@ public sealed partial class FakeApiServer
         {
             return StatusResult(HttpStatusCode.BadRequest, "BadRequest", "the body is not an object");
         }
-        FakeResult result = CreateLocked(descriptor, request.Namespace, json, IsDryRun(request), keepStatus: false);
+        FakeResult result = CreateLocked(descriptor, request.Namespace, json, IsDryRun(request), keepStatus: false, request.QueryValue("fieldManager") ?? AnyManager);
         if (result.Status == HttpStatusCode.Created && !IsDryRun(request))
         {
             Record("create", descriptor, null, request.Namespace, (string)result.Body!["metadata"]!["name"]!, request.QueryValue("fieldManager"));
@@ -167,7 +167,8 @@ public sealed partial class FakeApiServer
         return result;
     }
 
-    private FakeResult CreateLocked(ResourceDescriptor descriptor, string? ns, JsonObject json, bool dryRun, bool keepStatus)
+    // The manager writes, and owns the fields; there is none when the test itself puts the object there.
+    private FakeResult CreateLocked(ResourceDescriptor descriptor, string? ns, JsonObject json, bool dryRun, bool keepStatus, string? manager = null, bool applied = false)
     {
         JsonObject metadata = json["metadata"] as JsonObject ?? new JsonObject();
         json["metadata"] = metadata;
@@ -225,6 +226,27 @@ public sealed partial class FakeApiServer
         {
             json.Remove("status");
         }
+        MergeSchema schema = SchemaOf(descriptor);
+        if (!applied && schema.IsBuiltIn)
+        {
+            schema.RemoveEmpty(json); // Before anyone owns it, but for an apply, which owns what it names.
+        }
+        if (manager is not null)
+        {
+            var owners = new Ownership();
+            bool statusApart = (descriptor.Subresources & ResourceSubresources.Status) != 0;
+            if (applied)
+            {
+                owners.Apply(null, json, Ownership.Own(FieldSet.Of(json, schema), null, statusApart), schema, manager, null, descriptor.ApiVersion, force: false);
+                owners.Date(manager, "Apply", null, Now());
+            }
+            else
+            {
+                owners.Update(manager, null, descriptor.ApiVersion, Changes(null, json, schema, null, statusApart), Now());
+            }
+            owners.Write(metadata);
+        }
+        schema.RemoveEmpty(json);
         if (dryRun)
         {
             metadata["resourceVersion"] = ResourceVersion.ToString(CultureInfo.InvariantCulture);
@@ -252,11 +274,50 @@ public sealed partial class FakeApiServer
         {
             return StatusResult(HttpStatusCode.BadRequest, "BadRequest", "the name of the object does not match the name on the URL");
         }
-        if ((string?)incoming["metadata"]?["resourceVersion"] is { Length: > 0 } version && version != (string?)stored["metadata"]!["resourceVersion"])
+        string? version = (string?)incoming["metadata"]?["resourceVersion"];
+        if (string.IsNullOrEmpty(version) && request.Subresource is null or "status" && NeedsVersion(descriptor))
+        {
+            return StatusResult(HttpStatusCode.UnprocessableEntity, "Invalid",
+                $"{Describe(descriptor)} \"{name}\" is invalid: metadata.resourceVersion: Invalid value: 0: must be specified for an update", descriptor, name);
+        }
+        if (!string.IsNullOrEmpty(version) && version != (string?)stored["metadata"]!["resourceVersion"])
         {
             return Conflict(descriptor, name);
         }
+        if (OtherUid(descriptor, request, name, stored, incoming) is { } another)
+        {
+            return another;
+        }
         return Commit(descriptor, request, key, stored, incoming, "update");
+    }
+
+    /// <summary>
+    /// Whether the API server refuses to replace such an object without a version: a custom resource, and those of its own
+    /// types that say so, as probed on 1.36 to 1.38.
+    /// </summary>
+    private bool NeedsVersion(ResourceDescriptor descriptor)
+        => !SchemaOf(descriptor).IsBuiltIn || (descriptor.Group, descriptor.Plural) is ("coordination.k8s.io", "leases") or ("policy", "poddisruptionbudgets")
+            or ("storage.k8s.io", "csidrivers") or ("apiextensions.k8s.io", "customresourcedefinitions")
+            or ("admissionregistration.k8s.io", "validatingwebhookconfigurations" or "mutatingwebhookconfigurations");
+
+    /// <summary>
+    /// The refusal of a write that names another uid than the object's, one deleted since and created again: a precondition
+    /// for a replace, a change of what cannot change for a patch or an apply. On a subresource, a patch or an apply that
+    /// names another uid is not refused.
+    /// </summary>
+    private static FakeResult? OtherUid(ResourceDescriptor descriptor, FakeRequest request, string name, JsonObject stored, JsonObject incoming)
+    {
+        string own = (string)stored["metadata"]!["uid"]!;
+        if ((string?)incoming["metadata"]?["uid"] is not { Length: > 0 } uid || uid == own)
+        {
+            return null;
+        }
+        if (request.Method == "PUT")
+        {
+            return StatusResult(HttpStatusCode.Conflict, "Conflict",
+                $"Operation cannot be fulfilled on {Describe(descriptor)} \"{name}\": Precondition failed: UID in precondition: {uid}, UID in object meta: {own}", descriptor, name);
+        }
+        return request.Subresource is null ? Invalid(descriptor, name, $"metadata.uid: Invalid value: \"{uid}\": field is immutable") : null;
     }
 
     private FakeResult PatchObject(ResourceDescriptor descriptor, FakeRequest request, string name)
@@ -283,31 +344,7 @@ public sealed partial class FakeApiServer
             {
                 return StatusResult(HttpStatusCode.BadRequest, "BadRequest", "PATCH requests with apply content type require fieldManager");
             }
-            if (!exists)
-            {
-                if (request.Subresource is not null)
-                {
-                    return NotFound(descriptor, name);
-                }
-                applied["metadata"] ??= new JsonObject();
-                applied["metadata"]!["name"] = name;
-                FakeResult created = CreateLocked(descriptor, request.Namespace, applied, IsDryRun(request), keepStatus: false);
-                if (created.Status == HttpStatusCode.Created && !IsDryRun(request))
-                {
-                    _objects[key]["metadata"]!["managedFields"] = new JsonArray(ManagedField(manager, "Apply", descriptor));
-                    Record("apply", descriptor, null, request.Namespace, name, manager);
-                    created = new FakeResult(HttpStatusCode.Created, (JsonObject)_objects[key].DeepClone());
-                }
-                return created;
-            }
-            // A version in the configuration applied is a precondition, as for the other writes.
-            if ((string?)applied["metadata"]?["resourceVersion"] is { Length: > 0 } appliedVersion
-                && appliedVersion != (string?)stored!["metadata"]!["resourceVersion"])
-            {
-                return Conflict(descriptor, name);
-            }
-            var merged = (JsonObject)JsonOps.MergePatch(stored!.DeepClone(), applied)!;
-            return Commit(descriptor, request, key, stored!, merged, "apply");
+            return ApplyLocked(descriptor, request, key, stored, applied, manager);
         }
         if (!exists)
         {
@@ -330,8 +367,26 @@ public sealed partial class FakeApiServer
                     return GenericInvalid();
                 }
                 break;
-            case "application/merge-patch+json":
             case "application/strategic-merge-patch+json":
+                if (!SchemaOf(descriptor).IsBuiltIn)
+                {
+                    return StatusResult(HttpStatusCode.UnsupportedMediaType, "UnsupportedMediaType",
+                        "the body of the request was in an unknown format - accepted media types include: application/json-patch+json, application/merge-patch+json, application/apply-patch+yaml");
+                }
+                if (patch is not JsonObject strategic)
+                {
+                    return StatusResult(HttpStatusCode.BadRequest, "BadRequest", "a strategic merge patch is an object");
+                }
+                try
+                {
+                    patched = StrategicMerge.Apply(stored!, strategic, SchemaOf(descriptor));
+                }
+                catch (JsonPatchException exception)
+                {
+                    return StatusResult(HttpStatusCode.InternalServerError, "", exception.Message);
+                }
+                break;
+            case "application/merge-patch+json":
                 patched = JsonOps.MergePatch(stored!.DeepClone(), patch);
                 break;
             default:
@@ -345,13 +400,128 @@ public sealed partial class FakeApiServer
         {
             return Conflict(descriptor, name);
         }
+        if (OtherUid(descriptor, request, name, stored!, result) is { } another)
+        {
+            return another;
+        }
         return Commit(descriptor, request, key, stored!, result, "patch");
     }
+
+    /// <summary>Server-side apply: the configuration's fields become the manager's, those it no longer names go unless another owns them.</summary>
+    private FakeResult ApplyLocked(ResourceDescriptor descriptor, FakeRequest request, StoreKey key, JsonObject? stored, JsonObject applied, string manager)
+    {
+        string name = key.Name;
+        bool statusApart = (descriptor.Subresources & ResourceSubresources.Status) != 0;
+        JsonOps.RemoveNulls(applied);
+        if (applied["metadata"]?["managedFields"] is not null)
+        {
+            return StatusResult(HttpStatusCode.BadRequest, "BadRequest", "metadata.managedFields must be nil");
+        }
+        if (stored is null)
+        {
+            if (request.Subresource is not null)
+            {
+                return NotFound(descriptor, name);
+            }
+            if ((string?)applied["metadata"]?["uid"] is { Length: > 0 } uid)
+            {
+                return StatusResult(HttpStatusCode.Conflict, "Conflict",
+                    $"Operation cannot be fulfilled on {Describe(descriptor)} \"{name}\": uid mismatch: the provided object specified uid {uid}, and no existing object was found",
+                    descriptor, name);
+            }
+            applied["metadata"] ??= new JsonObject();
+            applied["metadata"]!["name"] = name;
+            FakeResult created = CreateLocked(descriptor, request.Namespace, applied, IsDryRun(request), keepStatus: false, manager, applied: true);
+            if (created.Status == HttpStatusCode.Created && !IsDryRun(request))
+            {
+                Record("apply", descriptor, null, request.Namespace, name, manager);
+            }
+            return created;
+        }
+        // A version in the configuration applied is a precondition, as for the other writes.
+        if ((string?)applied["metadata"]?["resourceVersion"] is { Length: > 0 } version && version != (string?)stored["metadata"]!["resourceVersion"])
+        {
+            return Conflict(descriptor, name);
+        }
+        FakeResult? otherUid = OtherUid(descriptor, request, name, stored, applied);
+        // Each endpoint takes its part: the status through /status, which takes nothing else.
+        if (request.Subresource == "status")
+        {
+            applied = applied["status"] is { } status ? new JsonObject { ["status"] = status.DeepClone() } : [];
+        }
+        else if (statusApart)
+        {
+            applied.Remove("status");
+        }
+        MergeSchema schema = SchemaOf(descriptor);
+        Ownership owners = Ownership.Read(stored["metadata"] as JsonObject);
+        owners.AdoptUnowned(stored, schema, descriptor.ApiVersion, Now());
+        (JsonObject merged, List<Ownership.Conflict> conflicts, List<Ownership.Emptied> emptied) = owners.Apply(stored, applied,
+            Ownership.Own(FieldSet.Of(applied, schema), request.Subresource, statusApart), schema, manager, request.Subresource, descriptor.ApiVersion,
+            force: request.QueryValue("force") == "true");
+        if (conflicts.Count > 0)
+        {
+            FakeResult refused = StatusResult(HttpStatusCode.Conflict, "Conflict", Ownership.Describe(conflicts), descriptor, name);
+            var causes = new JsonArray();
+            foreach (Ownership.Conflict conflict in conflicts)
+            {
+                foreach (string field in conflict.Fields)
+                {
+                    causes.Add((JsonNode)new JsonObject { ["reason"] = "FieldManagerConflict", ["message"] = conflict.Owner, ["field"] = field });
+                }
+            }
+            refused.Body!["details"]!["causes"] = causes;
+            return refused;
+        }
+        if (otherUid is { } another)
+        {
+            return another;
+        }
+        if (emptied.Count > 0)
+        {
+            // Nothing is left of an object or a list that something else keeps: a null. The API's own types, the metadata
+            // of a custom resource among them, read it as absent; a CRD's schema refuses it.
+            emptied.RemoveAll(e => schema.IsBuiltIn || e.Path.StartsWith("metadata", StringComparison.Ordinal));
+            if (emptied.Count > 0)
+            {
+                string causes = string.Join(", ", emptied.ConvertAll(static e => $"{e.Path}: Invalid value: \"null\": {InBody(e.Path)} in body must be of type {e.Type}: \"null\""));
+                return Invalid(descriptor, name, emptied.Count == 1 ? causes : $"[{causes}]");
+            }
+        }
+        return Commit(descriptor, request, key, stored, merged, "apply", owners);
+    }
+
+    /// <summary>A field as a schema's message names it: the status is validated apart, from its own root.</summary>
+    private static string InBody(string path)
+        => path == "status" ? "" : path.StartsWith("status.", StringComparison.Ordinal) ? path["status.".Length..] : path;
+
+    /// <summary>What a write changed, of what its writer can own.</summary>
+    private static FieldChanges Changes(JsonObject? before, JsonObject after, MergeSchema schema, string? subresource, bool statusApart)
+    {
+        FieldChanges changes = FieldChanges.Between(before, after, schema);
+        Ownership.Own(changes.Set, subresource, statusApart);
+        Ownership.Own(changes.Removed, subresource, statusApart);
+        return changes;
+    }
+
+    private MergeSchema SchemaOf(ResourceDescriptor descriptor)
+        => _schemas.TryGetValue(ResourceId(descriptor), out MergeSchema? schema) ? schema : MergeSchema.Of(ResourceId(descriptor));
+
+    /// <summary>Whether two states of an object are the same, but for who owns what.</summary>
+    private static bool SameObject(JsonObject before, JsonObject after)
+    {
+        var stored = (JsonObject)before.DeepClone();
+        ((JsonObject)stored["metadata"]!).Remove("managedFields");
+        return JsonNode.DeepEquals(stored, after);
+    }
+
+    // Who writes a request that names no manager: the API server takes the start of its User-Agent.
+    private const string AnyManager = "unknown";
 
     // Writes an updated object: the status subresource takes only the status, the object itself keeps its status;
     // identity and timestamps stay; generation counts spec changes; an object being deleted goes once its last
     // finalizer is removed.
-    private FakeResult Commit(ResourceDescriptor descriptor, FakeRequest request, StoreKey key, JsonObject stored, JsonObject incoming, string verb)
+    private FakeResult Commit(ResourceDescriptor descriptor, FakeRequest request, StoreKey key, JsonObject stored, JsonObject incoming, string verb, Ownership? owners = null)
     {
         bool hasStatus = (descriptor.Subresources & ResourceSubresources.Status) != 0;
         JsonObject next;
@@ -417,6 +587,8 @@ public sealed partial class FakeApiServer
         }
         next["apiVersion"] = descriptor.ApiVersion;
         next["kind"] = descriptor.Kind;
+        MergeSchema schema = SchemaOf(descriptor);
+        schema.RemoveEmpty(next);
 
         if (Validation.CheckMetadata(metadata) is { } invalid)
         {
@@ -440,38 +612,35 @@ public sealed partial class FakeApiServer
 
         string? manager = request.QueryValue("fieldManager");
         metadata.Remove("managedFields");
-        if (oldMetadata["managedFields"] is JsonArray fields)
+        metadata["resourceVersion"] = (string?)oldMetadata["resourceVersion"];
+        if (owners is null)
         {
-            metadata["managedFields"] = fields.DeepClone();
+            owners = Ownership.Read(oldMetadata);
+            owners.Update(manager ?? AnyManager, request.Subresource, descriptor.ApiVersion, Changes(stored, next, schema, request.Subresource, hasStatus), Now());
         }
-        if (manager is not null)
+        bool goes = deleting && Finalizers(metadata).Count == 0;
+        if (!goes && owners.SameAs(Ownership.Read(oldMetadata)) && SameObject(stored, next))
         {
-            var managed = metadata["managedFields"] as JsonArray ?? [];
-            metadata["managedFields"] = managed;
-            string operation = verb == "apply" ? "Apply" : "Update";
-            bool known = false;
-            foreach (JsonNode? entry in managed)
+            // Nothing changed: nothing is written, no version is made and no watch hears of it.
+            if (!IsDryRun(request))
             {
-                if ((string?)entry?["manager"] == manager && (string?)entry?["operation"] == operation)
-                {
-                    entry!["time"] = Now();
-                    known = true;
-                }
+                Record(verb, descriptor, request.Subresource, key.Namespace, key.Name, manager);
             }
-            if (!known)
-            {
-                managed.Add((JsonNode)ManagedField(manager, operation, descriptor));
-            }
+            return new FakeResult(HttpStatusCode.OK, (JsonObject)stored.DeepClone());
         }
+        if (verb == "apply")
+        {
+            owners.Date(manager!, "Apply", request.Subresource, Now());
+        }
+        owners.Write(metadata);
 
         if (IsDryRun(request))
         {
-            metadata["resourceVersion"] = (string?)oldMetadata["resourceVersion"];
             return new FakeResult(HttpStatusCode.OK, next);
         }
         metadata["resourceVersion"] = NextResourceVersion();
         Record(verb, descriptor, request.Subresource, key.Namespace, key.Name, manager);
-        if (deleting && Finalizers(metadata).Count == 0)
+        if (goes)
         {
             _objects.Remove(key);
             Emit("DELETED", descriptor, key, stored, next);
@@ -526,6 +695,7 @@ public sealed partial class FakeApiServer
                 subresources |= ResourceSubresources.Scale;
             }
             _resources[ResourceId(group, name, plural)] = new ResourceDescriptor(group, name, kind, plural, scope, subresources);
+            _schemas[ResourceId(group, name, plural)] = MergeSchema.OfCustomResource(version["schema"]?["openAPIV3Schema"] as JsonObject);
         }
         string now = Time.GetUtcNow().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
         crd["status"] = new JsonObject
@@ -722,14 +892,6 @@ public sealed partial class FakeApiServer
         };
     }
 
-    private static JsonObject ManagedField(string manager, string operation, ResourceDescriptor descriptor) => new()
-    {
-        ["manager"] = manager,
-        ["operation"] = operation,
-        ["apiVersion"] = descriptor.ApiVersion,
-        ["fieldsType"] = "FieldsV1",
-    };
-
     // A generation parsed from a body is a JSON number; one set by the fake is a long.
     private static long Generation(JsonObject metadata)
         => metadata["generation"] is JsonValue value && value.TryGetValue(out long generation) ? generation
@@ -794,7 +956,7 @@ public sealed partial class FakeApiServer
             descriptor, name);
 
     private static FakeResult Invalid(ResourceDescriptor descriptor, string name, string detail)
-        => StatusResult(HttpStatusCode.UnprocessableEntity, "Invalid", $"{descriptor.Kind} \"{name}\" is invalid: {detail}", descriptor, name);
+        => StatusResult(HttpStatusCode.UnprocessableEntity, "Invalid", $"{descriptor.Kind}{(descriptor.Group.Length > 0 ? "." + descriptor.Group : "")} \"{name}\" is invalid: {detail}", descriptor, name);
 
     // The API server's answer to a JSON patch that does not apply, whatever the reason: a generic 422, empty details.
     private static FakeResult GenericInvalid()

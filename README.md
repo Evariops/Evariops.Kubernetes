@@ -77,9 +77,9 @@ using KubernetesApi api = server.CreateClient();
 ```
 
 The fake keeps the API server's semantics that tests rely on: resource versions and conflicts, generations, the status
-and scale subresources, finalizers and deletion, JSON and merge patches, a simplified server-side apply, selectors,
-pagination, metadata-only reads, and injected faults (lost requests, hangs, any status). One contract suite runs against
-the fake and against real API servers, so a difference between them is a bug of the fake.
+and scale subresources, finalizers and deletion, the four kinds of patches, server-side apply with its owners and its
+conflicts, selectors, pagination, metadata-only reads, and injected faults (lost requests, hangs, any status). One contract
+suite runs against the fake and against real API servers, and a differential test compares them on random writes.
 
 `TargetGuard` keeps a live suite off clusters nobody named: in a pod, the pod's own cluster; elsewhere, a context named
 in a variable of the application's choosing, or the suite skips. The active kube context is never the fallback.

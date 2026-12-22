@@ -5,6 +5,32 @@ namespace Evariops.Kubernetes.Testing.Internal;
 /// <summary>The patch algorithms of the fake API server, on System.Text.Json's DOM.</summary>
 internal static class JsonOps
 {
+    /// <summary>Removes the members whose value is null, at any depth.</summary>
+    public static void RemoveNulls(JsonNode? node)
+    {
+        if (node is JsonObject members)
+        {
+            foreach (KeyValuePair<string, JsonNode?> member in (KeyValuePair<string, JsonNode?>[])[.. members])
+            {
+                if (member.Value is null)
+                {
+                    members.Remove(member.Key);
+                }
+                else
+                {
+                    RemoveNulls(member.Value);
+                }
+            }
+        }
+        else if (node is JsonArray items)
+        {
+            foreach (JsonNode? item in items)
+            {
+                RemoveNulls(item);
+            }
+        }
+    }
+
     /// <summary>Applies a JSON merge patch (RFC 7386): <c>null</c> removes a member, objects merge, the rest replaces.</summary>
     public static JsonNode? MergePatch(JsonNode? target, JsonNode? patch)
     {

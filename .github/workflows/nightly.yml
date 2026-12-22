@@ -48,11 +48,13 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/packages.lock.json') }}
 
   # The contract against every pinned version, on its own, so that a server that starts failing shows up even when no
-  # pull request runs.
+  # pull request runs; and the fake beside each of them on 100 sequences of writes (a pull request runs 4).
   contract:
     name: contract, every pinned version
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 30
+    env:
+      EVARIOPS_FIDELITY_SEEDS: "100"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

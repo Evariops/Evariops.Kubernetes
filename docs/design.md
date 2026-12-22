@@ -110,7 +110,8 @@ Changed on the way:
 
 - The blockers are the application's type (`TBlocker`), and `IsSettled(TBlocker)` says which ones are a stable state,
   in place of spdk's domain enumeration and its `IsStuckWorthy(string)`.
-- `Verdict` is a struct; each key's trace is a ring allocated once. A pass that does nothing allocates nothing.
+- `Verdict` is a struct; each key's trace is a ring that grows with what the key goes through, passes at rest for one reason
+  being one entry. A pass that does nothing allocates nothing.
 - Two verdicts are the same transition when they say the same thing: a different `RequeueAfter` is not a transition.
 - Everything runs on the work queue above (damping, backoff, urgent lane) instead of a channel and dictionaries of its
   own.

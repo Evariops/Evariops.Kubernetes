@@ -18,13 +18,19 @@ The fake keeps the API server's semantics that tests rely on:
 - the `status` and `scale` subresources, `pods/eviction`, `pods/exec`, the CSR `approval` subresource;
 - finalizers, `deletionTimestamp`, and, when `GarbageCollection` is on, the garbage collector (owner references,
   `Orphan`);
-- JSON patches (with `test`), merge patches, a simplified server-side apply with field managers;
+- JSON patches (with `test`), merge patches, strategic merge patches of the API's own types (merge keys, `$patch`,
+  `$retainKeys`, `$setElementOrder`…), refused with a 415 on a custom resource;
+- server-side apply and `managedFields`: who owns which field, conflicts and `force`, the fields an apply stops naming and
+  no one else owns removed, lists merged by their keys — those of the API's types, or those the CRD's schema states;
+- a write that changes nothing makes no version and no event; a uid that is another object's is refused; a replace without
+  a version is, on a custom resource and the types that ask for one; the API's own types drop empty lists and maps;
 - label and field selectors, pagination, metadata-only reads, watches with bookmarks;
 - CRDs created through the API, or from the manifests folder `generate` writes, served at once.
 
 It records what happened, for assertions:
 
-- `Writes`: each write (verb, group, resource, subresource, namespace, name, field manager);
+- `Writes`: each write (verb, group, resource, subresource, namespace, name, field manager), those that changed nothing
+  included;
 - `Accesses`: every access as RBAC sees it, refused ones included. `RbacRules.Refused(rules, server.Accesses)` lists what
   your role would refuse;
 - `AfterRead`, `AfterList`: hooks to change the store between a read and a write, for race tests.
@@ -49,9 +55,21 @@ server.Exec = async (execution, ct) =>
 ExecResult result = await api.ExecAsync("shop", "web-0", ["cat", "/tmp/ready"], cancellationToken: ct);
 ```
 
-The fake is checked against real API servers: one contract suite runs against it and against Kubernetes 1.36, 1.37
-and 1.38, so a difference between them is a bug of the fake. The few behaviors it does not simulate on purpose (apply
-conflicts, an unknown namespace) are marked as real-only in that suite.
+The fake is checked against real API servers, Kubernetes 1.36, 1.37 and 1.38, in two ways. One contract suite runs
+against it and against them. And a differential test sends the same random writes to both, by several field managers —
+applies, patches, replaces, on the object and on its status — and compares each answer: the object, its owners, the
+message of a refusal, whether a version was made. A pull request runs a few sequences, the nightly run a hundred for each
+version.
+
+What it does not simulate:
+
+- the defaults and the validation of a schema, a CRD's as well as an API type's: a test of what your CRD refuses needs an
+  API server (`tools/apiserver` starts one, without a cluster);
+- a namespace that does not exist, admission webhooks and policies, RBAC (compare `Accesses` with your rules instead);
+- the controllers, but for the garbage collector: a Deployment makes no pods.
+
+Register a CRD rather than its type alone when a test relies on server-side apply: the fake then merges lists as the schema
+says. With `Register<T>()`, it only knows that `status.conditions` is keyed by `type`.
 
 ## Time, leadership, files
 
