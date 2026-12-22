@@ -95,7 +95,7 @@ must find no change, a server-side apply that must not claim a field.
 | `IntOrString` | `IntOrString`, a struct holding an `int` or a `string` | No allocation; implicit from `int` and `string`. |
 | `ResourceQuantity` | `ResourceQuantity`, a struct | No allocation; `Parse`, `TryParse`, implicit from `string`, ordered comparison. |
 | `IList<T>`, `IDictionary<K, V>` | `List<T>?`, `Dictionary<K, V>?` | Absent and empty differ: `[]` claims a field in server-side apply, `null` removes it in a merge patch. |
-| `object` for free-form JSON (a schema's `default` or `example`, `managedFields`' `fieldsV1`) | `RawJson` | The bytes as received, written back as they were. |
+| `object` for free-form JSON (a schema's `default` or `example`, `managedFields`' `fieldsV1`) | `RawJson` | The value as JSON, members in their order, numbers at the API server's precision; written back without a model. |
 | `V1Patch` | `KubernetesPatch` | Built by `MergePatch`, `JsonPatchBuilder` or `FromJson`. |
 
 No default value is written implicitly: a property left `null` is not sent.

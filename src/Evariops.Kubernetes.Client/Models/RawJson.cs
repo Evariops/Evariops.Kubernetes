@@ -7,8 +7,13 @@ namespace Evariops.Kubernetes.Models;
 /// <summary>
 /// A JSON value the models do not type: a <c>RawExtension</c> (the object of an admission review), the free-form
 /// values of a CRD's schema (<c>default</c>, <c>enum</c>, <c>example</c>), a <c>FieldsV1</c>. It keeps the value as
-/// UTF-8 JSON and writes it back as it is.
+/// UTF-8 JSON and writes it back.
 /// </summary>
+/// <remarks>
+/// Read from the API server, it is the same value, not the same bytes: without white space, its strings unescaped where
+/// they can be, its numbers as the API server itself holds them, an <c>int64</c>, a <c>uint64</c> or a <c>double</c>
+/// (<c>1.50</c> is <c>1.5</c>). Members keep their order. Built from bytes or from a text, it keeps them as given.
+/// </remarks>
 public sealed class RawJson : ISimdJsonSerializable<RawJson>, IEquatable<RawJson>
 {
     private readonly byte[] _utf8;
