@@ -67,6 +67,7 @@ public static partial class ContractSuite
         new("events are written, counted, replaced and continued", ContractTarget.Both, EventsCase),
         new("a status writer skips, writes over an annotation, and reports another writer", ContractTarget.Both, StatusWriterMergeCase),
         new("a status writer applies, and not to an object recreated under its name", ContractTarget.Both, StatusWriterApplyCase),
+        new("a pause leaves an applied status in place, and the resumed controller has it back", ContractTarget.Both, PauseCase),
         new("replace-or-create creates then replaces; a Secret's key read, a missing one null", ContractTarget.Both, ReplaceOrCreateCase),
         new("a CRD installer applies, waits for Established, opens its gate, and leaves another owner alone", ContractTarget.Both, CrdInstallerCase),
         new("a generated CRD is accepted, defaults and enforces each facet", ContractTarget.Both, GeneratedCrdCase),

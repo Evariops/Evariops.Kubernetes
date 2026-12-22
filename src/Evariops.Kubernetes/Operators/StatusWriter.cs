@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 using Evariops.Formats.SimdJson;
 using Evariops.Kubernetes.Internal;
@@ -64,8 +65,10 @@ public readonly record struct StatusWriteResult<T>(StatusWrite Outcome, T Resour
 /// written again over a 409 only if the stored status is still the one this process wrote last.
 /// </summary>
 /// <remarks>
-/// <para>A status equal to the stored one, or to the one this process wrote last, is not written: a controller that writes
-/// the same status at each pass would wake itself at each write. Conditions keep their <c>lastTransitionTime</c> when they
+/// <para>A status equal to the stored one is not written, nor the one this process wrote last while it is still what is
+/// stored: a controller that writes the same status at each pass would wake itself at each write. One that another writer
+/// changed since is written again. What the API server stored is compared with what it stored for the last write, not
+/// with what was sent: it may default or drop a member. Conditions keep their <c>lastTransitionTime</c> when they
 /// do not change (<see cref="Conditions.Set"/>), so that an unchanged status hashes the same.</para>
 /// <para>With a merge patch, a 409 means the resource changed since it was read: an annotation, the spec, another status
 /// writer. If the stored status is still the one this process wrote last, nobody else wrote it, and the patch goes again
@@ -106,30 +109,59 @@ public sealed class StatusWriter<T>
 
     /// <summary>Writes the status of <paramref name="modified"/> over that of <paramref name="original"/>, as read.</summary>
     /// <param name="original">The resource as read: its status and <c>resourceVersion</c> are the base of the patch.</param>
-    /// <param name="modified">A copy with the new status; its metadata is not written.</param>
+    /// <param name="modified">A copy with the new status (<see cref="KubernetesResources.DeepCopy{T}"/>); its metadata is not written.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>What the write did.</returns>
+    /// <exception cref="ArgumentException">Both are one instance, modified in place: nothing says what changed.</exception>
     public async ValueTask<StatusWriteResult<T>> WriteAsync(T original, T modified, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(original);
         ArgumentNullException.ThrowIfNull(modified);
+        if (ReferenceEquals(original, modified))
+        {
+            throw new ArgumentException("The resource as read and the one with the new status are the same instance: write the status in a copy (DeepCopy).", nameof(modified));
+        }
         string name = original.Metadata?.Name ?? throw new ArgumentException("The resource has no name.", nameof(original));
         string? ns = original.Metadata.Namespace;
         string uid = original.Metadata.Uid ?? "";
+        string? version = original.Metadata.ResourceVersion;
         var key = new ResourceKey(ns, name);
 
         ulong hash = HashOf(modified);
-        if (_written.TryGetValue(key, out Written last) && last.Uid == uid && last.Hash == hash)
+        T current = original;
+        if (_written.TryGetValue(key, out Written last) && last.Uid == uid)
         {
-            return new StatusWriteResult<T>(StatusWrite.Skipped, original);
+            // The cache can be behind this writer's own last write.
+            bool behind = IsOlder(version, last.Version);
+            if (last.Hash == hash)
+            {
+                if (behind || version == last.Version)
+                {
+                    return new StatusWriteResult<T>(StatusWrite.Skipped, original);
+                }
+                if (HashOf(original) == last.Stored)
+                {
+                    // Something else than the status changed.
+                    _written[key] = last with { Version = version };
+                    return new StatusWriteResult<T>(StatusWrite.Skipped, original);
+                }
+            }
+            if (behind)
+            {
+                (T? stored, bool ours) = await ReadAgainAsync(key, uid, cancellationToken).ConfigureAwait(false);
+                if (!ours)
+                {
+                    return new StatusWriteResult<T>(StatusWrite.Conflict, stored ?? original);
+                }
+                current = stored!;
+            }
         }
 
-        T current = original;
         for (int attempt = 0; ; attempt++)
         {
             if (HashOf(current) == hash)
             {
-                Remember(key, uid, hash);
+                Remember(key, uid, hash, hash, current);
                 return new StatusWriteResult<T>(StatusWrite.Skipped, current);
             }
             try
@@ -152,25 +184,24 @@ public sealed class StatusWriter<T>
                     KubernetesPatch? patch = MergePatch.Diff(before.WrittenSpan, after.WrittenSpan, MergeScope.StatusOnly, current.Metadata?.ResourceVersion, _others);
                     if (patch is not { } guarded)
                     {
-                        Remember(key, uid, hash);
+                        Remember(key, uid, hash, HashOf(current), current);
                         return new StatusWriteResult<T>(StatusWrite.Skipped, current);
                     }
                     written = await _api.PatchStatusAsync<T>(ns, name, guarded, null, cancellationToken).ConfigureAwait(false);
                 }
-                Remember(key, uid, hash);
+                Remember(key, uid, hash, HashOf(written), written);
                 return new StatusWriteResult<T>(StatusWrite.Written, written);
             }
             catch (KubernetesApiException exception) when (exception.IsConflict)
             {
                 // The resource changed, or, applied without force, another manager owns a field. If the stored status is
                 // still the one this process wrote last, nobody else wrote it: the write goes again over the new version.
-                T? stored = await _api.GetAsync<T>(ns, name, cancellationToken).ConfigureAwait(false);
-                if (attempt > 0 || stored is null || stored.Metadata?.Uid != original.Metadata.Uid
-                    || !_written.TryGetValue(key, out Written ours) || ours.Uid != uid || HashOf(stored) != ours.Hash)
+                (T? stored, bool ours) = await ReadAgainAsync(key, uid, cancellationToken).ConfigureAwait(false);
+                if (attempt > 0 || !ours)
                 {
                     return new StatusWriteResult<T>(StatusWrite.Conflict, stored ?? current);
                 }
-                current = stored;
+                current = stored!;
             }
         }
     }
@@ -179,14 +210,27 @@ public sealed class StatusWriter<T>
     /// <param name="key">The resource's key.</param>
     public void Forget(ResourceKey key) => _written.TryRemove(key, out _);
 
-    // A write into a concurrent dictionary allocates its node: an unchanged entry is not written again.
-    private void Remember(ResourceKey key, string uid, ulong hash)
+    /// <summary>The resource as stored, and whether its status is still the one this process wrote last.</summary>
+    private async ValueTask<(T? Stored, bool Ours)> ReadAgainAsync(ResourceKey key, string uid, CancellationToken cancellationToken)
     {
-        if (!_written.TryGetValue(key, out Written known) || known.Hash != hash || known.Uid != uid)
+        T? stored = await _api.GetAsync<T>(key.Namespace, key.Name, cancellationToken).ConfigureAwait(false);
+        return (stored, stored is not null && (stored.Metadata?.Uid ?? "") == uid && _written.TryGetValue(key, out Written last) && last.Uid == uid
+            && HashOf(stored) == last.Stored);
+    }
+
+    // A write into a concurrent dictionary allocates its node: an unchanged entry is not written again.
+    private void Remember(ResourceKey key, string uid, ulong hash, ulong stored, T resource)
+    {
+        var written = new Written(uid, hash, stored, resource.Metadata?.ResourceVersion);
+        if (!_written.TryGetValue(key, out Written known) || known != written)
         {
-            _written[key] = new Written(uid, hash);
+            _written[key] = written;
         }
     }
+
+    private static bool IsOlder(string? version, string? than)
+        => ulong.TryParse(version, NumberStyles.None, CultureInfo.InvariantCulture, out ulong a)
+            && ulong.TryParse(than, NumberStyles.None, CultureInfo.InvariantCulture, out ulong b) && a < b;
 
     /// <summary>
     /// The configuration applied: apiVersion, kind, name, namespace and the version read, and the status but the others'
@@ -243,7 +287,8 @@ public sealed class StatusWriter<T>
         writer.Flush();
     }
 
-    private readonly record struct Written(string Uid, ulong Hash);
+    /// <summary>The last status written: its hash as sent, its hash as the API server stored it, and the version it made.</summary>
+    private readonly record struct Written(string Uid, ulong Hash, ulong Stored, string? Version);
 
     /// <summary>The hash of a resource's status, serialized in a buffer of the thread's.</summary>
     private ulong HashOf(T resource)
@@ -347,11 +392,11 @@ public sealed class StatusWriter<T>
             case SimdJsonValueKind.Number:
                 Mix(ref hash, (byte)'#');
                 Span<byte> number = stackalloc byte[32];
-                if (value.NumberType == SimdJsonNumberType.Int64 && value.GetInt64().TryFormat(number, out int written, default, System.Globalization.CultureInfo.InvariantCulture))
+                if (value.NumberType == SimdJsonNumberType.Int64 && value.GetInt64().TryFormat(number, out int written, default, CultureInfo.InvariantCulture))
                 {
                     Mix(ref hash, number[..written]);
                 }
-                else if (value.GetDouble().TryFormat(number, out written, "R", System.Globalization.CultureInfo.InvariantCulture))
+                else if (value.GetDouble().TryFormat(number, out written, "R", CultureInfo.InvariantCulture))
                 {
                     Mix(ref hash, number[..written]);
                 }

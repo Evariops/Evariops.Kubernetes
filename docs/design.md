@@ -72,10 +72,11 @@ From mssql-operator's `EntityRuntime`, which Garnet's version also descends from
 - **The finalizer is set before anything else, pause included.** A resource created paused otherwise had no
   finalizer, and its deletion skipped the guard rails. Legacy identifiers are migrated in the same patch.
 - **Operational pause** by annotation: reconciliation is skipped, deletion is not. The pause is said in the status
-  (`ReconcilePaused` condition, `Ready=False`) and cleared when the annotation goes. A paused resource once reported
-  `Ready=True` while nothing ran; after a lifted pause, the condition stayed for four hours. The runtime's
-  conditions are written under its own field manager by server-side apply on `/status`, never by a PUT of the whole
-  status, which raced the controller's write of the same pass.
+  (a condition the application names, and `Ready=False` if it names that one too) and cleared when the annotation goes. A
+  paused resource once reported `Ready=True` while nothing ran; after a lifted pause, the condition stayed for four hours.
+  The runtime writes these conditions by a patch guarded by the version it read: a PUT of the whole status raced the
+  controller's write of the same pass, and a server-side apply of one condition under the operator's field manager removed
+  the rest of the status that manager had applied.
 - When the resource is gone, `DeletedAsync` gets the last known state once. The last state is dropped only after the
   hook succeeds, so a failure retries it instead of forgetting it.
 - Finalizers are changed by a JSON patch guarded by a `test` of `resourceVersion`. Third parties' finalizers are never

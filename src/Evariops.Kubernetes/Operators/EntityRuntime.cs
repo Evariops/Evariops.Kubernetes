@@ -37,11 +37,25 @@ public sealed record EntityRuntimeOptions
     public string? PauseAnnotation { get; init; }
 
     /// <summary>
-    /// The condition the runtime sets while a resource is paused, by server-side apply on <c>/status</c> under
-    /// <see cref="FieldManager"/>, for a resource that implements <see cref="IHasConditions"/>. <see langword="null"/>
-    /// (the default): nothing is written (PLAN §3.1, F3).
+    /// The condition the runtime sets while a resource is paused, on <c>/status</c> under <see cref="FieldManager"/>, for a
+    /// resource that implements <see cref="IHasConditions"/>; the rest of the status stays as it is.
+    /// <see langword="null"/> (the default): nothing is written (PLAN §3.1, F3).
     /// </summary>
     public string? PausedCondition { get; init; }
+
+    /// <summary>
+    /// The condition that says the resource is ready, which the runtime sets to <c>False</c> with
+    /// <see cref="PausedCondition"/>: nothing keeps a paused resource ready. The controller's next pass sets it again.
+    /// <see langword="null"/> (the default): it is left as the controller last wrote it.
+    /// </summary>
+    public string? ReadyCondition { get; init; }
+
+    /// <summary>
+    /// Whether a pass reads the resource from the API server instead of the cache, at the cost of a GET per pass. A pass
+    /// that follows the last one closely can find in the cache the resource as it was before its own write; and the
+    /// instance read is the pass's own, free to modify. Default: <see langword="false"/>.
+    /// </summary>
+    public bool FreshRead { get; init; }
 
     /// <summary>The field manager of what the runtime writes itself: the paused condition.</summary>
     public string? FieldManager { get; init; }
@@ -109,6 +123,10 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
         if (Options.PausedCondition is not null && (Options.PauseAnnotation is null || Options.FieldManager is null))
         {
             throw new ArgumentException("A paused condition needs the pause annotation and a field manager.", nameof(options));
+        }
+        if (Options.ReadyCondition is not null && Options.PausedCondition is null)
+        {
+            throw new ArgumentException("A ready condition is set with the paused condition, which is not named.", nameof(options));
         }
         if (finalizer is not null)
         {
@@ -448,6 +466,17 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
             return true;
         }
 
+        if (Options.FreshRead)
+        {
+            T? fresh = await _api.GetAsync<T>(key.Namespace, key.Name, cancellationToken).ConfigureAwait(false);
+            if (fresh is null || fresh.Metadata?.Uid != entity.Metadata?.Uid)
+            {
+                // Gone, or replaced: the informer is about to say so, and its event queues the key.
+                return true;
+            }
+            entity = fresh;
+        }
+
         if (entity.Metadata?.DeletionTimestamp is null)
         {
             // The finalizer before anything else, pause included: a resource created paused is deleted in order too.
@@ -459,7 +488,11 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
                 return true;
             }
             bool paused = IsPaused(entity);
-            await WritePauseAsync(entity, paused, context).ConfigureAwait(false);
+            // The pass goes on with the resource as written: its status is the base of what the controller writes.
+            if (Options.PausedCondition is not null && entity is IHasConditions && PauseToWrite(entity, paused))
+            {
+                entity = await WritePauseAsync(entity, paused, context).ConfigureAwait(false);
+            }
             if (paused)
             {
                 _log.Information($"The pass {context.PassId} of {_kind} {key} is skipped: {Options.PauseAnnotation}=true.");
@@ -520,72 +553,60 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
 
     /// <summary>
     /// Says the pause in the status, and clears it once lifted: a paused resource once reported itself ready while nothing
-    /// ran, and a lifted pause stayed in the status for hours (mssql-operator). Only the runtime's condition is applied,
-    /// under its own field manager.
+    /// ran, and a lifted pause stayed in the status for hours (mssql-operator). A patch of the conditions guarded by the
+    /// version read, and not a server-side apply: applied under the manager the controller applies its status with, one
+    /// condition alone removes the rest of the status.
     /// </summary>
-    private async ValueTask WritePauseAsync(T entity, bool paused, ReconcileContext context)
+    private async ValueTask<T> WritePauseAsync(T entity, bool paused, ReconcileContext context)
     {
-        if (Options.PausedCondition is not { } type || entity is not IHasConditions conditions)
-        {
-            return;
-        }
-        bool shown = Conditions.IsTrue(conditions.GetConditions(create: false), type);
-        if (shown == paused || (!paused && Conditions.Find(conditions.GetConditions(create: false), type) is null))
-        {
-            return;
-        }
         context.EnsureLeader();
-        string reason = paused ? "Paused" : "Resumed";
-        string message = paused
-            ? $"Reconciliation is paused by the {Options.PauseAnnotation} annotation."
-            : $"The {Options.PauseAnnotation} annotation was removed: reconciliation runs again.";
         try
         {
-            await _api.PatchStatusAsync<PartialObjectMetadata<T>>(entity.Metadata!.Namespace, entity.Metadata.Name!,
-                PauseCondition(entity, type, paused ? Conditions.True : Conditions.False, reason, message),
-                new WriteOptions { FieldManager = Options.FieldManager }, context.CancellationToken).ConfigureAwait(false);
+            T? written = await _api.OptimisticUpdateStatusAsync<T>(entity.Metadata!.Namespace, entity.Metadata.Name!, read =>
+            {
+                // The cache may be behind the last write: what is stored decides.
+                if (read.Metadata?.Uid == entity.Metadata.Uid && PauseToWrite(read, paused))
+                {
+                    SetPause(read, paused);
+                }
+            }, new WriteOptions { FieldManager = Options.FieldManager }, cancellationToken: context.CancellationToken).ConfigureAwait(false);
             _log.Information($"{_kind} {context.Key} is {(paused ? "paused" : "no longer paused")}.");
+            return written?.Metadata?.Uid == entity.Metadata.Uid ? written! : entity;
+        }
+        catch (KubernetesConflictException)
+        {
+            _log.Debug($"The pause of {_kind} {context.Key} could not be written in its status, which kept changing.");
         }
         catch (KubernetesApiException exception) when (!exception.IsForbidden)
         {
             _log.Debug($"The pause of {_kind} {context.Key} could not be written in its status ({(int)exception.StatusCode}).");
         }
+        return entity;
     }
 
-    /// <summary>The apply of one condition on <c>/status</c>: apiVersion, kind, name, namespace and the condition alone.</summary>
-    private KubernetesPatch PauseCondition(T entity, string type, string status, string reason, string message)
+    private bool PauseToWrite(T entity, bool paused)
     {
-        var buffer = new ArrayBufferWriter<byte>(512);
-        var writer = new SimdJsonWriter(buffer);
-        writer.WriteRaw("{\"apiVersion\":"u8);
-        writer.WriteString(T.Descriptor.ApiVersion);
-        writer.WriteRaw(",\"kind\":"u8);
-        writer.WriteString(T.Descriptor.Kind);
-        writer.WriteRaw(",\"metadata\":{\"name\":"u8);
-        writer.WriteString(entity.Metadata!.Name!);
-        if (entity.Metadata.Namespace is { } ns)
+        List<V1Condition>? conditions = ((IHasConditions)entity).GetConditions(create: false);
+        V1Condition? shown = Conditions.Find(conditions, Options.PausedCondition!);
+        return paused
+            ? shown?.Status != Conditions.True || (Options.ReadyCondition is { } ready && Conditions.Find(conditions, ready)?.Status != Conditions.False)
+            : shown?.Status == Conditions.True;
+    }
+
+    private void SetPause(T entity, bool paused)
+    {
+        List<V1Condition> conditions = ((IHasConditions)entity).GetConditions(create: true)!;
+        string reason = paused ? "Paused" : "Resumed";
+        string message = paused
+            ? $"Reconciliation is paused by the {Options.PauseAnnotation} annotation."
+            : $"The {Options.PauseAnnotation} annotation was removed: reconciliation runs again.";
+        DateTimeOffset now = _time.GetUtcNow();
+        long? generation = entity.Metadata?.Generation;
+        Conditions.Set(conditions, Options.PausedCondition!, paused ? Conditions.True : Conditions.False, reason, message, generation, now);
+        if (paused && Options.ReadyCondition is { } ready)
         {
-            writer.WriteRaw(",\"namespace\":"u8);
-            writer.WriteString(ns);
+            Conditions.Set(conditions, ready, Conditions.False, reason, message, generation, now);
         }
-        writer.WriteRaw("},\"status\":{\"conditions\":[{\"type\":"u8);
-        writer.WriteString(type);
-        writer.WriteRaw(",\"status\":"u8);
-        writer.WriteString(status);
-        writer.WriteRaw(",\"reason\":"u8);
-        writer.WriteString(reason);
-        writer.WriteRaw(",\"message\":"u8);
-        writer.WriteString(message);
-        writer.WriteRaw(",\"lastTransitionTime\":"u8);
-        KubeTime.WriteJson(ref writer, new KubeTime(_time.GetUtcNow()));
-        if (entity.Metadata.Generation is long generation)
-        {
-            writer.WriteRaw(",\"observedGeneration\":"u8);
-            writer.WriteNumber(generation);
-        }
-        writer.WriteRaw("}]}}"u8);
-        writer.Flush();
-        return new KubernetesPatch(PatchType.Apply, buffer.WrittenMemory);
     }
 }
 

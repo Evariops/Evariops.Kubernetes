@@ -854,6 +854,8 @@ Evariops.Kubernetes.Operators.EntityRuntimeOptions.Failpoints.get -> Evariops.Ku
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.Failpoints.init -> void
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.FieldManager.get -> string?
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.FieldManager.init -> void
+Evariops.Kubernetes.Operators.EntityRuntimeOptions.FreshRead.get -> bool
+Evariops.Kubernetes.Operators.EntityRuntimeOptions.FreshRead.init -> void
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.PassTimeout.get -> System.TimeSpan
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.PassTimeout.init -> void
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.PauseAnnotation.get -> string?
@@ -864,6 +866,8 @@ Evariops.Kubernetes.Operators.EntityRuntimeOptions.PausedRecheck.get -> System.T
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.PausedRecheck.init -> void
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.Queue.get -> Evariops.Kubernetes.Operators.WorkQueueOptions!
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.Queue.init -> void
+Evariops.Kubernetes.Operators.EntityRuntimeOptions.ReadyCondition.get -> string?
+Evariops.Kubernetes.Operators.EntityRuntimeOptions.ReadyCondition.init -> void
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.Resync.get -> System.TimeSpan
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.Resync.init -> void
 Evariops.Kubernetes.Operators.EntityRuntimeOptions.SchemaGate.get -> Evariops.Kubernetes.Operators.SchemaGate?

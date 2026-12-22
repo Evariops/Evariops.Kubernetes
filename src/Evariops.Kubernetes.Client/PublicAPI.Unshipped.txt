@@ -405,6 +405,7 @@ Evariops.Kubernetes.KubernetesResourceAttribute.Subresources.get -> Evariops.Kub
 Evariops.Kubernetes.KubernetesResourceAttribute.Subresources.set -> void
 Evariops.Kubernetes.KubernetesResourceAttribute.Version.get -> string!
 Evariops.Kubernetes.KubernetesResourceAttribute.Version.set -> void
+Evariops.Kubernetes.KubernetesResources
 Evariops.Kubernetes.KubernetesSerializationException
 Evariops.Kubernetes.KubernetesSerializationException.KubernetesSerializationException() -> void
 Evariops.Kubernetes.KubernetesSerializationException.KubernetesSerializationException(string! message) -> void
@@ -4615,6 +4616,7 @@ static Evariops.Kubernetes.KubernetesList<T>.WriteJson(ref Evariops.Formats.Simd
 static Evariops.Kubernetes.KubernetesPatch.FromJson(Evariops.Kubernetes.PatchType type, string! json) -> Evariops.Kubernetes.KubernetesPatch
 static Evariops.Kubernetes.KubernetesPatch.operator !=(Evariops.Kubernetes.KubernetesPatch left, Evariops.Kubernetes.KubernetesPatch right) -> bool
 static Evariops.Kubernetes.KubernetesPatch.operator ==(Evariops.Kubernetes.KubernetesPatch left, Evariops.Kubernetes.KubernetesPatch right) -> bool
+static Evariops.Kubernetes.KubernetesResources.DeepCopy<T>(this T! resource) -> T!
 static Evariops.Kubernetes.ListOptions.Default.get -> Evariops.Kubernetes.ListOptions!
 static Evariops.Kubernetes.ListOptions.operator !=(Evariops.Kubernetes.ListOptions? left, Evariops.Kubernetes.ListOptions? right) -> bool
 static Evariops.Kubernetes.ListOptions.operator ==(Evariops.Kubernetes.ListOptions? left, Evariops.Kubernetes.ListOptions? right) -> bool

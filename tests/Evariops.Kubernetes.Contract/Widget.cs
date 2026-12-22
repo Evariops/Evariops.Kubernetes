@@ -14,7 +14,19 @@ namespace Evariops.Kubernetes.Contract;
 /// </summary>
 [KubernetesResource(Group = "contract.evariops.io", Version = "v1", Plural = "widgets",
     Subresources = ResourceSubresources.Status | ResourceSubresources.Scale)]
-public sealed partial class Widget : CustomResource<WidgetSpec, WidgetStatus>;
+public sealed partial class Widget : CustomResource<WidgetSpec, WidgetStatus>, Operators.IHasConditions
+{
+    /// <inheritdoc/>
+    public List<V1Condition>? GetConditions(bool create)
+    {
+        if (create)
+        {
+            Status ??= new WidgetStatus();
+            Status.Conditions ??= [];
+        }
+        return Status?.Conditions;
+    }
+}
 
 /// <summary>The spec of a widget.</summary>
 [SimdJsonSerializable]
@@ -44,6 +56,11 @@ public sealed partial class WidgetStatus
     [JsonPropertyName("phase")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Phase { get; set; }
+
+    /// <summary>The conditions.</summary>
+    [JsonPropertyName("conditions")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<V1Condition>? Conditions { get; set; }
 }
 
 /// <summary>The CustomResourceDefinition of <see cref="Widget"/>, as the CRD generator writes it, which the harness applies to a real API server.</summary>
