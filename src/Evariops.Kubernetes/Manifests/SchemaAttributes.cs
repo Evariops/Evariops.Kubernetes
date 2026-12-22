@@ -2,7 +2,7 @@ namespace Evariops.Kubernetes.Manifests;
 
 // The attributes the CRD schema generator reads at build time (PLAN L6). They do nothing at run time. The generator
 // also reads System.ComponentModel.DataAnnotations ([Required], [Range], [MinLength], [MaxLength], [StringLength],
-// [RegularExpression]) and System.ComponentModel.DescriptionAttribute, so that existing models keep their facets.
+// [RegularExpression], [AllowedValues]) and System.ComponentModel.DescriptionAttribute, so that existing models keep their facets.
 
 /// <summary>
 /// Asks the CRD schema generator for the CustomResourceDefinitions of this assembly's <c>[KubernetesResource]</c>
@@ -28,7 +28,21 @@ public sealed class PatternAttribute(string pattern) : Attribute
     public string Pattern { get; } = pattern;
 }
 
-/// <summary>The number lies within these bounds (<c>minimum</c>, <c>maximum</c>).</summary>
+/// <summary>
+/// The string is one of these (<c>enum</c>). For a value the code reads as text: a value that a later version of the CRD
+/// adds still reads, where a C# enum would refuse it.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class AllowedValuesAttribute(params string[] values) : Attribute
+{
+    /// <summary>The values.</summary>
+    public IReadOnlyList<string> Values { get; } = values;
+}
+
+/// <summary>
+/// The number lies within these bounds (<c>minimum</c>, <c>maximum</c>). An infinite one is not written:
+/// <c>[Range(1, double.PositiveInfinity)]</c> only has a minimum.
+/// </summary>
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class RangeAttribute(double minimum, double maximum) : Attribute
 {

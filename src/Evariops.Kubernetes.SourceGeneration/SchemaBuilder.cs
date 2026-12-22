@@ -597,7 +597,15 @@ internal sealed class SchemaBuilder
                     int first = attribute.ConstructorArguments.Length == 3 ? 1 : 0;
                     if (args.Double(first) is { } minimum && args.Double(first + 1) is { } maximum)
                     {
-                        schema.Set("minimum", Number(minimum, kind)).Set("maximum", Number(maximum, kind));
+                        // An infinite bound is no bound: the range is open on that side.
+                        if (!double.IsInfinity(minimum))
+                        {
+                            schema.Set("minimum", Number(minimum, kind));
+                        }
+                        if (!double.IsInfinity(maximum))
+                        {
+                            schema.Set("maximum", Number(maximum, kind));
+                        }
                     }
                     else
                     {
@@ -626,6 +634,10 @@ internal sealed class SchemaBuilder
                     break;
                 case DataAnnotations + "LengthAttribute":
                     Length(attribute, property, schema, kind, map, args.Int(0), args.Int(1));
+                    break;
+                case Manifests + "AllowedValuesAttribute":
+                case DataAnnotations + "AllowedValuesAttribute":
+                    AllowedValues(attribute, property, schema, kind);
                     break;
                 case Manifests + "ListMapAttribute":
                     ListMap(attribute, property, schema, kind, args.Strings());
@@ -659,6 +671,42 @@ internal sealed class SchemaBuilder
         {
             schema.Set("max" + prefix, max.Value);
         }
+    }
+
+    private void AllowedValues(AttributeData attribute, IPropertySymbol property, JsonObject schema, string kind)
+    {
+        if (schema.Get("enum") is not null)
+        {
+            Misplaced(attribute, property, "an enum's values are its type's");
+            return;
+        }
+        var values = new List<object>();
+        foreach (TypedConstant value in attribute.ConstructorArguments.SelectMany(a => a.Kind == TypedConstantKind.Array ? a.Values : [a]))
+        {
+            if (value.IsNull)
+            {
+                continue;   // A member left out is always allowed.
+            }
+            object? allowed = value.Value switch
+            {
+                string text when kind == "string" => text,
+                int or long or short or byte when kind is "integer" or "number" => System.Convert.ToInt64(value.Value, CultureInfo.InvariantCulture),
+                float or double when kind == "number" => System.Convert.ToDouble(value.Value, CultureInfo.InvariantCulture),
+                _ => null,
+            };
+            if (allowed is null)
+            {
+                Misplaced(attribute, property, "its values are of the member's type, a string or a number");
+                return;
+            }
+            values.Add(allowed);
+        }
+        if (values.Count == 0)
+        {
+            Misplaced(attribute, property, "it needs a value");
+            return;
+        }
+        schema.Set("enum", values);
     }
 
     private void ListMap(AttributeData attribute, IPropertySymbol property, JsonObject schema, string kind, List<string> keys)

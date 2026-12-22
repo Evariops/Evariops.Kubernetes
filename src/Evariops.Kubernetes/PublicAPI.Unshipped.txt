@@ -561,6 +561,9 @@ Evariops.Kubernetes.Coordination.TermVerdict.Admitted = 0 -> Evariops.Kubernetes
 Evariops.Kubernetes.Coordination.TermVerdict.Missing = 2 -> Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Coordination.TermVerdict.Stale = 1 -> Evariops.Kubernetes.Coordination.TermVerdict
 Evariops.Kubernetes.Diagnostics.TraceStamp
+Evariops.Kubernetes.Manifests.AllowedValuesAttribute
+Evariops.Kubernetes.Manifests.AllowedValuesAttribute.AllowedValuesAttribute(params string![]! values) -> void
+Evariops.Kubernetes.Manifests.AllowedValuesAttribute.Values.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Evariops.Kubernetes.Manifests.ApiAccess
 Evariops.Kubernetes.Manifests.ApiAccess.ApiAccess() -> void
 Evariops.Kubernetes.Manifests.ApiAccess.ApiAccess(string! Verb, string! Group, string! Resource, string? Subresource = null, string? Name = null) -> void
