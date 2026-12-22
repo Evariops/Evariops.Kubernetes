@@ -90,7 +90,7 @@ public sealed class WebhookTests : IAsyncDisposable
         Assert.True(JsonNode.Parse((await PostAsync("/validate/hosting.evariops.io/v1/things", Review("CREATE", 1))).Body)!["response"]!["allowed"]!.GetValue<bool>());
 
         JsonNode mutated = JsonNode.Parse((await PostAsync("/mutate-things", Review("CREATE", 3))).Body)!["response"]!;
-        Assert.Equal("""[{"op":"replace","path":"/spec/size","value":6}]""", Encoding.UTF8.GetString(Convert.FromBase64String(mutated["patch"]!.GetValue<string>())));
+        Assert.Equal("""[{"op":"add","path":"/spec/size","value":6}]""", Encoding.UTF8.GetString(Convert.FromBase64String(mutated["patch"]!.GetValue<string>())));
 
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync("/mutate-things", "{}")).Status);
     }

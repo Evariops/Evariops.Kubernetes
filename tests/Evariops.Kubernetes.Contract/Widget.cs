@@ -100,3 +100,28 @@ public sealed partial class FlowSchemaShell : CustomResource<RawJson, RawJson>;
 [Manifests.NotOwned]
 [KubernetesResource(Group = "flowcontrol.apiserver.k8s.io", Version = "v1", Kind = "PriorityLevelConfiguration", Plural = "prioritylevelconfigurations", Scope = ResourceScope.Cluster)]
 public sealed partial class PriorityLevelShell : CustomResource<RawJson, RawJson>;
+
+/// <summary>An Ingress of which the model knows the hosts alone, as an old model knows a newer API.</summary>
+[Manifests.NotOwned]
+[KubernetesResource(Group = "networking.k8s.io", Version = "v1", Kind = "Ingress", Plural = "ingresses")]
+public sealed partial class IngressHosts : CustomResource<IngressHostsSpec>;
+
+/// <summary>The spec of an Ingress.</summary>
+[SimdJsonSerializable]
+public sealed partial class IngressHostsSpec
+{
+    /// <summary>The rules.</summary>
+    [JsonPropertyName("rules")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<IngressHost>? Rules { get; set; }
+}
+
+/// <summary>A rule of an Ingress.</summary>
+[SimdJsonSerializable]
+public sealed partial class IngressHost
+{
+    /// <summary>The host.</summary>
+    [JsonPropertyName("host")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Host { get; set; }
+}

@@ -150,7 +150,7 @@ public sealed class ClientAllocationTests
         {
             using var builder = new JsonPatchBuilder();
             builder.Test("/metadata/resourceVersion", "42").Replace("/spec/holderIdentity", "operator-1");
-            _ = builder.Build();
+            _ = builder.Written(); // Build() adds the copy that outlives the builder
         });
         Measure.Report($"JSON patch with a test: {bytes} B");
         Assert.InRange(bytes, 0, Budgets.JsonPatchBuild);

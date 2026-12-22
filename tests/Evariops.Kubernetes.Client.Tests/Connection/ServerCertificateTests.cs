@@ -140,7 +140,7 @@ public sealed class ServerCertificateTests : IDisposable
                 {
                     client = await _listener.AcceptTcpClientAsync();
                 }
-                catch (Exception exception) when (exception is SocketException or ObjectDisposedException)
+                catch (Exception exception) when (exception is SocketException or InvalidOperationException)
                 {
                     return;
                 }

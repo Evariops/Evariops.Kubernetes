@@ -18,10 +18,16 @@ public sealed partial class KubernetesApi
     public async ValueTask<T?> GetAsync<T>(string? ns, string name, CancellationToken cancellationToken = default)
         where T : class, IKubernetesResource<T>
     {
-        ResourceDescriptor descriptor = T.Descriptor;
-        using PooledBody? body = await FetchAsync(RequestUri.Of(_server, descriptor, ns, name, null), "get", descriptor, ns, name, null,
-            descriptor.IsMetadataOnly ? AcceptPartialObjectMetadata : null, cancellationToken).ConfigureAwait(false);
+        using PooledBody? body = await ReadObjectAsync<T>(ns, name, cancellationToken).ConfigureAwait(false);
         return body is { } read ? JsonCodec.Deserialize<T>(read.Span) : null;
+    }
+
+    private ValueTask<PooledBody?> ReadObjectAsync<T>(string? ns, string name, CancellationToken cancellationToken)
+        where T : class, IKubernetesResource<T>
+    {
+        ResourceDescriptor descriptor = T.Descriptor;
+        return FetchAsync(RequestUri.Of(_server, descriptor, ns, name, null), "get", descriptor, ns, name, null,
+            descriptor.IsMetadataOnly ? AcceptPartialObjectMetadata : null, cancellationToken);
     }
 
     /// <summary>Reads one page of a list.</summary>

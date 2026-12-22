@@ -55,3 +55,26 @@ public sealed partial class GadgetStatus
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<V1Condition>? Conditions { get; set; }
 }
+
+/// <summary>A resource whose model holds a spec, and a size in it, where the object may have none.</summary>
+[KubernetesResource(Group = "tests.evariops.io", Version = "v1", Plural = "defaulteds")]
+public sealed partial class Defaulted : CustomResource<DefaultedSpec>
+{
+    /// <summary>With its spec.</summary>
+    public Defaulted() => Spec = new DefaultedSpec();
+}
+
+/// <summary>A spec with a default.</summary>
+[SimdJsonSerializable]
+public sealed partial class DefaultedSpec
+{
+    /// <summary>A size.</summary>
+    [JsonPropertyName("size")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Size { get; set; } = 2;
+
+    /// <summary>A color.</summary>
+    [JsonPropertyName("color")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Color { get; set; }
+}

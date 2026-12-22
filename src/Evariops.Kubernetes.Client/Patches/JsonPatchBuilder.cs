@@ -94,12 +94,15 @@ public sealed class JsonPatchBuilder : IDisposable
         return this;
     }
 
-    /// <summary>
-    /// The patch. It reads the builder's own buffer, without copying (PLAN annex C): send it before disposing the builder
-    /// or adding an operation.
-    /// </summary>
+    /// <summary>The patch so far, a copy of its own: it outlives the builder, and the operations added after it.</summary>
     /// <returns>The patch.</returns>
-    public KubernetesPatch Build()
+    public KubernetesPatch Build() => new(PatchType.Json, Written().Body.ToArray());
+
+    /// <summary>
+    /// The patch in the builder's own buffer, without a copy (PLAN annex C): sent before the builder is disposed or
+    /// written again, by who holds it.
+    /// </summary>
+    internal KubernetesPatch Written()
     {
         if (!_closed)
         {
