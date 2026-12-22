@@ -266,10 +266,10 @@ internal sealed class InformerCore<T> : IInformerCore, IInformerHealth
                 {
                     await ListAsync(stop).ConfigureAwait(false);
                 }
-                int events = await WatchAsync(streamedList: _relist, stop).ConfigureAwait(false);
-                // A clean end: the server's rotation, or the watchdog. A watch that ends at once with nothing, again and
-                // again, is a hot loop: it waits like a failure.
-                if (events > 0 || _time.GetElapsedTime(started) >= TimeSpan.FromSeconds(1))
+                await WatchAsync(streamedList: _relist, stop).ConfigureAwait(false);
+                // A clean end: the server's rotation, or the watchdog. A watch that ends as soon as it starts, again and
+                // again, would be a hot loop, whatever it brought: it waits like a failure.
+                if (_time.GetElapsedTime(started) >= TimeSpan.FromSeconds(1))
                 {
                     _failures = 0;
                     continue;
