@@ -3,17 +3,18 @@
 > Le filet est réel : 0 B est tenu et vérifié sur la file, la passe inactive, le statut inchangé, l'événement lu et distribué, et la CI
 > rend son verdict en 3 minutes pour un budget de 5. Mais l'instrument ne voit que le cas favorable : requêtes synchrones, une clé, un
 > abonné, un thread, JIT. Il ignore la moitié du coût d'une requête réelle, tous les verbes sauf deux, l'admission, et la contention.
-> Les samples, que les utilisateurs copieront, laissent le GC serveur et tous les réglages AOT à leur valeur par défaut.
-> Côté durée, un seul test (rafale de 800 tâches qui tournent à vide) et deux chaînes séquentielles font l'essentiel de l'attente.
+> Le gain le plus large à portée de main est un réglage : l'async du runtime en .NET 11 (−14 à −22 % d'octets par requête, contrat rejoué).
+> Côté durée, un seul test (800 tâches qui tournent à vide) affame toute la suite du moteur.
 
 ## Constats
 
 ### TOU-1 — Les budgets par requête ne mesurent que des requêtes synchrones : la moitié du coût réel est invisible
 - **Où** : `tests/Evariops.Kubernetes.Allocations.Tests/Measure.cs:54-71` (refuse tout ce qui ne finit pas dans l'appel), `:78-93`
   (`Task.FromResult`) ; même angle mort dans `bench/profiles/Handlers.cs`
-- **Gravité** : haute     **Chemin** : chaud (par requête)
+- **Gravité** : moyenne     **Chemin** : chaud (par requête)
 - **Preuve** : mesuré, `GC.GetTotalAllocatedBytes(true)`, 10 000 appels, moindre de 3 séries, .NET 11
-- **Coût actuel** : octets au-dessus du plancher du gestionnaire (corps lu compris) et de l'objet :
+- **Coût actuel** : octets au-dessus du plancher du gestionnaire et de l'objet. Le plancher compte ici la lecture du corps, 528 B au
+  lieu des 320 du test, d'où 1 016 et non 1 224 pour `GET` ; le total synchrone est le même (4 896 B) :
 
   | | synchrone (ce que voit le budget) | en-têtes et corps asynchrones (la production) | rapport |
   |---|--:|--:|--:|
@@ -27,7 +28,7 @@
   | `StatusWriter` changé, total | 3 496 B | 5 528 B | ×1,6 |
 
   Le budget « renouvellement : 0 B au-dessus du replace » est faux en production : 166 B de plus (2 647 − 2 481), la boîte de
-  `RenewAsync`. Recoupe CLI-3 (lot 01, même ordre de grandeur sur `GET` et `PATCH`).
+  `RenewAsync`. Recoupe CLI-5 (lot 01, mêmes ordres de grandeur sur `GET` et `PATCH`).
 - **Proposition** : garder les budgets synchrones (déterministes à l'octet), en ajouter un par verbe avec un gestionnaire qui rend la main :
   ```csharp
   // Collection ProcessWide (DisableParallelization), comme EventAllocationTests.
@@ -39,7 +40,7 @@
   Assert.InRange((GC.GetTotalAllocatedBytes(true) - before) / 10_000.0 - floor - size, 0, budget);
   ```
   Marge de 5 % : le bruit d'une série à l'autre est de quelques dizaines d'octets. Sans ce test, une amélioration des machines à états
-  (CLI-4) ne se voit pas, et une régression non plus.
+  (CLI-5, CLI-6) ne se voit pas, et une régression non plus.
 
 ### TOU-2 — La division entière laisse passer jusqu'à 1 999 octets par série sous un budget « 0 B »
 - **Où** : `tests/Evariops.Kubernetes.Allocations.Tests/Measure.cs:28`, `WatchAllocationTests.cs:71` (une seule série),
@@ -53,7 +54,7 @@
 - **Proposition** : `Measure.Total(op, n)` qui rend le total d'une série ; pour les budgets nuls, `Assert.Equal(0, total)` sur la
   meilleure des trois. Mesuré ici sur la distribution d'un `MODIFIED` (20 000 événements) : total exactement 0, donc le test tient.
 
-### TOU-3 — Vingt chemins chauds n'ont aucun budget, dont l'admission à 41 Ko par revue
+### TOU-3 — Une vingtaine de chemins n'ont aucun budget, dont l'admission à 41 Ko par revue
 - **Où** : `tests/Evariops.Kubernetes.Allocations.Tests/*` : 21 tests, qui couvrent `GET`, `PATCH`, le renouvellement, la file sans attente,
   la passe inactive, le statut inchangé, l'événement `MODIFIED`, le `BOOKMARK`, l'Event agrégé, deux constructions de patch, trois listes
 - **Gravité** : haute     **Chemin** : chaud
@@ -70,9 +71,10 @@
   | Informer : `MODIFIED` qui change la clé d'index | 32 B |
   | Informer : 3 abonnés au lieu d'un | 0 B |
 
-  Cause du premier : trois `new SimdJsonParser()` par revue (`src/Evariops.Kubernetes/Admission/AdmissionHandler.cs`,
-  `JsonPatchDiff.Create`), l'objet désérialisé trois fois et sérialisé deux. Un webhook mutant répond à chaque création : c'est le chemin
-  le plus cher du dépôt par appel, et rien ne le surveille (détail et correction : lot 04).
+  Cause du premier : trois `new SimdJsonParser()` par revue (`src/Evariops.Kubernetes/Admission/AdmissionHandler.cs:277`), à ~13 B
+  par octet lu chacun (mesuré : 10 968 B pour 787 B, 30 336 B pour 2 277 B), soit les quatre cinquièmes du total pour le
+  petit pod. Un webhook mutant répond à chaque création, et rien ne surveille ce qu'il coûte. Détail et correction mesurée (65 808 →
+  12 480 B) : COO-3, lot 04.
 - **Non mesurés et non surveillés** (lecture) : `DELETE`, listes paginées par `EnumerateAsync`, `GetMetadataAsync`, relist et sa
   différence, `OptimisticPatchAsync`, routage `Owns`, `CacheEdgeSource`, `ChangeRelay`, limiteur de débit sous attente, 401/429 et
   reprises, télémétrie écoutée (activité et compteurs), exec, `CasRegister`, `LeaseManager`, `ExecutionEpoch`, middleware HTTP de
@@ -95,7 +97,7 @@
 - **Où** : `ClientAllocationTests.cs:185-197`
 - **Gravité** : basse     **Chemin** : chaud
 - **Preuve** : mesuré : `GET` 1 216 / 1 224 B pour un budget de 1 344, `PATCH` 1 544 / 1 552 pour 1 664, patch de fusion 376 pour 448,
-  page 4,23 et 4,63 B/octet pour 5. `docs/performance.md:32-33` et le commentaire `:182` donnent 1 208 / 1 216 et 1 536 / 1 544 : +8 B
+  page 4,23 et 4,63 B/octet pour 5. `docs/performance.md:29-30` et le commentaire `:182` donnent 1 208 / 1 216 et 1 536 / 1 544 : +8 B
   sur les quatre, que rien n'a signalés.
 - **Coût actuel** : la marge vaut une allocation de 120 B par requête, une boîte de machine à états entière.
 - **Proposition** : la mesure est déterministe pour un runtime donné, donc l'égalité par TFM (`#if NET11_0_OR_GREATER`), et le chiffre
@@ -118,7 +120,9 @@
 - **Où** : `bench/profiles/check.sh:27` (opérateur 300 %) et `:47-48` (`--by cpu --fail-above 100%`), `Handlers.cs` (flux du watch qui
   remplit toujours le tampon, synchrone), `Program.cs:148-151` (fin par interrogation toutes les 10 ms)
 - **Gravité** : moyenne     **Chemin** : chaud
-- **Preuve** : lecture ; référence `watch-storm` : 37 % des échantillons hors de tout cadre (profileur 267 ms, GC et runtime 276 ms sur 1,61 s)
+- **Preuve** : lecture ; référence `watch-storm` : un tiers du CPU échantillonné n'est pas celui du programme (profileur 267 ms,
+  threads du runtime 276 ms, sur 1,61 s). Les dix références viennent d'une machine de 32 cœurs (`summary.md`, « Bluefin x64, 32
+  processors »), la comparaison nocturne tourne sur un runner GitHub de 4
 - **Coût actuel** : une régression de +90 % du CPU par événement passe. Le meilleur cas du flux (toujours 64 Ko prêts) cache le coût d'un
   événement par lecture réseau, qui est le cas normal d'un cluster calme. `status-unchanged` recopie l'objet à chaque tour : cette copie
   domine ses 1,24 µs.
@@ -126,7 +130,7 @@
   variante `watch-trickle`, un événement par `ReadAsync`. Le seuil en octets (10 %) peut descendre à 1 % : le commentaire `:25-26` dit
   lui-même qu'ils sont exacts à 0,2 %.
 
-### TOU-8 — Les samples publient avec tous les réglages AOT par défaut : 7 % de binaire de trop, et rien n'est dit du choix
+### TOU-8 — Les samples publient avec tous les réglages AOT par défaut : de −7 % à +6 % de taille selon un choix que rien n'écrit
 - **Où** : `samples/AotOperator/AotOperator.csproj:10-20`, `samples/AotAgent/AotAgent.csproj:9-16` (`PublishAot`,
   `InvariantGlobalization`, `JsonSerializerIsReflectionEnabledByDefault`, et c'est tout)
 - **Gravité** : moyenne     **Chemin** : froid (taille, démarrage), mais recopié par chaque utilisateur
@@ -139,7 +143,7 @@
   | `OptimizationPreference=Size` | 17 851 840 (−2,0 %) | 12 432 120 (−2,1 %) |
   | `OptimizationPreference=Speed` | 19 231 760 (+5,6 %) | 13 455 928 (+5,9 %) |
   | `IlcInstructionSet=x86-64-v3` | 18 292 512 (+0,4 %) | |
-  | code async du runtime (TOU-15) | à venir | 12 295 688 (**−3,2 %**) |
+  | code async du runtime (TOU-15) | 18 017 360 (−1,1 %) | 12 295 688 (**−3,2 %**) |
 
 - **Coût actuel** : `EventSourceSupport` est actif (le SDK Web l'impose : `--feature:System.Diagnostics.Tracing.EventSource.IsSupported=true`
   dans le `.ilc.rsp`), les messages du framework sont embarqués (`UseSystemResourceKeys=false`).
@@ -149,9 +153,8 @@
   <IlcInstructionSet Condition="'$(RuntimeIdentifier)' == 'linux-x64'">x86-64-v3</IlcInstructionSet>
   <OptimizationPreference>Speed</OptimizationPreference>   <!-- agent à fort débit ; ne rien mettre pour un opérateur -->
   ```
-  `x86-64-v3` ne coûte que 0,4 % et ouvre à SimdJson et à `SearchValues` les chemins 256 bits sans test à l'exécution ; il fait échouer
-  le démarrage sur un processeur plus ancien, à dire. `StackTraceSupport=false` est à **refuser** ici : un opérateur dont les journaux
-  n'ont plus de noms de méthodes ne se dépanne plus. Le gain de temps de `Speed` et de `v3` n'est pas mesuré.
+  `x86-64-v3` ne coûte que 0,4 % ; il fait échouer le démarrage sur un processeur plus ancien, à dire. @@V3@@ `StackTraceSupport=false` est à **refuser** ici : un opérateur dont les journaux
+  n'ont plus de noms de méthodes ne se dépanne plus.
 
 ### TOU-9 — Le contrôleur d'exemple applique son ConfigMap à chaque passe, et s'en réveille
 - **Où** : `samples/AotOperator/GreetingController.cs:38`, et le même code dans `docs/guide.md` (« An operator, per entity »)
@@ -164,12 +167,13 @@
 - **Proposition** : le sample a déjà la trace qu'il faut, `Owns<PartialObjectMetadata<V1ConfigMap>>()` (`Program.cs:37`). Poser sur
   l'enfant une annotation d'empreinte de l'état voulu et ne pas appliquer si l'enfant en cache la porte :
   ```csharp
-  string wanted = Convert.ToHexStringLower(XxHash128Or(SHA256.HashData(Encoding.UTF8.GetBytes(data))));
+  string wanted = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
   if (children.TryGet(ns, name, out var child) && child.Metadata?.Annotations?.GetValueOrDefault(HashKey) == wanted) { /* rien */ }
   else await context.Api.ApplyAsync(map, FieldManager, force: true, cancellationToken: ct);
   ```
-  Limite à écrire : une modification de `data` par un tiers, qui laisse l'annotation, n'est réparée qu'à la resynchronisation, sauf à
-  mettre `Owns<V1ConfigMap>()` et à comparer les données. C'est ce que fait déjà le `Copier` du guide. L'observation du roster
+  `AddInformer<PartialObjectMetadata<V1ConfigMap>>()` donne `children` sans un watch de plus : le client partage l'informer d'`Owns`
+  (`KubernetesApi.Informers.cs:30-45`, même clé). **Garantie perdue, à dire** : un tiers qui modifie `data` sans toucher l'annotation n'est
+  plus corrigé. Pour la garder, mettre les données en cache (`Owns<V1ConfigMap>()`) et les comparer, comme le `Copier` du guide. L'observation du roster
   (`GreetingRoster.cs:57`, un `GET` par passe, plus une liste triée de tous les noms à chaque événement du namespace) mérite le même cache.
 
 ### TOU-10 — Chaque job `test` compile la solution entière pour les deux cadres et n'en teste qu'un
@@ -194,3 +198,455 @@
 - **Proposition** : `consume.sh [feed]` qui accepte un dossier de paquets, et un seul job qui enchaîne les deux. −1 min de machine par
   PR, aucun effet sur la durée totale (les deux jobs finissent avant `tests (net11.0)`).
 
+### TOU-12 — Un test fait tourner 800 boucles à vide et affame tous ceux qui tournent à côté
+- **Où** : `tests/Evariops.Kubernetes.Tests/Pods/DrainTests.cs:134-172` ; puis `Coordination/LeaderElectionModelTests.cs:26` et `:93`,
+  `Operators/OwnershipTests.cs:129`, `Operators/CrdInstallerTests.cs`, `Client.Tests/Watch/InformerTests.cs`
+- **Gravité** : moyenne     **Chemin** : froid (durée des tests et de la CI)
+- **Preuve** : mesuré sur les binaires compilés, @@VARIANTS@@
+- **Coût actuel** : `No_request_is_admitted_after_the_drain_saw_none_in_flight` (7,95 s) lance 200 fois quatre `Task.Run` qui tournent sans
+  jamais rendre la main, soit un par cœur du runner : pendant 1 à 6 ms par tour, aucun autre test n'a de thread. Les suivants, sur
+  60 s de tests cumulés en 19,6 s :
+
+  | Test | Durée | Cause | Remède |
+  |---|--:|---|---|
+  | `LeaderElectionModelTests.Never_two_leaders…` | 7,03 s | 300 graines × 300 pas dans un seul `[Fact]` | quatre classes de 75 graines |
+  | `OwnershipTests.A_refused_watch_of_children…` | 5,24 s | quatre reprises d'informer sur l'horloge réelle (`:131`) | `HurriedClock(20)`, déjà écrit dans `Resilience/` |
+  | `InformerTests.A_refusal_that_passes…` (deux cas) | 3,79 s | même cause | même remède, la classe dans `tests/Shared` |
+  | `CrdInstallerTests.A_leadership_taken_between…` | 2,69 s | 49 prises de bail, attentes interrogées toutes les 5 à 10 ms | un signal au lieu d'une interrogation |
+  | `ClusterHelperTests.A_wait_ends…` | 1,51 s | délai réel de 600 ms et attentes de 100 ms | `ManualTimeProvider` |
+  | Matrice de pannes, cas `Timeout` et `StalledBody` | 1,1 à 1,7 s chacun | délai réel de 100 ms × 3 | gardé : c'est ce que le test vérifie |
+
+- **Proposition** : `var workers = new Task[Math.Max(1, Environment.ProcessorCount - 1)]` et une collection `DisableParallelization` pour ce
+  test ; remplacer `Task.Delay(5)` par un nombre d'entrées (`while (Volatile.Read(ref entered) < 10_000) await Task.Yield();`), qui
+  mesure l'intention au lieu du temps. `HurriedClock` pour les deux suivants. Les tests n'y perdent aucune couverture.
+- **Contrat** : `ContractTests.cs:27` est une seule classe, donc une seule collection : ses 303 cas (77 × trois versions, 72 sur le faux)
+  passent l'un après l'autre, 51 à 59 s de CI, alors que chaque cas a son namespace. Une classe par cible (`Fake`, `V136`…) les
+  mettrait côte à côte (lecture ; non mesuré ici, un seul des trois serveurs est téléchargé).
+
+### TOU-13 — Les règles de performance de l'analyseur sont éteintes, alors que `src/` les passe déjà toutes
+- **Où** : `Directory.Build.props:10` (`AnalysisLevel=latest`, sans `AnalysisMode`)
+- **Gravité** : basse     **Chemin** : froid (compilation)
+- **Preuve** : mesuré, les quatre bibliothèques compilées en `net11.0` avec `AnalysisModePerformance=All` : **13 avertissements en tout**,
+  aucun sur un chemin chaud.
+
+  | Règle | Nombre | Où | Avis |
+  |---|--:|---|---|
+  | CA1815 (égalité des structs) | 6 | `KubernetesLog`, `WatchEvent`, `ResourceChange` | à éteindre : ces structs ne sont jamais comparées |
+  | CA1849 (appel bloquant en async) | 5 | `DesiredStateCache:80`, `FileTokenSource:46`, `KubernetesApi.Exec:134`, `ExecutionEpoch:364`, `Drain:161` | froid ; `Flush(true)` n'a pas d'équivalent async |
+  | CA1819 (propriété tableau) | 1 | `AdmissionReview.cs:144` | forme du protocole |
+  | CA1823 (champ inutilisé) | 1 | `DrainCoordinator.cs:98`, `Serving` | la constante de l'état 0, documentaire |
+
+  Plus une CA1859 dans le générateur (`SchemaBuilder.cs:649`, un `double` mis en boîte à la compilation).
+- **Coût actuel** : aucun aujourd'hui. Rien n'empêche demain un `params object[]`, un tableau constant recréé (CA1861) ou un
+  `ContainsKey` suivi de l'indexeur (CA1854) d'entrer.
+- **Proposition** : `<AnalysisModePerformance>All</AnalysisModePerformance>` dans `Directory.Build.props` sous
+  `Condition="$(MSBuildProjectDirectory.Contains('/src/'))"`, avec `CA1815`, `CA1819` et `CA1849` à `none` dans `.editorconfig`.
+  Le reste devient une barrière gratuite, puisque `TreatWarningsAsErrors` est déjà là.
+
+### TOU-14 — Des chiffres de documentation que plus rien ne vérifie
+- **Où** : `docs/performance.md:29-30`, `:47-48`, `:52` ; `tests/Evariops.Kubernetes.Allocations.Tests/ClientAllocationTests.cs:182`
+- **Gravité** : basse     **Chemin** : froid
+- **Preuve** : mesuré
+
+  | Affirmation | Écrit | Réel |
+  |---|---|---|
+  | `GET`, `PATCH` au-dessus du plancher et de l'objet | 1 208 / 1 216 et 1 536 / 1 544 | 1 216 / 1 224 et 1 544 / 1 552 |
+  | Binaire AOT d'un agent, .NET 10 | 11,2 Mio | 11,85 (12 425 992, `tools/aot/sizes.txt`) |
+  | Binaire AOT d'un opérateur, .NET 10 / 11 | 16,7 / 17,0 Mio | 17,07 / 17,39 |
+  | Suite de contrat | 61 cas | 77 (`ContractSuite.All`) |
+  | Suite de contrat : 10,2 s avec un jeton, 5,4 s avec un certificat | le certificat deux fois plus rapide | un effet d'ordre : 18,0 s puis 9,7 s sur un serveur neuf, puis jeton 9,5 s et certificat 8,9 s |
+
+- **Coût actuel** : la dernière ligne fait croire à un coût de l'authentification par jeton qui n'existe pas : `tools/aot/check.sh:37-38`
+  lance toujours le jeton en premier, sur un API server qui vient de démarrer. Le script doit jouer la suite une fois avant de mesurer.
+- **Proposition** : une seule source : `tools/aot/check.sh` et `EVARIOPS_ALLOCATIONS_REPORT` écrivent déjà ces nombres ; un script de
+  vingt lignes les remplace entre deux repères dans `docs/performance.md`, et `git diff --exit-code` le vérifie en CI.
+
+### TOU-15 — L'async du runtime (.NET 11) n'est demandé nulle part dans la configuration de build
+- **Où** : `Directory.Build.targets` (rien), les quatre projets livrés de `src/`
+- **Gravité** : moyenne     **Chemin** : chaud (par requête, par passe)
+- **Preuve** : mesuré, les quatre paquets recompilés avec `<Features>runtime-async=on</Features>` pour `net11.0`, rien d'autre de changé.
+  Complète CLI-6 (lot 01, `GET` et `PATCH`) : tous les verbes, le moteur, et la validation qui y manquait.
+
+  | Au-dessus du plancher et de l'objet, requête asynchrone | aujourd'hui | async du runtime |
+  |---|--:|--:|
+  | `GetAsync<V1Pod>` | 2 221 B | 1 851 B (−17 %) |
+  | `ApplyAsync<V1Lease>` | 2 863 B | 2 466 B (−14 %) |
+  | `DeleteAsync<V1Lease>` | 1 406 B | 1 093 B (−22 %) |
+  | `OptimisticUpdateAsync` | 4 498 B | 3 618 B (−20 %) |
+  | `LeaderElector.RenewAsync` | 2 647 B | 2 214 B (−16 %) |
+  | `StatusWriter` changé, total | 5 528 B | 5 088 B (−8 %) |
+  | `Evariops.Kubernetes.dll` | 508 928 | 434 176 (**−15 %**) |
+
+  Les 821 tests de `Client.Tests` et `Evariops.Kubernetes.Tests` passent sur ces assemblies (3 ignorés : `helm` absent). Et ce que
+  CLI-6 laissait ouvert : le binaire AOT ainsi compilé rejoue le contrat contre un vrai Kubernetes 1.38.0, 77 cas sur 77 sur douze exécutions (jeton et certificat), et
+  `AotOperator` passe son essai complet (webhooks, réconciliation, drain, arrêt sur SIGTERM).
+- **Proposition** : dans `Directory.Build.targets` (`TargetFramework` n'est pas encore connu dans `Directory.Build.props`) :
+  ```xml
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <Features>$(Features);runtime-async=on</Features>
+  </PropertyGroup>
+  ```
+  Risque : `evprof`, qui tisse les machines à états, est à revalider avant de réenregistrer les références de `bench/profiles`. Et sans
+  budget asynchrone (TOU-1), ni ce gain ni sa perte ne se verraient dans un test.
+
+### TOU-16 — Deux jobs de contenus différents partagent la clé de cache des API servers
+- **Où** : `.github/workflows/ci.yml:226-230` (`contract`, trois versions) et `:281-285` (`aot`, v1.38.0 seule), clé identique
+- **Gravité** : basse     **Chemin** : froid (CI)
+- **Preuve** : lecture ; les durées des jobs rendent la course réelle (`contract` 126 s, `aot` 129 s sur main)
+- **Coût actuel** : une entrée de cache ne se réécrit pas. Si `aot` finit le premier, le cache garde une version sur trois et `contract`
+  retélécharge les deux autres à chaque exécution, jusqu'au prochain changement de `versions.txt`. Coût borné : 9 s pour les trois.
+- **Proposition** : `actions/cache/restore` dans `aot` ; seul `contract` écrit.
+
+## Challengé et conservé
+- **GC serveur** du sample web : le SDK Web l'active (`System.GC.Server=true` dans le `.ilc.rsp`), mais avec DATAS
+  (`DynamicAdaptationMode=1`). Mémoire résidente mesurée contre un vrai API server, 150 objets réconciliés au démarrage, 4 cœurs :
+  41,2 Mo, contre 40,1 en GC station, 40,3 sans GC concurrent, 40,7 sans DATAS. Rien à changer à cette échelle.
+- **`SkipLocalsInit`** : les sept `stackalloc` de `src/` font 27 à 64 octets ; leur mise à zéro ne se mesure pas. Ne vaut pas le code
+  `unsafe` qu'il demande.
+- **`StackTraceSupport=false`** (−7,2 %) : refusé pour un opérateur, voir TOU-8.
+- **`TieredPGO`, `TieredCompilation`** : sans effet en AOT ; `TieredCompilation=false` dans `Allocations.Tests` rend les octets stables.
+- **`IsAotCompatible`, `InvariantGlobalization`, réflexion JSON éteinte** : en place partout où il faut.
+- **`DebugType` par défaut et `snupkg`** : les symboles ne sont pas dans les paquets ; `Containerfile` ne copie que le binaire, ni le
+  `.dbg`, ni les `.xml` et `.pdb` (3 Mo) du dossier de publication.
+- **Moindre de trois séries** (`Measure.cs:18-30`) : juste pour écarter la file de timers du runtime ; seule la division est à changer.
+- **`Wait.Until`** : interrogation à 5 ms, plafond de 20 s ; coûte 2,5 ms en moyenne, sans incidence sauf dans une boucle.
+- **`ManualTimeProvider`** dans la grande majorité des tests de coordination et de file : aucune attente réelle : les 11 tests de la
+  file, dont un modèle aléatoire de 200 graines, prennent 0,57 s.
+- **`DisableParallelization`** pour la télémétrie et `ProcessWide` : jauges et octets du processus entier, sériels par nature.
+- **Modèle de l'élection à 300 graines par PR, 10 000 la nuit** ; **chaos** à un tour par PR, 150 la nuit : bon partage des étages.
+- **API servers démarrés côte à côte, une fois par assembly**, etcd sans `fsync`.
+- **Attentes réelles de `FailoverTests`, `ChaosTests`, `EndToEndRun`** (baux de 2 s, 10 s et 120 s de kubelet) : ce sont les durées mesurées.
+- **`net10.0` et `net11.0` testés tous les deux** : les chiffres diffèrent (8 B par requête) et les paquets livrent les deux.
+- **`SourceGeneration.Tests` sur `net10.0` seul** : le générateur est en `netstandard2.0`, le deuxième cadre ne prouverait rien.
+- **Couverture calculée une seule fois** (`net11.0`), donc un seul job paie l'instrumentation : 37 s contre 50 s de tests.
+- **Le cache NuGet** : aucun gain visible dans les temps cités (`tests (net11.0)` : 119 s en release, sans cache, 142 et 150 s ailleurs),
+  et pour cause : seul `nightly.yml` l'écrit, il n'est sur `main` que depuis le 22 décembre à 13 h 17 UTC et n'a encore jamais tourné. À
+  remesurer après sa première nuit, comme la comparaison des profils.
+- **CI sous le budget** : 177 s, 170 s et 196 s sur les trois dernières exécutions, pour 5 minutes promises.
+- **Références evprof dans le dépôt** (1,2 Mo de `.tsv`) : hors des paquets, nécessaires à `evprof diff`.
+
+## Couverture
+
+`src/**/*.csproj` compris ; `tools/ModelGenerator/Program.cs`, `roots.txt` et `tools/openapi` relèvent du lot 02.
+
+| Fichier | Lignes | Lu | Constats |
+|---|--:|---|---|
+| `.config/dotnet-tools.json` | 13 | oui | — |
+| `.editorconfig` | 13 | oui | — |
+| `.gitattributes` | 3 | oui | — |
+| `.github/CODEOWNERS` | 1 | oui | — |
+| `.github/release-drafter.yml` | 88 | oui | — |
+| `.github/workflows/ci.yml` | 483 | oui | TOU-10, TOU-11, TOU-16 |
+| `.github/workflows/nightly.yml` | 231 | oui | TOU-7 |
+| `.github/workflows/pr-images.yml` | 197 | oui | — |
+| `.github/workflows/pr-packages.yml` | 207 | oui | — |
+| `.github/workflows/release-drafter.yml` | 38 | oui | — |
+| `.gitignore` | 17 | oui | — |
+| `.pre-commit-config.yaml` | 11 | oui | — |
+| `Directory.Build.props` | 40 | oui | TOU-13 |
+| `Directory.Build.targets` | 15 | oui | TOU-15 |
+| `Directory.Packages.props` | 31 | oui | TOU-6 |
+| `Evariops.Kubernetes.slnx` | 32 | oui | — |
+| `LICENSE` | 21 | oui | — |
+| `README.md` | 118 | oui | — |
+| `SECURITY.md` | 37 | oui | — |
+| `bench/profiles/Evariops.Kubernetes.Profiles.csproj` | 24 | oui | — |
+| `bench/profiles/GreetingLoad.cs` | 127 | oui | TOU-7 |
+| `bench/profiles/Handlers.cs` | 223 | oui | TOU-1, TOU-7 |
+| `bench/profiles/Program.cs` | 239 | oui | TOU-6, TOU-7 |
+| `bench/profiles/README.md` | 36 | oui | — |
+| `bench/profiles/check.sh` | 68 | oui | TOU-7 |
+| `bench/profiles/operator.sh` | 56 | oui | TOU-7 |
+| `bench/profiles/packages.lock.json` | 132 | survolé (généré) | — |
+| `bench/profiles/reference/events-deduplicated/alloc-types.tsv` | 287 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-deduplicated/gc.tsv` | 1 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-deduplicated/hops.tsv` | 8 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-deduplicated/methods.tsv` | 64 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-deduplicated/places.tsv` | 92 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-deduplicated/profiler-events.tsv` | 2 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-deduplicated/run.json` | 204 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-deduplicated/summary.md` | 180 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-deduplicated/threadpool-delays.tsv` | 27 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-deduplicated/threads.tsv` | 16 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-deduplicated/timeline.tsv` | 3 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-distinct/alloc-types.tsv` | 377 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-distinct/gc.tsv` | 10 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-distinct/hops.tsv` | 6 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-distinct/methods.tsv` | 56 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-distinct/places.tsv` | 80 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-distinct/profiler-events.tsv` | 2 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-distinct/run.json` | 202 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-distinct/summary.md` | 197 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-distinct/threadpool-delays.tsv` | 18 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-distinct/threads.tsv` | 18 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/events-distinct/timeline.tsv` | 3 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/idle-passes/alloc-types.tsv` | 238 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/idle-passes/gc.tsv` | 3 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/idle-passes/hops.tsv` | 9 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/idle-passes/methods.tsv` | 23 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/idle-passes/places.tsv` | 37 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/idle-passes/profiler-events.tsv` | 2 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/idle-passes/run.json` | 203 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/idle-passes/summary.md` | 159 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/idle-passes/threadpool-delays.tsv` | 65 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/idle-passes/threads.tsv` | 19 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/idle-passes/timeline.tsv` | 3 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/lease-renewals/alloc-types.tsv` | 246 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/lease-renewals/gc.tsv` | 37 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/lease-renewals/methods.tsv` | 26 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/lease-renewals/places.tsv` | 68 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/lease-renewals/profiler-events.tsv` | 2 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/lease-renewals/run.json` | 203 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/lease-renewals/summary.md` | 172 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/lease-renewals/threadpool-delays.tsv` | 56 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/lease-renewals/threads.tsv` | 15 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/lease-renewals/timeline.tsv` | 3 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-create/alloc-types.tsv` | 284 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-create/gc.tsv` | 20 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-create/hops.tsv` | 62 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-create/methods.tsv` | 233 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-create/places.tsv` | 643 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-create/profiler-events.tsv` | 10 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-create/run.json` | 228 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-create/summary.md` | 200 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-create/threadpool-delays.tsv` | 63 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-create/threads.tsv` | 33 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-create/timeline.tsv` | 81 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-update/alloc-types.tsv` | 173 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-update/gc.tsv` | 8 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-update/hops.tsv` | 50 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-update/methods.tsv` | 234 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-update/places.tsv` | 668 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-update/profiler-events.tsv` | 10 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-update/run.json` | 228 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-update/summary.md` | 200 | en-tête et tableaux de tête | TOU-7 |
+| `bench/profiles/reference/operator-update/threadpool-delays.tsv` | 64 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-update/threads.tsv` | 31 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/operator-update/timeline.tsv` | 81 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/paged-list/alloc-types.tsv` | 258 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/paged-list/gc.tsv` | 92 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/paged-list/methods.tsv` | 37 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/paged-list/places.tsv` | 153 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/paged-list/profiler-events.tsv` | 2 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/paged-list/run.json` | 202 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/paged-list/summary.md` | 200 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/paged-list/threadpool-delays.tsv` | 65 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/paged-list/threads.tsv` | 16 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/paged-list/timeline.tsv` | 4 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-changed/alloc-types.tsv` | 251 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-changed/gc.tsv` | 27 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-changed/methods.tsv` | 23 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-changed/places.tsv` | 105 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-changed/profiler-events.tsv` | 2 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-changed/run.json` | 203 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-changed/summary.md` | 176 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-changed/threadpool-delays.tsv` | 65 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-changed/threads.tsv` | 15 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-changed/timeline.tsv` | 3 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-unchanged/alloc-types.tsv` | 164 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-unchanged/gc.tsv` | 17 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-unchanged/methods.tsv` | 6 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-unchanged/places.tsv` | 13 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-unchanged/profiler-events.tsv` | 2 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-unchanged/run.json` | 202 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-unchanged/summary.md` | 104 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-unchanged/threadpool-delays.tsv` | 63 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-unchanged/threads.tsv` | 14 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/status-unchanged/timeline.tsv` | 3 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/watch-storm/alloc-types.tsv` | 310 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/watch-storm/gc.tsv` | 67 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/watch-storm/hops.tsv` | 9 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/watch-storm/methods.tsv` | 62 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/watch-storm/places.tsv` | 116 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/watch-storm/profiler-events.tsv` | 2 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/watch-storm/run.json` | 203 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/watch-storm/summary.md` | 187 | en-tête et tableaux de tête | TOU-7 |
+| `bench/profiles/reference/watch-storm/threadpool-delays.tsv` | 65 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/watch-storm/threads.tsv` | 17 | survolé (généré) | TOU-7 |
+| `bench/profiles/reference/watch-storm/timeline.tsv` | 4 | survolé (généré) | TOU-7 |
+| `docs/analyzers.md` | 67 | oui | — |
+| `docs/boundary.md` | 71 | oui | — |
+| `docs/design.md` | 188 | oui | — |
+| `docs/guide.md` | 351 | oui | TOU-9 |
+| `docs/migration.md` | 135 | oui | — |
+| `docs/performance.md` | 107 | oui | TOU-9, TOU-14 |
+| `docs/runtime.md` | 211 | oui | — |
+| `docs/testing.md` | 168 | oui | — |
+| `global.json` | 10 | oui | — |
+| `local-feed/README.md` | 4 | oui | — |
+| `nuget.config` | 35 | oui | — |
+| `renovate.json` | 86 | oui | — |
+| `samples/AotAgent/AotAgent.csproj` | 24 | oui | TOU-8 |
+| `samples/AotAgent/OperatorSmoke.cs` | 259 | oui | — |
+| `samples/AotAgent/Program.cs` | 59 | oui | — |
+| `samples/AotAgent/packages.lock.json` | 146 | survolé (généré) | — |
+| `samples/AotOperator/AotOperator.csproj` | 30 | oui | TOU-8 |
+| `samples/AotOperator/Containerfile` | 12 | oui | — |
+| `samples/AotOperator/Greeting.cs` | 45 | oui | — |
+| `samples/AotOperator/GreetingController.cs` | 66 | oui | TOU-9 |
+| `samples/AotOperator/GreetingRoster.cs` | 80 | oui | TOU-9 |
+| `samples/AotOperator/Program.cs` | 71 | oui | TOU-9 |
+| `samples/AotOperator/packages.lock.json` | 144 | survolé (généré) | — |
+| `src/Evariops.Kubernetes.Client.SourceGeneration/Evariops.Kubernetes.Client.SourceGeneration.csproj` | 29 | oui | — |
+| `src/Evariops.Kubernetes.Client/Evariops.Kubernetes.Client.csproj` | 56 | oui | — |
+| `src/Evariops.Kubernetes.Hosting/Evariops.Kubernetes.Hosting.csproj` | 39 | oui | — |
+| `src/Evariops.Kubernetes.SourceGeneration/Evariops.Kubernetes.SourceGeneration.csproj` | 29 | oui | — |
+| `src/Evariops.Kubernetes.Testing/Evariops.Kubernetes.Testing.csproj` | 42 | oui | — |
+| `src/Evariops.Kubernetes/Evariops.Kubernetes.csproj` | 56 | oui | — |
+| `tests/.editorconfig` | 5 | oui | — |
+| `tests/Evariops.Kubernetes.Allocations.Tests/ClientAllocationTests.cs` | 197 | oui | TOU-3, TOU-4, TOU-5 |
+| `tests/Evariops.Kubernetes.Allocations.Tests/CoordinationAllocationTests.cs` | 39 | oui | TOU-1 |
+| `tests/Evariops.Kubernetes.Allocations.Tests/Evariops.Kubernetes.Allocations.Tests.csproj` | 30 | oui | TOU-1 |
+| `tests/Evariops.Kubernetes.Allocations.Tests/Measure.cs` | 151 | oui | TOU-1, TOU-2 |
+| `tests/Evariops.Kubernetes.Allocations.Tests/OperatorAllocationTests.cs` | 214 | oui | TOU-2, TOU-3 |
+| `tests/Evariops.Kubernetes.Allocations.Tests/WatchAllocationTests.cs` | 94 | oui | TOU-2, TOU-3, TOU-4 |
+| `tests/Evariops.Kubernetes.Allocations.Tests/packages.lock.json` | 312 | survolé (généré) | — |
+| `tests/Evariops.Kubernetes.Candidate/Evariops.Kubernetes.Candidate.csproj` | 15 | oui | — |
+| `tests/Evariops.Kubernetes.Candidate/Program.cs` | 68 | oui | — |
+| `tests/Evariops.Kubernetes.Candidate/packages.lock.json` | 56 | survolé (généré) | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Connection/ImpersonationTests.cs` | 108 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Connection/InPodTests.cs` | 130 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Connection/KubeconfigTests.cs` | 308 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Connection/Pki.cs` | 79 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Connection/ServerCertificateTests.cs` | 173 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Connection/TokenSourceTests.cs` | 211 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Diagnostics/TelemetryTests.cs` | 206 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Evariops.Kubernetes.Client.Tests.csproj` | 30 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Json.Errors.cs` | 43 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Json.cs` | 22 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Models/CustomResourceTests.cs` | 73 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Models/GeneratedModelTests.cs` | 100 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Models/SpecialTypeTests.cs` | 131 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Patches/JsonPointerTests.cs` | 46 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Patches/MergePatchTests.cs` | 108 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Patches/StoredListTests.cs` | 78 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Testing/TestingHelperTests.cs` | 140 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Verbs/ExecTests.cs` | 237 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Verbs/OptimisticTests.cs` | 154 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Verbs/RequestPathTests.cs` | 73 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Verbs/TransportTests.cs` | 250 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Client.Tests/Verbs/VerbTests.cs` | 265 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Watch/DesiredStateCacheTests.cs` | 97 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Watch/InformerTests.cs` | 757 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Client.Tests/Watch/ProjectionTests.cs` | 62 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Watch/WatchTests.cs` | 174 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/Yaml/YamlReaderTests.cs` | 170 | oui | — |
+| `tests/Evariops.Kubernetes.Client.Tests/packages.lock.json` | 366 | survolé (généré) | — |
+| `tests/Evariops.Kubernetes.Contract.Tests/ApiServers.cs` | 172 | oui | — |
+| `tests/Evariops.Kubernetes.Contract.Tests/BoundaryTests.cs` | 210 | oui | — |
+| `tests/Evariops.Kubernetes.Contract.Tests/ChaosTests.cs` | 355 | oui | — |
+| `tests/Evariops.Kubernetes.Contract.Tests/ClusterHelperTests.cs` | 69 | oui | — |
+| `tests/Evariops.Kubernetes.Contract.Tests/ConnectionTests.cs` | 88 | oui | — |
+| `tests/Evariops.Kubernetes.Contract.Tests/ContractTests.cs` | 61 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Contract.Tests/Evariops.Kubernetes.Contract.Tests.csproj` | 36 | oui | — |
+| `tests/Evariops.Kubernetes.Contract.Tests/FailoverTests.cs` | 163 | oui | — |
+| `tests/Evariops.Kubernetes.Contract.Tests/FakeFidelityTests.cs` | 615 | oui | — |
+| `tests/Evariops.Kubernetes.Contract.Tests/WebhookTests.cs` | 147 | oui | — |
+| `tests/Evariops.Kubernetes.Contract.Tests/packages.lock.json` | 350 | survolé (généré) | — |
+| `tests/Evariops.Kubernetes.Contract/Boundary.cs` | 37 | oui | — |
+| `tests/Evariops.Kubernetes.Contract/ContractCase.cs` | 81 | oui | — |
+| `tests/Evariops.Kubernetes.Contract/ContractSuite.Apply.cs` | 255 | oui | — |
+| `tests/Evariops.Kubernetes.Contract/ContractSuite.Certificates.cs` | 38 | oui | — |
+| `tests/Evariops.Kubernetes.Contract/ContractSuite.Coordination.cs` | 315 | oui | — |
+| `tests/Evariops.Kubernetes.Contract/ContractSuite.Operators.cs` | 519 | oui | — |
+| `tests/Evariops.Kubernetes.Contract/ContractSuite.cs` | 799 | oui | TOU-14 |
+| `tests/Evariops.Kubernetes.Contract/Evariops.Kubernetes.Contract.csproj` | 23 | oui | — |
+| `tests/Evariops.Kubernetes.Contract/Sprocket.cs` | 147 | oui | — |
+| `tests/Evariops.Kubernetes.Contract/WatchProbe.cs` | 81 | oui | — |
+| `tests/Evariops.Kubernetes.Contract/Widget.cs` | 132 | oui | — |
+| `tests/Evariops.Kubernetes.Contract/packages.lock.json` | 56 | survolé (généré) | — |
+| `tests/Evariops.Kubernetes.EndToEnd/AdmissionProber.cs` | 109 | oui | — |
+| `tests/Evariops.Kubernetes.EndToEnd/EndToEndRun.cs` | 537 | oui | — |
+| `tests/Evariops.Kubernetes.EndToEnd/Evariops.Kubernetes.EndToEnd.csproj` | 21 | oui | — |
+| `tests/Evariops.Kubernetes.EndToEnd/Greeting.cs` | 36 | oui | — |
+| `tests/Evariops.Kubernetes.EndToEnd/Program.cs` | 40 | oui | — |
+| `tests/Evariops.Kubernetes.EndToEnd/packages.lock.json` | 24 | survolé (généré) | — |
+| `tests/Evariops.Kubernetes.Endurance/Evariops.Kubernetes.Endurance.csproj` | 17 | oui | — |
+| `tests/Evariops.Kubernetes.Endurance/Program.cs` | 111 | oui | TOU-6 |
+| `tests/Evariops.Kubernetes.Endurance/packages.lock.json` | 31 | survolé (généré) | — |
+| `tests/Evariops.Kubernetes.Hosting.Tests/DrainTests.cs` | 156 | oui | — |
+| `tests/Evariops.Kubernetes.Hosting.Tests/Evariops.Kubernetes.Hosting.Tests.csproj` | 35 | oui | — |
+| `tests/Evariops.Kubernetes.Hosting.Tests/ImpersonationTests.cs` | 87 | oui | — |
+| `tests/Evariops.Kubernetes.Hosting.Tests/LogScopeTests.cs` | 113 | oui | — |
+| `tests/Evariops.Kubernetes.Hosting.Tests/OperatorHostTests.cs` | 513 | oui | — |
+| `tests/Evariops.Kubernetes.Hosting.Tests/ReconcilerHostTests.cs` | 142 | oui | — |
+| `tests/Evariops.Kubernetes.Hosting.Tests/Thing.cs` | 30 | oui | — |
+| `tests/Evariops.Kubernetes.Hosting.Tests/WebhookTests.cs` | 264 | oui | — |
+| `tests/Evariops.Kubernetes.Hosting.Tests/packages.lock.json` | 336 | survolé (généré) | — |
+| `tests/Evariops.Kubernetes.SourceGeneration.Tests/CrdGeneratorTests.cs` | 554 | oui | — |
+| `tests/Evariops.Kubernetes.SourceGeneration.Tests/Evariops.Kubernetes.SourceGeneration.Tests.csproj` | 29 | oui | — |
+| `tests/Evariops.Kubernetes.SourceGeneration.Tests/GeneratorHarness.cs` | 94 | oui | — |
+| `tests/Evariops.Kubernetes.SourceGeneration.Tests/GeneratorTests.cs` | 184 | oui | — |
+| `tests/Evariops.Kubernetes.SourceGeneration.Tests/OperatorAnalyzerTests.cs` | 338 | oui | — |
+| `tests/Evariops.Kubernetes.SourceGeneration.Tests/UsageAnalyzerTests.cs` | 225 | oui | — |
+| `tests/Evariops.Kubernetes.SourceGeneration.Tests/packages.lock.json` | 186 | survolé (généré) | — |
+| `tests/Evariops.Kubernetes.Tests/Admission/AdmissionTests.cs` | 179 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/CapturedLog.cs` | 16 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Certificates/CertificateSigningTests.cs` | 274 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Certificates/CertificatesTests.cs` | 340 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Coordination/CasRegisterTests.cs` | 413 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Coordination/ExecutionEpochTests.cs` | 297 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Coordination/LeaderElectionModelTests.cs` | 219 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Coordination/LeaderElectorTests.cs` | 562 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Coordination/LeaderGatedServiceTests.cs` | 133 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Coordination/LeadershipTermTests.cs` | 154 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Coordination/LeaseHeartbeatMonitorTests.cs` | 168 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Coordination/LeaseManagerTests.cs` | 169 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Evariops.Kubernetes.Tests.csproj` | 35 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Manifests/DriftTests.cs` | 171 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Manifests/OperatorManifestTests.cs` | 279 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Manifests/RbacTests.cs` | 159 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Manifests/YamlTests.cs` | 175 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Operators/CrdInstallerTests.cs` | 176 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Operators/EdgeSourceTests.cs` | 240 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Operators/EmptiedObjectsTests.cs` | 55 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Operators/EntityRuntimeTests.cs` | 394 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Operators/EventRecorderTests.cs` | 277 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Operators/FailpointTests.cs` | 97 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Operators/FinalizersTests.cs` | 100 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Operators/FutileActionBreakerTests.cs` | 313 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Operators/Gadget.cs` | 80 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Operators/OwnershipTests.cs` | 265 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Operators/ProbeTests.cs` | 267 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Operators/ReconcilerTests.cs` | 531 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Operators/SecretReaderTests.cs` | 70 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Operators/StatusWriterTests.cs` | 298 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Operators/WorkQueueTests.cs` | 443 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Pods/DaemonSetTests.cs` | 106 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Pods/DrainTests.cs` | 174 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Pods/PodsTests.cs` | 347 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Resilience/FaultMatrix.cs` | 356 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Resilience/HurriedClock.cs` | 31 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Testing/BoundaryAuditTests.cs` | 89 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Testing/ClusterHelperTests.cs` | 151 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Testing/FakeApiServerTests.cs` | 122 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/packages.lock.json` | 366 | survolé (généré) | — |
+| `tests/Packaging/Consumer/Consumer.csproj` | 18 | oui | — |
+| `tests/Packaging/Consumer/Program.cs` | 35 | oui | — |
+| `tests/Shared/Wait.cs` | 38 | oui | — |
+| `tools/ModelGenerator/ModelGenerator.csproj` | 10 | oui | — |
+| `tools/ModelGenerator/packages.lock.json` | 5 | survolé (généré) | — |
+| `tools/aot/check.sh` | 67 | oui | TOU-14 |
+| `tools/aot/sizes.txt` | 9 | oui | TOU-14 |
+| `tools/apiserver/README.md` | 31 | oui | — |
+| `tools/apiserver/fetch.sh` | 61 | oui | — |
+| `tools/apiserver/pin.sh` | 30 | oui | — |
+| `tools/apiserver/restart-apiserver.sh` | 35 | oui | — |
+| `tools/apiserver/start.sh` | 183 | oui | — |
+| `tools/apiserver/stop.sh` | 22 | oui | — |
+| `tools/apiserver/versions.txt` | 16 | oui | — |
+| `tools/ci/durations.sh` | 45 | oui | — |
+| `tools/coverage/check.sh` | 23 | oui | — |
+| `tools/coverage/settings.xml` | 13 | oui | — |
+| `tools/coverage/summary.py` | 55 | oui | — |
+| `tools/e2e/run.sh` | 36 | oui | — |
+| `tools/evprof/pack-local.sh` | 57 | oui | — |
+| `tools/kind/README.md` | 17 | oui | — |
+| `tools/kind/fetch.sh` | 25 | oui | — |
+| `tools/kind/start.sh` | 30 | oui | — |
+| `tools/kind/stop.sh` | 15 | oui | — |
+| `tools/kind/versions.txt` | 5 | oui | — |
+| `tools/packaging/check.sh` | 60 | oui | TOU-11 |
+| `tools/packaging/consume.sh` | 42 | oui | TOU-11 |
+| `tools/publicapi/update.sh` | 27 | oui | — |
+| `tools/simdjson/pack-local.sh` | 27 | oui | — |

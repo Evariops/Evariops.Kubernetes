@@ -10,7 +10,7 @@ Commit audité : `366e997`. Date : 2026-12-22.
 | # | Lot | Périmètre | Rapport | État |
 |---|---|---|---|---|
 | 1 | Client : transport et informers | `Client/*.cs`, `Authentication`, `Internal`, `Diagnostics`, `Informers`, `Watch` | [01](01-client-transport.md) | **terminé** |
-| 2 | Client : données | `Client/Models` (générés compris), `Patches`, `Yaml`, `tools/ModelGenerator` | [02](02-client-donnees.md) | en cours |
+| 2 | Client : données | `Client/Models` (générés compris), `Patches`, `Yaml`, `tools/ModelGenerator` | [02](02-client-donnees.md) | **terminé** |
 | 3 | Moteur opérateur | `Evariops.Kubernetes/Operators`, `Internal`, `Diagnostics` | [03](03-operateurs.md) | en cours |
 | 4 | Coordination et périphérie | `Coordination`, `Certificates`, `Pods`, `Admission`, racine du paquet | [04](04-coordination.md) | en cours |
 | 5 | Manifests, générateurs, analyseurs | `Manifests`, `SourceGeneration`, `Client.SourceGeneration` | [05](05-generateurs.md) | en cours |
