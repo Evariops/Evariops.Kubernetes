@@ -117,31 +117,20 @@ public sealed class ReconcilerHostTests : IAsyncDisposable
             Metadata = new V1ObjectMeta { Name = "settings", Namespace = "shop", Labels = new Dictionary<string, string> { ["copy"] = "true" } },
             Data = new Dictionary<string, string> { ["v"] = "1" },
         }, cancellationToken: Ct);
-        await Task.Delay(100, Ct);
         // A follower: its queue is warm, nothing is done.
+        await Wait.Until(() => copier.Queue.Depth == 1);
         Assert.Equal(0, copier.Copies);
-        Assert.Equal(1, copier.Queue.Depth);
 
         leadership.Grant();
-        for (int i = 0; i < 500 && await api.GetAsync<V1ConfigMap>("shop", "settings-copy", Ct) is null; i++)
-        {
-            await Task.Delay(10, Ct);
-        }
+        await Wait.Until(async () => await api.GetAsync<V1ConfigMap>("shop", "settings-copy", Ct) is not null);
         Assert.Equal("1", (await api.GetAsync<V1ConfigMap>("shop", "settings-copy", Ct))!.Data!["v"]);
 
         // A change of the source is copied; the copy's own change wakes the source, which finds it in sync.
         V1ConfigMap source = (await api.GetAsync<V1ConfigMap>("shop", "settings", Ct))!;
         source.Data!["v"] = "2";
         await api.ReplaceAsync(source, cancellationToken: Ct);
-        for (int i = 0; i < 500 && (await api.GetAsync<V1ConfigMap>("shop", "settings-copy", Ct))!.Data!["v"] != "2"; i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        Assert.Equal("2", (await api.GetAsync<V1ConfigMap>("shop", "settings-copy", Ct))!.Data!["v"]);
-        for (int i = 0; i < 500 && copier.GetTrace(new ResourceKey("shop", "settings"))[^1].Verdict?.Blocker != Blocker.InSync; i++)
-        {
-            await Task.Delay(10, Ct);
-        }
+        await Wait.Until(async () => (await api.GetAsync<V1ConfigMap>("shop", "settings-copy", Ct))!.Data!["v"] == "2");
+        await Wait.Until(() => copier.GetTrace(new ResourceKey("shop", "settings"))[^1].Verdict?.Blocker == Blocker.InSync);
         Assert.Equal(2, copier.Copies);
         Assert.True(copier.PassesBy(EdgeCause.Changed) >= 3);
 

@@ -28,15 +28,6 @@ public sealed class DrainTests : IAsyncDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static async Task WaitUntil(Func<bool> condition)
-    {
-        for (int i = 0; i < 500 && !condition(); i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        Assert.True(condition());
-    }
-
     private WebApplication Build(Action<WebApplicationBuilder> server)
     {
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"] });
@@ -88,14 +79,14 @@ public sealed class DrainTests : IAsyncDisposable
         Task<HttpContext> work = SendAsync(server, "/work");
         await _entered.Task;
         Task<HttpContext> redo = SendAsync(server, "/redo");
-        await WaitUntil(() => coordinator.InFlight == 2);
+        await Wait.Until(() => coordinator.InFlight == 2);
 
         // Anyone else than this host is refused: a drain cannot be undone.
         Assert.Equal(StatusCodes.Status403Forbidden, (await SendAsync(server, "/prestop", IPAddress.Parse("10.0.0.9"), IPAddress.Parse("10.0.0.7"))).Response.StatusCode);
         Assert.False(coordinator.IsDraining);
 
         Task<HttpContext> prestop = SendAsync(server, "/prestop", IPAddress.Loopback);
-        await WaitUntil(() => coordinator.IsRefusing);
+        await Wait.Until(() => coordinator.IsRefusing);
         HttpContext readiness = await SendAsync(server, "/readyz");
         Assert.Equal(StatusCodes.Status503ServiceUnavailable, readiness.Response.StatusCode);
         Assert.Contains("the pod is draining", await BodyOf(readiness), StringComparison.Ordinal);
@@ -135,7 +126,7 @@ public sealed class DrainTests : IAsyncDisposable
 
         await _app.StopAsync(Ct);
 
-        await WaitUntil(() => coordinator.IsRefusing);
+        await Wait.Until(() => coordinator.IsRefusing);
         Assert.True(coordinator.Abandoned.IsCancellationRequested);
     }
 

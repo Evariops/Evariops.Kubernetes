@@ -25,15 +25,6 @@ public sealed class EdgeSourceTests : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static async Task WaitUntil(Func<bool> condition)
-    {
-        for (int i = 0; i < 500 && !condition(); i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        Assert.True(condition());
-    }
-
     private static V1ConfigMap Map(string name, string owner, Dictionary<string, string>? data = null, string? stamp = null) => new()
     {
         Metadata = new V1ObjectMeta
@@ -63,16 +54,16 @@ public sealed class EdgeSourceTests : IDisposable
             .Subscribe((key, cause, context) => wakes.Enqueue((key, cause, context)));
 
         V1ConfigMap map = await _api.CreateAsync(Map("m", "alpha", new() { ["v"] = "1" }), cancellationToken: Ct);
-        await WaitUntil(() => wakes.Count == 1);
+        await Wait.Until(() => wakes.Count == 1);
         // A change the filter does not read: no wake.
         map.Metadata!.Annotations = new Dictionary<string, string> { ["noise"] = "1" };
         map = await _api.ReplaceAsync(map, cancellationToken: Ct);
         // Moved to another owner: both wake, once each.
         map.Metadata!.Labels!["owner"] = "beta";
         map = await _api.ReplaceAsync(map, cancellationToken: Ct);
-        await WaitUntil(() => wakes.Count == 3);
+        await Wait.Until(() => wakes.Count == 3);
         await _api.DeleteAsync<V1ConfigMap>("shop", "m", cancellationToken: Ct);
-        await WaitUntil(() => wakes.Count == 4);
+        await Wait.Until(() => wakes.Count == 4);
 
         Assert.Equal(["alpha", "alpha", "beta", "beta"], wakes.Select(w => w.Key));
         Assert.All(wakes, w => Assert.Equal(EdgeCause.Changed, w.Cause));
@@ -92,7 +83,7 @@ public sealed class EdgeSourceTests : IDisposable
         V1ConfigMap map = await _api.CreateAsync(Map("m", "alpha", stamp: TraceStamp.Format(operation)), cancellationToken: Ct);
         map.Data = new Dictionary<string, string> { ["v"] = "2" };
         await _api.ReplaceAsync(map, cancellationToken: Ct);
-        await WaitUntil(() => wakes.Count == 2);
+        await Wait.Until(() => wakes.Count == 2);
 
         Assert.Equal((operation.TraceId, operation.SpanId, true), (wakes.First().Context.TraceId, wakes.First().Context.SpanId, wakes.First().Context.IsRemote));
         // The same stamp again: not that operation's change.
@@ -150,12 +141,12 @@ public sealed class EdgeSourceTests : IDisposable
             release.Wait(Ct);
         }, TimeSpan.FromMilliseconds(5)).Subscribe((_, _, _) => { });
 
-        await WaitUntil(() => Volatile.Read(ref entered) == 1);
+        await Wait.Until(() => Volatile.Read(ref entered) == 1);
         await Task.Delay(100, Ct);
         Assert.Equal(1, Volatile.Read(ref entered));
         release.Release(int.MaxValue / 2);
         // The next period is its own: nothing was queued behind the slow one.
-        await WaitUntil(() => Volatile.Read(ref entered) > 1);
+        await Wait.Until(() => Volatile.Read(ref entered) > 1);
     }
 
     [Fact]
@@ -181,10 +172,10 @@ public sealed class EdgeSourceTests : IDisposable
             await _api.CreateAsync(Map("m" + i, "alpha"), cancellationToken: Ct);
         }
         // The slow subscriber holds the relay, not the watch.
-        await WaitUntil(() => direct.Count == 3);
+        await Wait.Until(() => direct.Count == 3);
         Assert.Empty(seen);
         slow.Release(3);
-        await WaitUntil(() => seen.Count == 3);
+        await Wait.Until(() => seen.Count == 3);
 
         Assert.Equal(["m0", "m1", "m2"], seen);
         Assert.Equal(3, errors.Count);

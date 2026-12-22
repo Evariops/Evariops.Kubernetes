@@ -51,15 +51,6 @@ public sealed class CrdInstallerTests : IDisposable
     private CrdInstaller Installer(FakeLeadership? leadership = null)
         => new(_api, [Definition()], new CrdInstallerOptions { FieldManager = Manager }, leadership);
 
-    private static async Task Eventually(Func<bool> condition, string what)
-    {
-        for (int i = 0; i < 500 && !condition(); i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        Assert.True(condition(), what);
-    }
-
     /// <summary>
     /// Moves the clock by steps until the condition holds: the installer's waits are relative to when it arms them, and a
     /// timer the client arms for a request may be the one a single probe sees.
@@ -98,7 +89,7 @@ public sealed class CrdInstallerTests : IDisposable
         Task run = installer.RunAsync(stop.Token);
 
         // No CRD, not leading: nothing applied, the gate closed, the installer looking again.
-        await Eventually(() => _time.ArmedTimers > 0, "a retry armed");
+        await Wait.Until(() => _time.ArmedTimers > 0, "a retry armed");
         Assert.Equal(0, Applies());
         Assert.False(installer.Gate.IsOpen);
 
@@ -108,10 +99,10 @@ public sealed class CrdInstallerTests : IDisposable
         Assert.Equal(0, Applies());
 
         leadership.Grant();
-        await Eventually(() => Applies() == 1, "applied by the new leader");
+        await Wait.Until(() => Applies() == 1, "applied by the new leader");
         leadership.Revoke();
         leadership.Grant();
-        await Eventually(() => Applies() == 2, "applied again by the next leadership");
+        await Wait.Until(() => Applies() == 2, "applied again by the next leadership");
 
         await stop.CancelAsync();
         await run;
@@ -124,7 +115,7 @@ public sealed class CrdInstallerTests : IDisposable
         _server.Inject(FakeFault.Respond(HttpStatusCode.Forbidden, "PATCH", "customresourcedefinitions"));
         Task run = installer.RunAsync(Ct);
 
-        await Eventually(() => _time.ArmedTimers > 0, "a retry armed");
+        await Wait.Until(() => _time.ArmedTimers > 0, "a retry armed");
         Assert.False(installer.Gate.IsOpen);
         await AdvanceUntil(() => run.IsCompleted, "applied at the next try");
         await run;
@@ -147,11 +138,11 @@ public sealed class CrdInstallerTests : IDisposable
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         leadership.Grant();
         Task run = installer.RunAsync(stop.Token);
-        await Eventually(() => Applies() == 1, "applied by the first leader");
+        await Wait.Until(() => Applies() == 1, "applied by the first leader");
         for (int i = 2; i <= 50; i++)
         {
             leadership.Grant();
-            await Eventually(() => Applies() >= i, $"applied by the leadership {i}");
+            await Wait.Until(() => Applies() >= i, $"applied by the leadership {i}");
         }
         await stop.CancelAsync();
         await run;

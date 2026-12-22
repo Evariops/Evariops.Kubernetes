@@ -148,10 +148,7 @@ public sealed class BoundaryTests(ApiServers servers)
             // The finalizer's path, and the Events written meanwhile.
             await api.DeleteAsync<Alpha>(alpha.Namespace, "a", cancellationToken: Ct);
             await api.WaitForDeletionAsync<Alpha>(alpha.Namespace, "a", TimeSpan.FromSeconds(30), Ct);
-            for (int i = 0; i < 300 && (await api.ListAsync<Eventsv1Event>(alpha.Namespace, cancellationToken: Ct)).Items.Count < 2; i++)
-            {
-                await Task.Delay(100, Ct);
-            }
+            await Wait.Until(async () => (await api.ListAsync<Eventsv1Event>(alpha.Namespace, cancellationToken: Ct)).Items.Count >= 2);
         }
         finally
         {

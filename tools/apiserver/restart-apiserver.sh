@@ -9,7 +9,9 @@ export LC_ALL=C
 work=$(cd "${1:?usage: restart-apiserver.sh <workdir>}" && pwd)
 pid=$(cat "$work/kube-apiserver.pid")
 kill "$pid" 2> /dev/null || true
-for _ in $(seq 1 300); do
+# Asked to stop, it refuses new connections and lets those it has end, for up to a minute: a watch never does. Three
+# seconds of that are enough to test, then it is ended.
+for _ in $(seq 1 30); do
   kill -0 "$pid" 2> /dev/null || break
   sleep 0.1
 done

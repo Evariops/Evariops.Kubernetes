@@ -11,12 +11,13 @@ namespace Evariops.Kubernetes.Tests.Resilience;
 
 /// <summary>
 /// Every loop that runs behind an operator, before every way a request fails. The loop must not end, which would stop
-/// the process, nor spin, and must do its work once the fault is over. A loop added to the library is added here.
+/// the process, nor spin, and must do its work once the fault is over. A loop added to the library is added to one of the
+/// classes below, which run side by side.
 /// </summary>
-public sealed class FaultMatrixTests : IDisposable
+public abstract class FaultMatrix : IDisposable
 {
     /// <summary>The faults of a run, one per request: a few, so that a loop that gives up at the first is caught.</summary>
-    private const int Repeats = 3;
+    private protected const int Repeats = 3;
 
     public enum Fault
     {
@@ -42,11 +43,11 @@ public sealed class FaultMatrixTests : IDisposable
         StalledBody,
     }
 
-    private readonly FakeApiServer _server = new() { BookmarkInterval = null };
-    private readonly CapturedLog _log = new();
-    private readonly KubernetesApi _api;
+    private protected readonly FakeApiServer _server = new() { BookmarkInterval = null };
+    private protected readonly CapturedLog _log = new();
+    private protected readonly KubernetesApi _api;
 
-    public FaultMatrixTests()
+    protected FaultMatrix()
     {
         _server.Register<Gadget>();
         _api = _server.CreateClient(o => o with
@@ -63,11 +64,12 @@ public sealed class FaultMatrixTests : IDisposable
     {
         _api.Dispose();
         _server.Dispose();
+        GC.SuppressFinalize(this);
     }
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private void Inject(Fault fault, string? method, string? resource, int times = Repeats)
+    private protected void Inject(Fault fault, string? method, string? resource, int times = Repeats)
     {
         for (int i = 0; i < times; i++)
         {
@@ -85,7 +87,7 @@ public sealed class FaultMatrixTests : IDisposable
     }
 
     /// <summary>The loop runs, the faults pass, the work is done; then it stops when asked, without an exception.</summary>
-    private async Task SurvivesAsync(Func<CancellationToken, Task> loop, Func<ValueTask<bool>> done, int mostRequests = 200)
+    private protected async Task SurvivesAsync(Func<CancellationToken, Task> loop, Func<ValueTask<bool>> done, int mostRequests = 200)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         Task run = loop(stop.Token);
@@ -103,12 +105,9 @@ public sealed class FaultMatrixTests : IDisposable
         await run.WaitAsync(TimeSpan.FromSeconds(10), Ct);
     }
 
-    [Theory]
-    [MemberData(nameof(Faults))]
-    public async Task The_informer_as_it_lists_and_as_it_watches(Fault fault)
-    {
-        // Its delays are of seconds: on a clock that runs twenty times faster, its deadline of 2 s is the others' 100 ms.
-        using KubernetesApi api = _server.CreateClient(o => o with
+    /// <summary>A client on a clock that runs twenty times faster, for a loop whose delays are of seconds: its deadline of 2 s is the others' 100 ms.</summary>
+    private protected KubernetesApi Hurried()
+        => _server.CreateClient(o => o with
         {
             TimeProvider = new HurriedClock(20),
             RequestTimeout = TimeSpan.FromSeconds(2),
@@ -116,6 +115,91 @@ public sealed class FaultMatrixTests : IDisposable
             RateLimit = null,
             Log = _log,
         });
+
+    private protected static FakeLeadership Leading()
+    {
+        var leadership = new FakeLeadership();
+        leadership.Grant();
+        return leadership;
+    }
+
+    /// <summary>Every fault, so that a loop's test cannot leave one out.</summary>
+    public static TheoryData<Fault> Faults => [.. Enum.GetValues<Fault>()];
+}
+
+/// <summary>The lease, the epoch and the heartbeat before every fault.</summary>
+public sealed class CoordinationFaultTests : FaultMatrix
+{
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public async Task The_elector_as_it_takes_and_renews_its_lease(Fault fault)
+    {
+        using var elector = new LeaderElector(_api, new LeaderElectorOptions
+        {
+            LeaseName = "matrix",
+            Namespace = "ops",
+            Identity = "a",
+            LeaseDuration = TimeSpan.FromSeconds(10),
+            RetryPeriod = TimeSpan.FromMilliseconds(100),
+            ClockSkewMargin = TimeSpan.FromMilliseconds(200),
+            ExitDelay = TimeSpan.Zero,
+        });
+        Inject(fault, null, "leases");
+        int renewals = -1;
+        await SurvivesAsync(elector.RunAsync, () =>
+        {
+            int updates = _server.Writes.Count(w => w is { Resource: "leases", Verb: "update" });
+            if (renewals < 0 && elector.IsLeader)
+            {
+                // Now its renewals: three fail, the leadership stands, the next ones land.
+                Inject(fault, "PUT", "leases");
+                renewals = updates + Repeats;
+                return new(false);
+            }
+            return new(elector.IsLeader && renewals >= 0 && updates > renewals + 1);
+        });
+        Assert.Equal("stopped", elector.EndReason);
+    }
+
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public async Task The_execution_epoch(Fault fault)
+    {
+        var epoch = new ExecutionEpoch(_api, Leading(), new ExecutionEpochOptions
+        {
+            Namespace = "ops",
+            Identity = "pod-a",
+            LeasePrefix = "epoch-",
+            LabelKey = "tests.evariops.io/epoch",
+            TermAnnotation = "tests.evariops.io/term",
+            RenewInterval = TimeSpan.FromMilliseconds(20),
+        });
+        Inject(fault, null, "leases");
+        await SurvivesAsync(epoch.RunAsync, () => new(epoch.IsEstablished && _server.Writes.Count(w => w.Name == epoch.LeaseName) > Repeats), mostRequests: 1000);
+    }
+
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public async Task The_heartbeat(Fault fault)
+    {
+        var heartbeat = new LeaseHeartbeat(_api, new LeaseHeartbeatOptions { Namespace = "ops", LeaseName = "node", Holder = "agent", CallTimeout = TimeSpan.FromMilliseconds(100) });
+        await heartbeat.BeatAsync(Ct);
+        string? before = _server.Get<V1Lease>("ops", "node")!.Metadata!.ResourceVersion;
+        Inject(fault, "PATCH", "leases");
+        await SurvivesAsync(stop => heartbeat.RunAsync(TimeSpan.FromMilliseconds(20), stop),
+            () => new(_server.Get<V1Lease>("ops", "node")!.Metadata!.ResourceVersion != before), mostRequests: 1000);
+    }
+}
+
+/// <summary>The watch, the reconciliations and the Events before every fault.</summary>
+public sealed class OperatorFaultTests : FaultMatrix
+{
+    [Theory]
+    [MemberData(nameof(Faults))]
+    public async Task The_informer_as_it_lists_and_as_it_watches(Fault fault)
+    {
+        // Its delays are of seconds: on a clock that runs twenty times faster, its deadline of 2 s is the others' 100 ms.
+        using KubernetesApi api = Hurried();
         await _api.CreateAsync(Gadget.Of("shop", "a"), cancellationToken: Ct);
         Inject(fault, "GET", "gadgets");
         await using ResourceInformer<Gadget> informer = api.Informer<Gadget>(new InformerOptions { Namespace = "shop", ListMode = InformerListMode.Paginated });
@@ -134,16 +218,49 @@ public sealed class FaultMatrixTests : IDisposable
         static async Task Idle(CancellationToken stop) => await Task.Delay(Timeout.InfiniteTimeSpan, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
+    /// <summary>A controller as operators write them: a finalizer, a status, a cleanup.</summary>
+    private sealed class Whole(KubernetesApi api) : IEntityController<Gadget>, IEntityFinalizer<Gadget>
+    {
+        private readonly StatusWriter<Gadget> _status = new(api);
+
+        public string Identifier => "tests.evariops.io/whole";
+
+        public async ValueTask<ReconcileResult> ReconcileAsync(Gadget entity, ReconcileContext context)
+        {
+            Gadget next = entity.DeepCopy();
+            next.Status = new GadgetStatus { Phase = "size " + entity.Spec!.Size };
+            return (await _status.WriteAsync(entity, next, context.CancellationToken)).Outcome == StatusWrite.Conflict
+                ? ReconcileResult.Failure("the status changed meanwhile")
+                : ReconcileResult.Done;
+        }
+
+        public ValueTask<ReconcileResult> FinalizeAsync(Gadget entity, ReconcileContext context) => new(ReconcileResult.Done);
+    }
+
     [Theory]
     [MemberData(nameof(Faults))]
-    public async Task The_heartbeat(Fault fault)
+    public async Task The_entity_runtime_from_the_finalizer_to_the_cleanup(Fault fault)
     {
-        var heartbeat = new LeaseHeartbeat(_api, new LeaseHeartbeatOptions { Namespace = "ops", LeaseName = "node", Holder = "agent", CallTimeout = TimeSpan.FromMilliseconds(100) });
-        await heartbeat.BeatAsync(Ct);
-        string? before = _server.Get<V1Lease>("ops", "node")!.Metadata!.ResourceVersion;
-        Inject(fault, "PATCH", "leases");
-        await SurvivesAsync(stop => heartbeat.RunAsync(TimeSpan.FromMilliseconds(20), stop),
-            () => new(_server.Get<V1Lease>("ops", "node")!.Metadata!.ResourceVersion != before), mostRequests: 1000);
+        // Its backoff is of seconds, like the informer's.
+        using KubernetesApi api = Hurried();
+        var controller = new Whole(api);
+        await using var runtime = new EntityRuntime<Gadget>(api, controller, controller, options: new EntityRuntimeOptions { Watch = new InformerOptions { Namespace = "shop" } });
+        await _api.CreateAsync(Gadget.Of("shop", "a"), cancellationToken: Ct);
+        // A write that lands though its answer is lost is not sent again: one fault for each, not three.
+        int times = fault is Fault.LostAnswer or Fault.CutBody or Fault.StalledBody ? 1 : Repeats;
+        Inject(fault, "PATCH", "gadgets", times); // the finalizer, then the status
+        bool deleted = false;
+        await SurvivesAsync(runtime.RunAsync, async () =>
+        {
+            Gadget? stored = _server.Get<Gadget>("shop", "a");
+            if (!deleted && stored?.Status?.Phase == "size 1")
+            {
+                Inject(fault, "PATCH", "gadgets", times); // the finalizer removed
+                deleted = await _api.DeleteAsync<Gadget>("shop", "a", cancellationToken: Ct);
+                return false;
+            }
+            return deleted && stored is null;
+        });
     }
 
     [Theory]
@@ -165,7 +282,11 @@ public sealed class FaultMatrixTests : IDisposable
         });
         Assert.Contains(_log.Lines, line => line.Level == Diagnostics.KubernetesLogLevel.Warning && line.Message.Contains("could not be written", StringComparison.Ordinal));
     }
+}
 
+/// <summary>What an operator installs or asks for as it starts, before every fault.</summary>
+public sealed class InstallationFaultTests : FaultMatrix
+{
     [Theory]
     [MemberData(nameof(Faults))]
     public async Task The_crd_installer_as_it_applies(Fault fault)
@@ -218,113 +339,6 @@ public sealed class FaultMatrixTests : IDisposable
         }, mostRequests: 600);
     }
 
-    [Theory]
-    [MemberData(nameof(Faults))]
-    public async Task The_elector_as_it_takes_and_renews_its_lease(Fault fault)
-    {
-        using var elector = new LeaderElector(_api, new LeaderElectorOptions
-        {
-            LeaseName = "matrix",
-            Namespace = "ops",
-            Identity = "a",
-            LeaseDuration = TimeSpan.FromSeconds(10),
-            RetryPeriod = TimeSpan.FromMilliseconds(100),
-            ClockSkewMargin = TimeSpan.FromMilliseconds(200),
-            ExitDelay = TimeSpan.Zero,
-        });
-        Inject(fault, null, "leases");
-        int renewals = -1;
-        await SurvivesAsync(elector.RunAsync, () =>
-        {
-            int updates = _server.Writes.Count(w => w is { Resource: "leases", Verb: "update" });
-            if (renewals < 0 && elector.IsLeader)
-            {
-                // Now its renewals: three fail, the leadership stands, the next ones land.
-                Inject(fault, "PUT", "leases");
-                renewals = updates + Repeats;
-                return new(false);
-            }
-            return new(elector.IsLeader && renewals >= 0 && updates > renewals + 1);
-        });
-        Assert.Equal("stopped", elector.EndReason);
-    }
-
-    [Theory]
-    [MemberData(nameof(Faults))]
-    public async Task The_execution_epoch(Fault fault)
-    {
-        var epoch = new ExecutionEpoch(_api, Leading(), new ExecutionEpochOptions
-        {
-            Namespace = "ops",
-            Identity = "pod-a",
-            LeasePrefix = "epoch-",
-            LabelKey = "tests.evariops.io/epoch",
-            TermAnnotation = "tests.evariops.io/term",
-            RenewInterval = TimeSpan.FromMilliseconds(20),
-        });
-        Inject(fault, null, "leases");
-        await SurvivesAsync(epoch.RunAsync, () => new(epoch.IsEstablished && _server.Writes.Count(w => w.Name == epoch.LeaseName) > Repeats), mostRequests: 1000);
-    }
-
-    /// <summary>A controller as operators write them: a finalizer, a status, a cleanup.</summary>
-    private sealed class Whole(KubernetesApi api) : IEntityController<Gadget>, IEntityFinalizer<Gadget>
-    {
-        private readonly StatusWriter<Gadget> _status = new(api);
-
-        public string Identifier => "tests.evariops.io/whole";
-
-        public async ValueTask<ReconcileResult> ReconcileAsync(Gadget entity, ReconcileContext context)
-        {
-            Gadget next = entity.DeepCopy();
-            next.Status = new GadgetStatus { Phase = "size " + entity.Spec!.Size };
-            return (await _status.WriteAsync(entity, next, context.CancellationToken)).Outcome == StatusWrite.Conflict
-                ? ReconcileResult.Failure("the status changed meanwhile")
-                : ReconcileResult.Done;
-        }
-
-        public ValueTask<ReconcileResult> FinalizeAsync(Gadget entity, ReconcileContext context) => new(ReconcileResult.Done);
-    }
-
-    [Theory]
-    [MemberData(nameof(Faults))]
-    public async Task The_entity_runtime_from_the_finalizer_to_the_cleanup(Fault fault)
-    {
-        // Its backoff is of seconds, like the informer's.
-        using KubernetesApi api = _server.CreateClient(o => o with
-        {
-            TimeProvider = new HurriedClock(20),
-            RequestTimeout = TimeSpan.FromSeconds(2),
-            ReadRetries = 0,
-            RateLimit = null,
-            Log = _log,
-        });
-        var controller = new Whole(api);
-        await using var runtime = new EntityRuntime<Gadget>(api, controller, controller, options: new EntityRuntimeOptions { Watch = new InformerOptions { Namespace = "shop" } });
-        await _api.CreateAsync(Gadget.Of("shop", "a"), cancellationToken: Ct);
-        // A write that lands though its answer is lost is not sent again: one fault for each, not three.
-        int times = fault is Fault.LostAnswer or Fault.CutBody or Fault.StalledBody ? 1 : Repeats;
-        Inject(fault, "PATCH", "gadgets", times); // the finalizer, then the status
-        bool deleted = false;
-        await SurvivesAsync(runtime.RunAsync, async () =>
-        {
-            Gadget? stored = _server.Get<Gadget>("shop", "a");
-            if (!deleted && stored?.Status?.Phase == "size 1")
-            {
-                Inject(fault, "PATCH", "gadgets", times); // the finalizer removed
-                deleted = await _api.DeleteAsync<Gadget>("shop", "a", cancellationToken: Ct);
-                return false;
-            }
-            return deleted && stored is null;
-        });
-    }
-
-    private static FakeLeadership Leading()
-    {
-        var leadership = new FakeLeadership();
-        leadership.Grant();
-        return leadership;
-    }
-
     private static V1CustomResourceDefinition Definition() => new()
     {
         ApiVersion = "apiextensions.k8s.io/v1",
@@ -338,7 +352,4 @@ public sealed class FaultMatrixTests : IDisposable
             Versions = [new V1CustomResourceDefinitionVersion { Name = "v1", Served = true, Storage = true }],
         },
     };
-
-    /// <summary>Every fault, so that a loop's test cannot leave one out.</summary>
-    public static TheoryData<Fault> Faults => [.. Enum.GetValues<Fault>()];
 }

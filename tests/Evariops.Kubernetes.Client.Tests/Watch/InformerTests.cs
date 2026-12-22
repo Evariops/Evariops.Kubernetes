@@ -27,15 +27,6 @@ public sealed class InformerTests : IDisposable
     internal static V1ConfigMap Map(string name, Dictionary<string, string>? labels = null, string value = "v")
         => new() { Metadata = new V1ObjectMeta { Name = name, Namespace = "default", Labels = labels }, Data = new() { ["k"] = value } };
 
-    internal static async Task Eventually(Func<bool> condition, string what)
-    {
-        for (int i = 0; i < 500 && !condition(); i++)
-        {
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-        }
-        Assert.True(condition(), what);
-    }
-
     [Theory]
     [InlineData(InformerListMode.Streamed)]
     [InlineData(InformerListMode.Paginated)]
@@ -53,12 +44,12 @@ public sealed class InformerTests : IDisposable
         var changes = new ConcurrentQueue<string>();
         using IDisposable subscription = informer.Subscribe((in ResourceChange<V1ConfigMap> change)
             => changes.Enqueue($"{change.Kind} {change.Key.Name} {change.Previous?.Data?["k"]}>{change.Current.Data?["k"]}"));
-        await Eventually(() => changes.Count == 2, "the late subscriber gets what the cache holds");
+        await Wait.Until(() => changes.Count == 2, "the late subscriber gets what the cache holds");
 
         await _api.CreateAsync(Map("c"), cancellationToken: Ct);
         await _api.PatchAsync<V1ConfigMap>("default", "a", KubernetesPatch.FromJson(PatchType.Merge, """{"data":{"k":"w"}}"""), cancellationToken: Ct);
         await _api.DeleteAsync<V1ConfigMap>("default", "b", cancellationToken: Ct);
-        await Eventually(() => changes.Count == 5, "three changes");
+        await Wait.Until(() => changes.Count == 5, "three changes");
         string[] all = [.. changes];
         Assert.Equal(["Added c >v", "Updated a v>w", "Deleted b >v"], all[2..]);
         Assert.Equal(2, informer.Count);
@@ -97,11 +88,11 @@ public sealed class InformerTests : IDisposable
         int changes = 0;
         using IDisposable subscription = informer.Subscribe((in ResourceChange<V1ConfigMap> _) => Interlocked.Increment(ref changes));
         Assert.Equal(1, changes);
-        await Eventually(() => _server.ActiveWatches == 1, "watching");
+        await Wait.Until(() => _server.ActiveWatches == 1, "watching");
         _server.SendWatchError(); // 410: list again; the same objects at the same versions are no change
-        await Eventually(() => _server.ActiveWatches == 1, "watching again");
+        await Wait.Until(() => _server.ActiveWatches == 1, "watching again");
         await _api.CreateAsync(Map("b"), cancellationToken: Ct);
-        await Eventually(() => changes == 2, "the next real change");
+        await Wait.Until(() => changes == 2, "the next real change");
         Assert.Equal(2, changes);
     }
 
@@ -120,7 +111,7 @@ public sealed class InformerTests : IDisposable
                 deleted.Enqueue(change);
             }
         });
-        await Eventually(() => _server.ActiveWatches == 1, "watching");
+        await Wait.Until(() => _server.ActiveWatches == 1, "watching");
         // The gap: the watch drops, the object goes, and the history is compacted, so the watch cannot resume.
         _server.Compact();
         using (var other = _server.CreateClient())
@@ -129,7 +120,7 @@ public sealed class InformerTests : IDisposable
             await other.DeleteAsync<V1ConfigMap>("default", "a", cancellationToken: Ct);
             _server.Compact();
         }
-        await Eventually(() => deleted.Count == 1, "the missed deletion");
+        await Wait.Until(() => deleted.Count == 1, "the missed deletion");
         Assert.True(deleted.TryPeek(out ResourceChange<V1ConfigMap> change));
         Assert.Equal("a", change.Key.Name);
         Assert.Equal("last", change.Current.Data?["k"]);
@@ -147,7 +138,7 @@ public sealed class InformerTests : IDisposable
         using IDisposable good = informer.Subscribe((in ResourceChange<V1ConfigMap> _) => Interlocked.Increment(ref seen));
         await _api.CreateAsync(Map("a"), cancellationToken: Ct);
         await _api.CreateAsync(Map("b"), cancellationToken: Ct);
-        await Eventually(() => seen == 2 && informer.Count == 2, "the good subscriber and the cache go on");
+        await Wait.Until(() => seen == 2 && informer.Count == 2, "the good subscriber and the cache go on");
     }
 
     [Fact]
@@ -160,10 +151,10 @@ public sealed class InformerTests : IDisposable
         Assert.Single(informer.GetByIndex("tier", "web"));
         await _api.CreateAsync(Map("b", new() { ["tier"] = "web" }), cancellationToken: Ct);
         await _api.PatchAsync<V1ConfigMap>("default", "a", KubernetesPatch.FromJson(PatchType.Merge, """{"metadata":{"labels":{"tier":"db"}}}"""), cancellationToken: Ct);
-        await Eventually(() => informer.GetByIndex("tier", "db").Count == 1, "a moved to db");
+        await Wait.Until(() => informer.GetByIndex("tier", "db").Count == 1, "a moved to db");
         Assert.Equal("b", Assert.Single(informer.GetByIndex("tier", "web")).Metadata!.Name);
         await _api.DeleteAsync<V1ConfigMap>("default", "b", cancellationToken: Ct);
-        await Eventually(() => informer.GetByIndex("tier", "web").Count == 0, "b gone from the index");
+        await Wait.Until(() => informer.GetByIndex("tier", "web").Count == 0, "b gone from the index");
         Assert.Throws<KeyNotFoundException>(() => informer.GetByIndex("nope", "x"));
     }
 
@@ -173,21 +164,22 @@ public sealed class InformerTests : IDisposable
         ResourceInformer<V1ConfigMap> first = _api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", LabelSelector = "app=x" });
         ResourceInformer<V1ConfigMap> second = _api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", LabelSelector = "app=x" });
         ResourceInformer<V1ConfigMap> other = _api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", LabelSelector = "app=y" });
-        await Eventually(() => _server.ActiveWatches == 2, "two watches");
+        await Wait.Until(() => _server.ActiveWatches == 2, "two watches");
         await second.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
         // Released twice by its holder: the other one's share is not touched.
         await first.DisposeAsync();
         await first.DisposeAsync();
-        await Task.Delay(100, Ct);
+        _server.Seed(Map("c", new() { ["app"] = "x" }));
+        await Wait.Until(() => second.Count == 1, "the watch they shared still tells");
         Assert.Equal(2, _server.ActiveWatches);
         Assert.False(first.IsSynced);
         Assert.True(second.IsSynced);
         await Assert.ThrowsAsync<ObjectDisposedException>(() => first.WaitForSyncAsync(Ct));
         Assert.Throws<ObjectDisposedException>(() => first.Subscribe((in ResourceChange<V1ConfigMap> _) => { }));
         await second.DisposeAsync();
-        await Eventually(() => _server.ActiveWatches == 1, "the shared one stopped with its last holder");
+        await Wait.Until(() => _server.ActiveWatches == 1, "the shared one stopped with its last holder");
         await other.DisposeAsync();
-        await Eventually(() => _server.ActiveWatches == 0, "none left");
+        await Wait.Until(() => _server.ActiveWatches == 0, "none left");
         await using ResourceInformer<V1ConfigMap> again = _api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", LabelSelector = "app=x" });
         await again.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
     }
@@ -227,7 +219,7 @@ public sealed class InformerTests : IDisposable
 
         await first.DisposeAsync();
         await _api.CreateAsync(Map("b"), cancellationToken: Ct);
-        await Eventually(() => seenBySecond == 2, "the second one still hears");
+        await Wait.Until(() => seenBySecond == 2, "the second one still hears");
         Assert.Equal(1, seenByFirst);
         Assert.Single(second.GetByIndex("by", "b"));
     }
@@ -246,7 +238,7 @@ public sealed class InformerTests : IDisposable
                 Assert.True(informer.TryGet("default", "a", out V1ConfigMap? _));
             }
         }, Ct)));
-        await Eventually(() => _server.ActiveWatches == 0, "none left");
+        await Wait.Until(() => _server.ActiveWatches == 0, "none left");
     }
 
     [Fact]
@@ -273,11 +265,11 @@ public sealed class InformerTests : IDisposable
         await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
         for (int i = 0; i < 5; i++)
         {
-            await Eventually(() => _server.ActiveWatches == 1, "watching");
+            await Wait.Until(() => _server.ActiveWatches == 1, "watching");
             _server.BreakWatches();
             _server.Seed(Map("m" + i));
             string name = "m" + i;
-            await Eventually(() => informer.TryGet("default", name, out _), "what changed during the cut");
+            await Wait.Until(() => informer.TryGet("default", name, out _), "what changed during the cut");
         }
         Assert.Equal(1, asked.Lists);
     }
@@ -311,7 +303,7 @@ public sealed class InformerTests : IDisposable
 
         // The CRD is installed later.
         _server.Register<Unserved>();
-        await Eventually(() => informer.IsSynced, "served now");
+        await Wait.Until(() => informer.IsSynced, "served now");
         Assert.False(informer.IsUnavailable);
         await informer.WaitForSyncAsync(Ct);
     }
@@ -327,7 +319,7 @@ public sealed class InformerTests : IDisposable
         _server.Seed(Map("a"));
         await using ResourceInformer<V1ConfigMap> informer = api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", Optional = optional });
         await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        await Eventually(() => _server.ActiveWatches == 1 && informer.IsWatching, "watching");
+        await Wait.Until(() => _server.ActiveWatches == 1 && informer.IsWatching, "watching");
 
         for (int i = 0; i < 3; i++)
         {
@@ -335,12 +327,12 @@ public sealed class InformerTests : IDisposable
         }
         _server.BreakWatches();
         _server.Seed(Map("b"));
-        await Eventually(() => informer.IsUnavailable, "refused");
+        await Wait.Until(() => informer.IsUnavailable, "refused");
         Assert.True(informer.TryGet("default", "a", out _));
         Assert.False(informer.IsWatching);
         Assert.Contains(log.Entries, l => l.Level == KubernetesLogLevel.Warning && l.Message.Contains("its cache stays as it was", StringComparison.Ordinal));
 
-        await Eventually(() => informer.TryGet("default", "b", out _), "caught up");
+        await Wait.Until(() => informer.TryGet("default", "b", out _), "caught up");
         Assert.False(informer.IsUnavailable);
         Assert.True(informer.IsWatching);
     }
@@ -395,7 +387,7 @@ public sealed class InformerTests : IDisposable
         _server.Seed(Map("b"));
         _server.Seed(Map("c", new() { ["tier"] = "web" }));
 
-        await Eventually(() => informer.Count == 3, "the cache holds the three");
+        await Wait.Until(() => informer.Count == 3, "the cache holds the three");
         Assert.Equal(["a", "c"], informer.GetByIndex("tier", "web").Select(m => m.Metadata!.Name!).Order());
         Assert.Contains(log.Entries, l => l.Level == KubernetesLogLevel.Error && l.Message.Contains("index 'tier'", StringComparison.Ordinal));
         Assert.Contains("already has an index", Assert.Throws<InvalidOperationException>(() => informer.AddIndex("tier", (_, _) => { })).Message, StringComparison.Ordinal);
@@ -438,7 +430,7 @@ public sealed class InformerTests : IDisposable
             new StringContent("""{"apiVersion":"tests.evariops.io/v1alpha1","kind":"Gadget","metadata":{"name":"g"},"spec":{"size":"large"}}""", Encoding.UTF8, "application/json"), Ct);
         Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync(Ct));
 
-        await Eventually(() => informer.Unreadable.Count == 1, "the new one does not read");
+        await Wait.Until(() => informer.Unreadable.Count == 1, "the new one does not read");
         Assert.False(informer.TryGet(null, "g", out _));
         Assert.Equal(["Added g", "Deleted g"], changes);
         Assert.Equal(1, Gauge("k8s.client.informer.unreadable"));
@@ -473,15 +465,15 @@ public sealed class InformerTests : IDisposable
         var changes = new ConcurrentQueue<string>();
         using IDisposable subscription = informer.Subscribe((in ResourceChange<Models.Gadget> change) => changes.Enqueue($"{change.Kind} {change.Key.Name}"));
         await SetAsync(api, "good", """{"spec":{"size":"huge"}}""");
-        await Eventually(() => informer.Unreadable.Count == 2, "good does not read any more");
+        await Wait.Until(() => informer.Unreadable.Count == 2, "good does not read any more");
         Assert.True(informer.TryGet(null, "good", out Models.Gadget? kept));
         Assert.Equal(1, kept.Spec!.Size);
 
         // Repaired, both read; an unreadable one deleted is deleted.
         await SetAsync(api, "bad", """{"spec":{"size":3}}""");
-        await Eventually(() => informer.TryGet(null, "bad", out Models.Gadget? bad) && bad.Spec!.Size == 3, "bad reads");
+        await Wait.Until(() => informer.TryGet(null, "bad", out Models.Gadget? bad) && bad.Spec!.Size == 3, "bad reads");
         await api.DeleteAsync<PartialObjectMetadata<Models.Gadget>>(null, "good", cancellationToken: Ct);
-        await Eventually(() => !informer.TryGet(null, "good", out _), "good is gone");
+        await Wait.Until(() => !informer.TryGet(null, "good", out _), "good is gone");
         Assert.Empty(informer.Unreadable);
         Assert.Equal(["Added good", "Added bad", "Deleted good"], changes);
     }
@@ -497,7 +489,7 @@ public sealed class InformerTests : IDisposable
         using KubernetesApi api = _server.CreateClient(o => o with { TimeProvider = TimeProvider.System, ReadRetries = 0 });
         await using ResourceInformer<V1ConfigMap> informer = api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default" });
         await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        await Eventually(() => _server.ActiveWatches == 1, "watching");
+        await Wait.Until(() => _server.ActiveWatches == 1, "watching");
         var changes = new ConcurrentQueue<string>();
         using IDisposable subscription = informer.Subscribe((in ResourceChange<V1ConfigMap> change)
             => changes.Enqueue($"{change.Kind} {change.Current.Data!["k"]} {change.IsMissedDeletion}"));
@@ -509,7 +501,7 @@ public sealed class InformerTests : IDisposable
         await admin.CreateAsync(Map("a", value: "second"), cancellationToken: Ct);
         _server.Compact(); // the events of the gap are gone: only a list tells
 
-        await Eventually(() => changes.Count == 3, "the gap told");
+        await Wait.Until(() => changes.Count == 3, "the gap told");
         Assert.Equal(["Added first False", "Deleted first True", "Added second False"], changes);
     }
 
@@ -519,9 +511,9 @@ public sealed class InformerTests : IDisposable
         KubernetesApi api = _server.CreateClient(o => o with { TimeProvider = TimeProvider.System });
         ResourceInformer<V1ConfigMap> informer = api.Informer<V1ConfigMap>();
         await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        await Eventually(() => _server.ActiveWatches == 1, "watching");
+        await Wait.Until(() => _server.ActiveWatches == 1, "watching");
         api.Dispose();
-        await Eventually(() => _server.ActiveWatches == 0, "stopped with its client");
+        await Wait.Until(() => _server.ActiveWatches == 0, "stopped with its client");
     }
 
     [Fact]
@@ -578,7 +570,7 @@ public sealed class ScriptedInformerTests
         using KubernetesApi api = server.Client();
         await using ResourceInformer<V1ConfigMap> informer = api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", ListMode = InformerListMode.Paginated });
         await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        await InformerTests.Eventually(() => informer.TryGet("default", "b", out _), "the stream read to its end");
+        await Wait.Until(() => informer.TryGet("default", "b", out _), "the stream read to its end");
         Assert.True(informer.TryGet("default", "a", out V1ConfigMap? a));
         Assert.Equal("new", a.Data!["k"]);
         Assert.Equal("12", informer.ResourceVersion);
@@ -608,10 +600,10 @@ public sealed class ScriptedInformerTests
         using KubernetesApi api = server.Client(clock);
         await using ResourceInformer<V1ConfigMap> informer = api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", ListMode = InformerListMode.Paginated });
         await informer.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        await InformerTests.Eventually(() => informer.Count == 1, "the first watch's event");
+        await Wait.Until(() => informer.Count == 1, "the first watch's event");
         Assert.Equal(1, server.Watches);
         clock.Advance(TimeSpan.FromMinutes(3)); // three bookmark intervals without a byte
-        await InformerTests.Eventually(() => server.Watches == 2, "a second watch");
+        await Wait.Until(() => server.Watches == 2, "a second watch");
         Assert.EndsWith("resourceVersion=11&allowWatchBookmarks=true", server.LastWatch[..server.LastWatch.IndexOf("&timeoutSeconds", StringComparison.Ordinal)], StringComparison.Ordinal);
         Assert.Equal(1, server.Lists);
     }
@@ -638,7 +630,7 @@ public sealed class ScriptedInformerTests
         var server = new ScriptedServer(List("10", "10", "never"), [first]) { NextList = List("7", "5", "restored"), NextWatch = [] };
         using KubernetesApi api = server.Client();
         await using ResourceInformer<V1ConfigMap> informer = api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "default", ListMode = InformerListMode.Paginated });
-        await InformerTests.Eventually(() => informer.TryGet("default", "a", out V1ConfigMap? a) && a.Data!["k"] == "restored", "the restored state");
+        await Wait.Until(() => informer.TryGet("default", "a", out V1ConfigMap? a) && a.Data!["k"] == "restored", "the restored state");
         Assert.Equal("7", informer.ResourceVersion);
     }
 

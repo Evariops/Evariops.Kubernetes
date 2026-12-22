@@ -64,13 +64,22 @@ public sealed class OwnershipTests : IAsyncDisposable
         return shape is null ? child : shape(child);
     }
 
-    private static async Task Eventually(Func<bool> condition, string what)
+    /// <summary>
+    /// The runtime was told of a child as it was written, whether it did something of it or not: a subscription taken
+    /// after its own, on the same watch, is told after it.
+    /// </summary>
+    private async Task ToldAsync<T>(T child) where T : class, IKubernetesResource<T>
     {
-        for (int i = 0; i < 500 && !condition(); i++)
+        await using ResourceInformer<T> informer = _api.Informer<T>(new InformerOptions { Namespace = Ns });
+        bool told = false;
+        using IDisposable subscription = informer.Subscribe((in ResourceChange<T> change) =>
         {
-            await Task.Delay(10, Ct);
-        }
-        Assert.True(condition(), what);
+            if (change.Current.Metadata!.ResourceVersion == child.Metadata!.ResourceVersion)
+            {
+                Volatile.Write(ref told, true);
+            }
+        });
+        await Wait.Until(() => Volatile.Read(ref told), "the child's last version, on the watch");
     }
 
     [Fact]
@@ -79,16 +88,16 @@ public sealed class OwnershipTests : IAsyncDisposable
         (ReconcileDriver<Gadget> driver, Gadget parent) = await StartAsync(r => r.Owns<V1ConfigMap>(new OwnsOptions { Watch = new InformerOptions { Namespace = Ns } }));
 
         V1ConfigMap child = await _api.CreateAsync(Child("child", parent), cancellationToken: Ct);
-        await Eventually(() => driver.Runtime.Queue.Depth == 1, "the parent queued by the child's creation");
+        await Wait.Until(() => driver.Runtime.Queue.Depth == 1, "the parent queued by the child's creation");
         await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
 
         child.Data!["k"] = "w";
         await _api.ReplaceAsync(child, cancellationToken: Ct);
-        await Eventually(() => driver.Runtime.Queue.Depth == 1, "the parent queued by the child's change");
+        await Wait.Until(() => driver.Runtime.Queue.Depth == 1, "the parent queued by the child's change");
         await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
 
         await _api.DeleteAsync<V1ConfigMap>(Ns, "child", cancellationToken: Ct);
-        await Eventually(() => driver.Runtime.Queue.Depth == 1, "the parent queued by the child's deletion");
+        await Wait.Until(() => driver.Runtime.Queue.Depth == 1, "the parent queued by the child's deletion");
         await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
         Assert.Equal(3, _controller.Passes);
     }
@@ -102,18 +111,18 @@ public sealed class OwnershipTests : IAsyncDisposable
         V1ConfigMap child = Child("child", parent);
         child.Metadata!.Generation = 1; // a child whose changes its generation counts: an owner is not one of them
         child = await _api.CreateAsync(child, cancellationToken: Ct);
-        await Eventually(() => driver.Runtime.Queue.Depth == 2, "both parents known");
+        await Wait.Until(() => driver.Runtime.Queue.Depth == 2, "both parents known");
         await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
 
         child.Metadata!.OwnerReferences = null;
         OwnerReferences.SetController(child, other);
         child = await _api.ReplaceAsync(child, cancellationToken: Ct);
-        await Eventually(() => driver.Runtime.Queue.Depth == 2, "the loser and the taker queued");
+        await Wait.Until(() => driver.Runtime.Queue.Depth == 2, "the loser and the taker queued");
         await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
 
         child.Metadata!.OwnerReferences = null;
         await _api.ReplaceAsync(child, cancellationToken: Ct);
-        await Eventually(() => driver.Runtime.Queue.Depth == 1, "the loser queued, for a child nobody owns now");
+        await Wait.Until(() => driver.Runtime.Queue.Depth == 1, "the loser queued, for a child nobody owns now");
     }
 
     [Fact]
@@ -125,8 +134,8 @@ public sealed class OwnershipTests : IAsyncDisposable
         IProbe ready = runtime.ReadinessProbe();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         Task run = runtime.RunAsync(stop.Token);
-        await EventuallyAsync(async () => (await ready.CheckAsync(Ct)).Status == ProbeStatus.Healthy, "ready");
-        await Eventually(() => _server.ActiveWatches == 2, "both watches");
+        await Wait.Until(async () => (await ready.CheckAsync(Ct)).Status == ProbeStatus.Healthy, "ready");
+        await Wait.Until(() => _server.ActiveWatches == 2, "both watches");
 
         for (int i = 0; i < 4; i++)
         {
@@ -134,34 +143,21 @@ public sealed class OwnershipTests : IAsyncDisposable
         }
         _server.BreakWatches();
         string said = "";
-        await EventuallyAsync(async () =>
+        await Wait.Until(async () =>
         {
             ProbeResult result = await ready.CheckAsync(Ct);
             said = result.Description;
             return result.Status == ProbeStatus.Degraded && said.Contains("the owned configmaps is refused", StringComparison.Ordinal);
         }, "degraded: " + said);
-        await EventuallyAsync(async () => (await ready.CheckAsync(Ct)).Status == ProbeStatus.Healthy, "ready again");
+        await Wait.Until(async () => (await ready.CheckAsync(Ct)).Status == ProbeStatus.Healthy, "ready again");
 
         // Its parent hears its children again.
         Gadget parent = await _api.CreateAsync(Gadget.Of(Ns, "parent"), cancellationToken: Ct);
-        await Eventually(() => _controller.Passes == 1, "the parent's first pass");
+        await Wait.Until(() => _controller.Passes == 1, "the parent's first pass");
         await _api.CreateAsync(Child("child", parent), cancellationToken: Ct);
-        await Eventually(() => _controller.Passes == 2, "the pass of the child's creation");
+        await Wait.Until(() => _controller.Passes == 2, "the pass of the child's creation");
         await stop.CancelAsync();
         await run;
-    }
-
-    private static async Task EventuallyAsync(Func<Task<bool>> condition, string what)
-    {
-        for (int i = 0; i < 1000; i++)
-        {
-            if (await condition())
-            {
-                return;
-            }
-            await Task.Delay(10, Ct);
-        }
-        Assert.Fail(what);
     }
 
     [Fact]
@@ -174,8 +170,7 @@ public sealed class OwnershipTests : IAsyncDisposable
             return c;
         });
 
-        await _api.CreateAsync(orphan, cancellationToken: Ct);
-        await Task.Delay(200, Ct);
+        await ToldAsync(await _api.CreateAsync(orphan, cancellationToken: Ct));
 
         Assert.Equal(0, driver.Runtime.Queue.Depth);
     }
@@ -201,7 +196,7 @@ public sealed class OwnershipTests : IAsyncDisposable
             Data = new() { ["key"] = [1, 2, 3] },
         }, cancellationToken: Ct);
 
-        await Eventually(() => driver.Runtime.Queue.Depth == 1, "the parent queued by its key Secret");
+        await Wait.Until(() => driver.Runtime.Queue.Depth == 1, "the parent queued by its key Secret");
     }
 
     [Fact]
@@ -211,17 +206,17 @@ public sealed class OwnershipTests : IAsyncDisposable
         var pod = new V1Pod { Metadata = new V1ObjectMeta { Name = "db-0", Namespace = Ns }, Spec = new V1PodSpec { Containers = [new V1Container { Name = "db", Image = "db" }] } };
         OwnerReferences.SetController(pod, parent);
         pod = await _api.CreateAsync(pod, cancellationToken: Ct);
-        await Eventually(() => driver.Runtime.Queue.Depth == 1, "the parent queued by the pod's creation");
+        await Wait.Until(() => driver.Runtime.Queue.Depth == 1, "the parent queued by the pod's creation");
         await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
 
         pod.Status = new V1PodStatus { PodIP = "10.0.0.9" };
         pod = await _api.ReplaceStatusAsync(pod, cancellationToken: Ct);
-        await Task.Delay(200, Ct);
+        await ToldAsync(pod);
         Assert.Equal(0, driver.Runtime.Queue.Depth);
 
         pod.Status!.Conditions = [new V1PodCondition { Type = "Ready", Status = "True" }];
         await _api.ReplaceStatusAsync(pod, cancellationToken: Ct);
-        await Eventually(() => driver.Runtime.Queue.Depth == 1, "the parent queued by the pod's readiness");
+        await Wait.Until(() => driver.Runtime.Queue.Depth == 1, "the parent queued by the pod's readiness");
     }
 
     [Fact]

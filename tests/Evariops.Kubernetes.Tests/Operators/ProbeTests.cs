@@ -71,11 +71,7 @@ public sealed class ProbeTests : IDisposable
         Assert.Contains("silent", silent.Description, StringComparison.Ordinal);
 
         await _api.CreateAsync(Gadget.Of("shop", "a"), cancellationToken: Ct);
-        for (int i = 0; i < 500 && (await probe.CheckAsync(Ct)).Status != ProbeStatus.Healthy; i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        Assert.Equal(ProbeStatus.Healthy, (await probe.CheckAsync(Ct)).Status);
+        await Wait.Until(async () => (await probe.CheckAsync(Ct)).Status == ProbeStatus.Healthy);
     }
 
     [Fact]
@@ -88,10 +84,7 @@ public sealed class ProbeTests : IDisposable
         }
         await using ResourceInformer<Gadget> optional = api.Informer<Gadget>(new InformerOptions { Namespace = "shop", Optional = true });
         await using ResourceInformer<Gadget> needed = api.Informer<Gadget>(new InformerOptions { Namespace = "shop" });
-        for (int i = 0; i < 500 && !needed.IsUnavailable; i++)
-        {
-            await Task.Delay(5, Ct);
-        }
+        await Wait.Until(() => needed.IsUnavailable);
         Assert.Equal(ProbeStatus.Unhealthy, (await Probes.Informer("needed", () => needed).CheckAsync(Ct)).Status);
         Assert.Equal(ProbeStatus.Degraded, (await Probes.Informer("optional", () => optional).CheckAsync(Ct)).Status);
         await needed.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
@@ -99,10 +92,7 @@ public sealed class ProbeTests : IDisposable
 
         await api.CreateAsync(Gadget.Of("shop", "bad"), cancellationToken: Ct);
         await api.PatchAsync<PartialObjectMetadata<Gadget>>("shop", "bad", KubernetesPatch.FromJson(PatchType.Merge, """{"spec":{"size":"large"}}"""), cancellationToken: Ct);
-        for (int i = 0; i < 500 && needed.Unreadable.Count == 0; i++)
-        {
-            await Task.Delay(5, Ct);
-        }
+        await Wait.Until(() => needed.Unreadable.Count > 0);
         ProbeResult unread = await Probes.Informer("needed", () => needed).CheckAsync(Ct);
         Assert.Equal(ProbeStatus.Degraded, unread.Status);
         Assert.Contains("1 gadgets do not read (shop/bad", unread.Description, StringComparison.Ordinal);
@@ -206,10 +196,7 @@ public sealed class ProbeTests : IDisposable
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         Task run = runtime.RunAsync(stop.Token);
         await _api.CreateAsync(new Gadget { Metadata = new() { Name = "a", Namespace = "shop" } }, cancellationToken: Ct);
-        for (int i = 0; i < 500 && runtime.Queue.Depth == 0; i++)
-        {
-            await Task.Delay(10, Ct);
-        }
+        await Wait.Until(() => runtime.Queue.Depth > 0);
         _time.Advance(TimeSpan.FromSeconds(30));
         Assert.DoesNotContain("k8s.operator.reconcile.since_success", Read().Keys);
 
@@ -219,11 +206,7 @@ public sealed class ProbeTests : IDisposable
         Assert.Equal((40, 40), (Read()["k8s.operator.reconcile.oldest"], gauges["k8s.operator.reconcile.since_success"]));
 
         controller.Release.Release(100);
-        for (int i = 0; i < 500 && runtime.Queue.InFlight != 0; i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        await Task.Delay(50, Ct);
+        await Wait.Until(() => (Read()["k8s.operator.reconcile.oldest"], gauges["k8s.operator.reconcile.since_success"]) == (0, 0));
         _time.Advance(TimeSpan.FromSeconds(5));
         Assert.Equal((0, 5), (Read()["k8s.operator.reconcile.oldest"], gauges["k8s.operator.reconcile.since_success"]));
 
@@ -266,11 +249,7 @@ public sealed class ProbeTests : IDisposable
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         Task run = runtime.RunAsync(stop.Token);
         Task runOther = other.RunAsync(stop.Token);
-        for (int i = 0; i < 500 && (await readiness.CheckAsync(Ct)).Status != ProbeStatus.Healthy; i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        Assert.Equal(ProbeStatus.Healthy, (await readiness.CheckAsync(Ct)).Status);
+        await Wait.Until(async () => (await readiness.CheckAsync(Ct)).Status == ProbeStatus.Healthy);
         listener.RecordObservableInstruments();
         Assert.Single(depths, d => d.Kind == "Gadget");
 

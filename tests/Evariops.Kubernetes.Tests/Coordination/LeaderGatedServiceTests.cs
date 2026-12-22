@@ -34,15 +34,6 @@ public sealed class LeaderGatedServiceTests
         }
     }
 
-    private static async Task WaitUntil(Func<bool> condition)
-    {
-        for (int i = 0; i < 500 && !condition(); i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        Assert.True(condition());
-    }
-
     [Fact]
     public async Task The_loop_runs_under_each_leadership_and_stops_when_it_ends()
     {
@@ -54,12 +45,12 @@ public sealed class LeaderGatedServiceTests
         Assert.Empty(sweeper.Terms);
 
         LeadershipTerm first = leadership.Grant();
-        await WaitUntil(() => sweeper.Terms.Count == 1);
+        await Wait.Until(() => sweeper.Terms.Count == 1);
         Assert.NotNull(sweeper.Scope);
         leadership.Revoke();
-        await WaitUntil(() => sweeper.Ended.Count == 1 && sweeper.Scope is null);
+        await Wait.Until(() => sweeper.Ended.Count == 1 && sweeper.Scope is null);
         LeadershipTerm second = leadership.Grant();
-        await WaitUntil(() => sweeper.Terms.Count == 2);
+        await Wait.Until(() => sweeper.Terms.Count == 2);
 
         Assert.Equal([first, second], sweeper.Terms);
         await stop.CancelAsync();
@@ -76,11 +67,11 @@ public sealed class LeaderGatedServiceTests
         Task run = sweeper.RunAsync(stop.Token);
 
         leadership.Grant();
-        await WaitUntil(() => sweeper.Terms.Count == 1);
+        await Wait.Until(() => sweeper.Terms.Count == 1);
         await Task.Delay(50, Ct);
         Assert.Single(sweeper.Terms);
         leadership.Grant();
-        await WaitUntil(() => sweeper.Terms.Count == 2);
+        await Wait.Until(() => sweeper.Terms.Count == 2);
 
         await stop.CancelAsync();
         await run;
@@ -105,11 +96,11 @@ public sealed class LeaderGatedServiceTests
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         Task run = sweeper.RunAsync(stop.Token);
         Task electing = elector.RunAsync(stop.Token);
-        await WaitUntil(() => sweeper.Terms.Count == 1);
+        await Wait.Until(() => sweeper.Terms.Count == 1);
 
         await api.DeleteAsync<Evariops.Kubernetes.Models.V1Lease>("ops", "sweeper", cancellationToken: Ct);
         await Assert.ThrowsAsync<LeadershipLostException>(() => electing);
-        await WaitUntil(() => sweeper.Ended.Count == 1);
+        await Wait.Until(() => sweeper.Ended.Count == 1);
         await Task.Delay(300, Ct);
 
         // An elector leads once: the loop ran once, and neither ended nor span.
@@ -129,7 +120,7 @@ public sealed class LeaderGatedServiceTests
         Assert.Equal((ProbeStatus.Healthy, "sweeper-heartbeat"), ((await probe.CheckAsync(Ct)).Status, probe.Name));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         Task run = sweeper.RunAsync(stop.Token);
-        await WaitUntil(() => sweeper.Terms.Count == 1);
+        await Wait.Until(() => sweeper.Terms.Count == 1);
 
         Assert.Null(Assert.Single(sweeper.Terms));
         time.Advance(TimeSpan.FromSeconds(31));
