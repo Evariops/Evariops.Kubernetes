@@ -111,4 +111,21 @@ public sealed class SpecialTypeTests
         Assert.Equal("""{"f:metadata":{"f:labels":{".":{},"f:app":{}}}}""", holder.FieldsV1!.ToString());
         Json.AssertEquivalent("""{"fieldsType":"FieldsV1","fieldsV1":{"f:metadata":{"f:labels":{".":{},"f:app":{}}}},"manager":"m"}""", Json.Write(holder));
     }
+
+    // What the API server holds is the value, not its text: the first migration compared the two.
+    [Theory]
+    [InlineData("""{"b":1,"a":{"x":[true,null]},"c":"é"}""", null)]
+    [InlineData("9007199254740993", null)]
+    [InlineData("18446744073709551615", null)]
+    [InlineData("1.0", null)]
+    [InlineData("1.50", "1.5")]
+    [InlineData(""" { "a" : "\u00e9\/" } """, """{"a":"é/"}""")]
+    public void A_raw_value_read_is_the_same_value_in_its_order(string json, string? written)
+    {
+        RawJson value = Json.Read<RawJson>(json);
+
+        Assert.Equal(written ?? json, value.ToString());
+        Assert.Equal(value, Json.Read<RawJson>(value.ToString()));
+        Assert.Equal(json, RawJson.Parse(json).ToString());
+    }
 }
