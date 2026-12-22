@@ -126,3 +126,71 @@
   variante `watch-trickle`, un événement par `ReadAsync`. Le seuil en octets (10 %) peut descendre à 1 % : le commentaire `:25-26` dit
   lui-même qu'ils sont exacts à 0,2 %.
 
+### TOU-8 — Les samples publient avec tous les réglages AOT par défaut : 7 % de binaire de trop, et rien n'est dit du choix
+- **Où** : `samples/AotOperator/AotOperator.csproj:10-20`, `samples/AotAgent/AotAgent.csproj:9-16` (`PublishAot`,
+  `InvariantGlobalization`, `JsonSerializerIsReflectionEnabledByDefault`, et c'est tout)
+- **Gravité** : moyenne     **Chemin** : froid (taille, démarrage), mais recopié par chaque utilisateur
+- **Preuve** : mesuré, une publication `net11.0` `linux-x64` à la fois
+
+  | Réglage | `AotOperator` | `AotAgent` |
+  |---|--:|--:|
+  | défaut | 18 210 688 | 12 702 136 |
+  | `StackTraceSupport=false` | 16 891 664 (**−7,2 %**) | |
+  | `OptimizationPreference=Size` | 17 851 840 (−2,0 %) | 12 432 120 (−2,1 %) |
+  | `OptimizationPreference=Speed` | 19 231 760 (+5,6 %) | 13 455 928 (+5,9 %) |
+  | `IlcInstructionSet=x86-64-v3` | 18 292 512 (+0,4 %) | |
+  | code async du runtime (TOU-15) | à venir | 12 295 688 (**−3,2 %**) |
+
+- **Coût actuel** : `EventSourceSupport` est actif (le SDK Web l'impose : `--feature:System.Diagnostics.Tracing.EventSource.IsSupported=true`
+  dans le `.ilc.rsp`), les messages du framework sont embarqués (`UseSystemResourceKeys=false`).
+- **Proposition** : écrire le choix dans le `.csproj` du sample, chaque ligne avec sa raison :
+  ```xml
+  <!-- AVX2 partout où tourne Kubernetes en x64 depuis 2015 ; Arm64 garde son défaut. -->
+  <IlcInstructionSet Condition="'$(RuntimeIdentifier)' == 'linux-x64'">x86-64-v3</IlcInstructionSet>
+  <OptimizationPreference>Speed</OptimizationPreference>   <!-- agent à fort débit ; ne rien mettre pour un opérateur -->
+  ```
+  `x86-64-v3` ne coûte que 0,4 % et ouvre à SimdJson et à `SearchValues` les chemins 256 bits sans test à l'exécution ; il fait échouer
+  le démarrage sur un processeur plus ancien, à dire. `StackTraceSupport=false` est à **refuser** ici : un opérateur dont les journaux
+  n'ont plus de noms de méthodes ne se dépanne plus. Le gain de temps de `Speed` et de `v3` n'est pas mesuré.
+
+### TOU-9 — Le contrôleur d'exemple applique son ConfigMap à chaque passe, et s'en réveille
+- **Où** : `samples/AotOperator/GreetingController.cs:38`, et le même code dans `docs/guide.md` (« An operator, per entity »)
+- **Gravité** : moyenne     **Chemin** : chaud (par passe)
+- **Preuve** : mesuré par le dépôt lui-même (`docs/performance.md`, « An operator's own write comes back ») : 3 requêtes par changement au
+  lieu de 2, ~9 700 B pour une passe qui ne change rien ; ~7 changements par seconde au débit par défaut de 20 requêtes/s. Au
+  démarrage : une requête par objet, même si rien n'a changé (150 objets : ~7 s d'application inutile).
+- **Coût actuel** : le modèle par niveau est à garder, pas l'écriture aveugle. Un opérateur de 5 000 objets met 4 min à se remettre d'un
+  redémarrage sans avoir rien à faire.
+- **Proposition** : le sample a déjà la trace qu'il faut, `Owns<PartialObjectMetadata<V1ConfigMap>>()` (`Program.cs:37`). Poser sur
+  l'enfant une annotation d'empreinte de l'état voulu et ne pas appliquer si l'enfant en cache la porte :
+  ```csharp
+  string wanted = Convert.ToHexStringLower(XxHash128Or(SHA256.HashData(Encoding.UTF8.GetBytes(data))));
+  if (children.TryGet(ns, name, out var child) && child.Metadata?.Annotations?.GetValueOrDefault(HashKey) == wanted) { /* rien */ }
+  else await context.Api.ApplyAsync(map, FieldManager, force: true, cancellationToken: ct);
+  ```
+  Limite à écrire : une modification de `data` par un tiers, qui laisse l'annotation, n'est réparée qu'à la resynchronisation, sauf à
+  mettre `Owns<V1ConfigMap>()` et à comparer les données. C'est ce que fait déjà le `Copier` du guide. L'observation du roster
+  (`GreetingRoster.cs:57`, un `GET` par passe, plus une liste triée de tous les noms à chaque événement du namespace) mérite le même cache.
+
+### TOU-10 — Chaque job `test` compile la solution entière pour les deux cadres et n'en teste qu'un
+- **Où** : `.github/workflows/ci.yml:178-179` (`dotnet build Evariops.Kubernetes.slnx`), matrice `net10.0`/`net11.0` ; `:239-240`
+- **Gravité** : moyenne     **Chemin** : froid (CI)
+- **Preuve** : mesuré par l'API de GitHub sur trois exécutions : `Build` 64 et 94 s (PR), 91 et 73 s (main), 70 et 69 s (release) ;
+  `Test` 34 à 50 s. Le chemin critique d'une PR (177 s) est `tests (net11.0)` : 150 s, dont **94 de compilation**.
+- **Coût actuel** : `src/` est compilé sept à huit fois par PR (deux jobs `test`, deux `aot`, `contract`, `checks`, `consume`).
+- **Proposition** : compiler ce que le job exécute :
+  ```yaml
+  run: |
+    for p in Client.Tests Tests Allocations.Tests Hosting.Tests; do
+      dotnet build tests/Evariops.Kubernetes.$p -c Release -f "$FRAMEWORK"
+    done
+  ```
+  Les samples et les autres projets restent compilés par `aot`, `contract` et `checks`. Le budget de 5 min est tenu : gain de confort.
+
+### TOU-11 — `consume` refait en entier les paquets que `checks` vient de faire
+- **Où** : `tools/packaging/consume.sh:13` (appelle `check.sh`), jobs `checks` et `consume` de `ci.yml`
+- **Gravité** : basse     **Chemin** : froid (CI)
+- **Preuve** : mesuré : 57 s de `pack` dans `checks`, 84 s dans `consume` dont le même `pack`
+- **Proposition** : `consume.sh [feed]` qui accepte un dossier de paquets, et un seul job qui enchaîne les deux. −1 min de machine par
+  PR, aucun effet sur la durée totale (les deux jobs finissent avant `tests (net11.0)`).
+

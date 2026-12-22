@@ -82,3 +82,86 @@
   Prototype complet (330 lignes, API identique) : `scratchpad/lot03/bq/WorkQueue2.cs`. Il passe le test de modèle du dépôt (`WorkQueueTests.RunModel`, 400 graines × 2 000 pas) et
   une épreuve concurrente à 8 workers avec attentes annulées (aucun recouvrement, aucune clé perdue). Contrainte ajoutée : le `ValueTask` se consomme une fois, ce que font tous les appelants.
 
+### OPE-5 — Les sondes d'âge et `Scheduled` balaient toutes les clés connues sous le verrou de la file
+- **Où** : `src/Evariops.Kubernetes/Operators/WorkQueue.cs:504-519` (`Oldest`), `:134-148` (`Scheduled`) ; appelants : `EntityRuntime.cs:645-649` (deux jauges, à chaque collecte), `Probes.cs:61,66` (chaque `/healthz`)
+- **Gravité** : moyenne     **Chemin** : tiède (collecte de métriques et sonde du kubelet), mais il arrête le chemin chaud pendant ce temps
+- **Preuve** : mesuré, `OldestWaiting` + `OldestInFlight` sur une file dont toutes les clés sont **au repos**
+
+  | Clés connues | Aujourd'hui (verrou tenu) | Prototype |
+  |--:|--:|--:|
+  | 1 000 | 9,7 µs | < 0,1 µs |
+  | 10 000 | 108 µs | 0,1 µs |
+  | 100 000 | 1 186 µs (`Scheduled` : 519 µs) | 0,1 µs |
+
+- **Coût actuel** : O(clés connues), une déréférence d'`Entry` par clé, alors que la réponse ne concerne que les clés en attente ou en vol. À 100 000 clés chaque collecte bloque
+  tous les workers et l'informer plus d'une milliseconde.
+- **Proposition** : deux listes chaînées intrusives dans `Entry`, déjà ordonnées par construction : les clés sales dans l'ordre de leur ajout (`WaitingSince` ne décroît pas) et les passes dans l'ordre
+  de leur départ. L'âge le plus grand est en tête : O(1) pour les passes, O(passes en vol) pour l'attente (sauter les clés sales dont la passe court encore). `Scheduled` devient le compte du tas (OPE-6).
+  Coût : 32 octets de pointeurs par clé, rendus par la disparition des copies de clé dans les files et le tas : 165 B par clé au repos contre 157 B aujourd'hui (mesuré, 100 000 clés).
+
+### OPE-6 — Une échéance remplacée reste dans le tas jusqu'à son heure : mémoire et travail proportionnels aux reports, pas aux clés
+- **Où** : `src/Evariops.Kubernetes/Operators/WorkQueue.cs:408-422` (`ScheduleLocked`), `:434-442` (`Fire`), `:277-290` (`Forget` laisse l'entrée du tas)
+- **Gravité** : basse (bornée par durée du `Resync` × reports par seconde ; un `RequeueAfter` de 24 h la garde 24 h)     **Chemin** : tiède
+- **Preuve** : mesuré (horloge manuelle) : 1 000 clés dont la passe réussit puis est reportée d'environ 1 s, pendant 5 min, avec un `Resync` de 5 min : **+12 288 KiB** contre +11 KiB pour un tas indexé.
+- **Coût actuel** : `PriorityQueue<TKey, long>` ne sait pas déplacer un élément. Chaque échéance plus proche en ajoute un ; l'ancienne reste avec sa clé (deux chaînes retenues), même après `Forget`. Une clé amortie
+  à une passe par seconde en laisse 300 derrière elle. Au passage, `PriorityQueue` est un tas quaternaire de tuples `(TKey, long)` de 24 octets : chaque niveau copie la clé entière.
+- **Proposition** : un tas quaternaire indexé de `(long Due, Entry Entry)` (16 octets), `Entry.HeapIndex` pour déplacer ou retirer en O(log n) (60 lignes, `SiftUp`/`HeapRemove` du prototype). Une clé a alors une échéance au plus,
+  comme le dit déjà `docs/runtime.md` ; `Fire` n'a plus à reconnaître les entrées périmées et `Forget` libère vraiment la clé.
+
+### OPE-7 — Le délai de passe coûte trois réglages de timer et une inscription par passe : l'essentiel du temps moteur d'une passe inactive
+- **Où** : `src/Evariops.Kubernetes/Internal/CallDeadline.cs:14-39` ; par passe : `EntityRuntime.cs:399,430`, `Reconciler.cs:342,386`
+- **Gravité** : moyenne     **Chemin** : chaud (chaque passe des deux modèles)
+- **Preuve** : mesuré
+
+  | | `Start` + `Stop` aujourd'hui | Délai paresseux |
+  |---|--:|--:|
+  | 1 thread, isolé | 303 ns | 169 ns |
+  | 1 worker | 358 ns | 180 ns |
+  | 4 workers sur le même jeton | 1 531 ns | 540 ns |
+
+  dont `ITimer.Change` 79 ns pièce, `UnsafeRegister` + `Dispose` 48 ns.
+- **Coût actuel** : `Stop` appelle `TryReset` (timer à l'infini), le `Start` suivant rappelle `TryReset` (timer à l'infini, encore) puis `CancelAfter` (timer à 10 min). Trois passages par le verrou d'une `TimerQueue`, plus
+  une inscription sur le jeton de la direction, **le même pour tous les workers**, retirée aussitôt. C'est ce qui se dégrade à 4 workers. Le tout pour un délai de 10 minutes qui ne sert jamais.
+- **Proposition** : ne plus désarmer. `Start` écrit l'heure de départ ; le timer, armé une fois, se déplace lui-même quand il se déclenche pendant un appel plus récent ; l'inscription reste tant que l'appelant est le même :
+  ```csharp
+  public CancellationToken Start(CancellationToken caller)
+  {
+      lock (_gate)
+      {
+          bool renewed = _source is null || !_source.TryReset();   // plus de timer dans la source : TryReset ne coûte rien
+          if (renewed) _source = new CancellationTokenSource();
+          if (renewed || caller != _caller) { _registration.Dispose(); _caller = caller; _registration = caller.UnsafeRegister(s_cancel, _source); }
+          _started = time.GetTimestamp();
+          if (!_armed) Arm(timeout);
+          return _source!.Token;
+      }
+  }
+  public void Stop() { lock (_gate) _started = 0; }
+  // Fire, sous _gate : appel fini => rien ; temps restant => Arm(reste) ; sinon la source est détachée, puis annulée hors du verrou.
+  ```
+  Prototype : `scratchpad/lot03/dl/Program.cs`, vérifié (annulé à l'heure dite, pas entre deux appels, par l'appelant, réutilisable après déclenchement). `LeaderElector` et les baux, qui changent de jeton à chaque appel,
+  gardent le comportement d'aujourd'hui. À préserver : un `TryReset` à chaque `Start`, qui purge les inscriptions laissées par l'application sur le jeton de la passe précédente.
+
+### OPE-8 — Un statut inchangé fait sérialiser puis analyser la ressource entière, spec comprise, pour hacher 330 octets
+- **Où** : `src/Evariops.Kubernetes/Operators/StatusWriter.cs:314-330` (`HashOf`), `:340-358` (`StatusHash`), `:380-455` (`Hash`, `Mix`)
+- **Gravité** : moyenne     **Chemin** : chaud (chaque passe d'un contrôleur qui publie son statut)
+- **Preuve** : mesuré, `V1Deployment`, statut de 330 B identique dans les trois cas (temps pris sur une machine chargée : seuls les ratios valent)
+
+  | Conteneurs dans le spec | JSON | `WriteAsync` inchangé | Statut seul, haché par mots de 8 octets | |
+  |--:|--:|--:|--:|--:|
+  | 1 | 1 739 B | 6,7 µs | 0,65 µs | 10× |
+  | 3 | 3 569 B | 14,7 µs | 0,63 µs | 23× |
+  | 8 | 8 Ko environ | 21,7 µs | 0,60 µs | 36× |
+
+- **Coût actuel** : proportionnel au **spec**, qui n'entre pas dans le résultat : sérialisation (45 %), analyse (30 %), puis FNV-1a octet par octet (une multiplication dépendante de la précédente par octet : 1,6 µs pour 330 B,
+  là où 8 octets par tour en demandent 0,08).
+- **Proposition** : que le générateur de ressources écrive le statut seul, et sauter l'analyse quand rien n'est exclu (le cas par défaut) : les deux côtés passent par le même sérialiseur, donc des octets égaux disent un statut égal.
+  ```csharp
+  // IKubernetesResource<T>, écrit par le générateur ; faux par défaut : la voie actuelle reste.
+  static virtual bool TryWriteStatus(T resource, IBufferWriter<byte> output) => false;
+
+  if (_excluded.Length == 0 && _others.Length == 0 && T.TryWriteStatus(resource, scratch)) return Hash8(scratch.WrittenSpan);
+  ```
+  Le hash ne quitte pas le processus (`_written`) : en changer n'a pas d'effet de compatibilité. Avec `ExcludedFromHash` ou `OthersFields`, garder le parcours, sur le document du statut seul. Seul écart de sens : un membre `null` écrit
+  explicitement compterait ; les modèles l'omettent (`WhenWritingNull`), et l'écart ne coûterait qu'une comparaison par `MergePatch.Diff`, pas une requête.
+
