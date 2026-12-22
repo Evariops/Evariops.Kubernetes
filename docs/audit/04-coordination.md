@@ -7,8 +7,7 @@
 >
 > Mesures : .NET 11, Release, transport factice synchrone sauf mention. **Les octets sont reproductibles ; les temps sont indicatifs**
 > (machine partagée, charge d'environ 20) : ne s'y fier que comme rapports. COO-3, COO-5 et le délai de COO-8 ont été appliqués à une copie du
-> dépôt, sur laquelle `Evariops.Kubernetes.Tests` passe : 496 tests, 3 ignorés, 1 échec instable qui existe aussi sans ces changements
-> (voir « Hors lot »). Les autres propositions ne sont pas implémentées.
+> dépôt ([`prototypes/coo-3-5-8.patch`](prototypes/coo-3-5-8.patch)), sur laquelle `Evariops.Kubernetes.Tests` passe : 493 réussis, 3 ignorés. Les autres propositions ne sont pas implémentées.
 
 ## Constats
 
@@ -147,10 +146,19 @@
 - **Coût actuel** : chaque appel est déjà borné par `CallTimeout`, plus court que `RequestTimeout` par défaut (5 s ou moins contre 30 s) : le délai interne
   du client est redondant. En plus, `RequestUri.Of` (496 B) et l'analyse de l'URL par `HttpRequestMessage(string)` (304 B de plus qu'avec un
   `Uri` prêt) refont 800 B et environ 1 µs à chaque battement pour une adresse constante.
-- **Proposition** : `internal KubernetesApi Bounded() => With(o => o with { RateLimit = null, RequestTimeout = Timeout.InfiniteTimeSpan })` pour ces
-  quatre types, un `CallDeadline` par `ResourceLease` (ses écritures passent déjà une à une par `_writes`), puis un `Uri` gardé par bail. Avec
-  l'`Uri`, l'électeur descendrait vers 1 490 B : **addition de mesures séparées, non vérifiée d'un bloc**. À préserver : si
-  l'utilisateur a réglé `RequestTimeout` sous `CallTimeout`, il faut prendre le plus court des deux.
+- **Proposition** : un client sans limiteur, dont le délai ne reste que s'il est le plus court, pour ces quatre types ; un `CallDeadline` par
+  `ResourceLease` (ses écritures passent déjà une à une par `_writes`) ; puis un `Uri` gardé par bail :
+  ```csharp
+  internal KubernetesApi Bounded(TimeSpan callTimeout) => With(options => options with
+  {
+      RateLimit = null,
+      RequestTimeout = options.RequestTimeout < callTimeout ? options.RequestTimeout : Timeout.InfiniteTimeSpan,
+  });
+  ```
+  Avec l'`Uri`, l'électeur descendrait vers 1 490 B : **addition de mesures séparées, non vérifiée d'un bloc**.
+- **À préserver, et vérifié à nos dépens** : le premier prototype retirait toujours le délai du client. Un client réglé plus court que `CallTimeout`
+  le perdait : `CoordinationFaultTests.The_execution_epoch` passait de 1,9 à 31 s et dépassait une fois son plafond de 20 s. D'où la condition ci-dessus, avec
+  laquelle la suite passe. Le budget du renouvellement est à revoir : il exige un écart d'au moins 0 avec `ReplaceAsync`, qui devient −192 B.
 - **Aussi** : `LeaseHeartbeat.Renewal` (`LeaseHeartbeat.cs:151`) et `ExecutionEpoch.Renewal` (`ExecutionEpoch.cs:370`) réécrivent un patch dont seul l'horodatage change ;
   le préécrire et n'en remplacer que les octets de la date économiserait le tampon et sa copie (lecture).
 

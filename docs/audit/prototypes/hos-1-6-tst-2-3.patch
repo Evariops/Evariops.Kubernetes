@@ -1,0 +1,550 @@
+diff --git a/src/Evariops.Kubernetes.Client/Informers/InformerCore.cs b/src/Evariops.Kubernetes.Client/Informers/InformerCore.cs
+index add9512..9136539 100644
+--- a/src/Evariops.Kubernetes.Client/Informers/InformerCore.cs
++++ b/src/Evariops.Kubernetes.Client/Informers/InformerCore.cs
+@@ -255,6 +255,10 @@ internal sealed class InformerCore<T> : IInformerCore, IInformerHealth
+ 
+     private async Task RunAsync(CancellationToken stop)
+     {
++        if (Options.StartAfter is { } gate)
++        {
++            await gate.WaitAsync(stop).ConfigureAwait(false);
++        }
+         while (!stop.IsCancellationRequested)
+         {
+             long started = _time.GetTimestamp();
+diff --git a/src/Evariops.Kubernetes.Client/Informers/InformerOptions.cs b/src/Evariops.Kubernetes.Client/Informers/InformerOptions.cs
+index 1f52724..2c556ba 100644
+--- a/src/Evariops.Kubernetes.Client/Informers/InformerOptions.cs
++++ b/src/Evariops.Kubernetes.Client/Informers/InformerOptions.cs
+@@ -34,6 +34,9 @@ public sealed record InformerOptions
+     /// <summary>The page size of a paginated list.</summary>
+     public int PageSize { get; init; } = 500;
+ 
++    /// <summary>PROTOTYPE: starts after this task.</summary>
++    public Task? StartAfter { get; init; }
++
+     /// <summary>
+     /// The interval at which the API server sends bookmarks (a minute). The watchdog reconnects a watch that has received
+     /// nothing for three of them, from the last version seen.
+diff --git a/src/Evariops.Kubernetes.Client/Internal/Connections.cs b/src/Evariops.Kubernetes.Client/Internal/Connections.cs
+index 22b16ea..d35f98c 100644
+--- a/src/Evariops.Kubernetes.Client/Internal/Connections.cs
++++ b/src/Evariops.Kubernetes.Client/Internal/Connections.cs
+@@ -104,7 +104,7 @@ internal sealed class Connections : IDisposable
+         };
+         if (options.Proxy is not null)
+         {
+-            handler.Proxy = new WebProxy(options.Proxy);
++            handler.Proxy = new OneProxy(options.Proxy);
+             handler.UseProxy = true;
+         }
+         var ssl = new SslClientAuthenticationOptions();
+@@ -138,3 +138,26 @@ internal sealed class Connections : IDisposable
+         return handler;
+     }
+ }
++
++/// <summary>PROTOTYPE: one proxy for every host. WebProxy holds a list of regular expressions, which roots the whole of
++/// System.Text.RegularExpressions in a Native AOT binary.</summary>
++internal sealed class OneProxy : System.Net.IWebProxy
++{
++    private readonly Uri _address;
++
++    public OneProxy(Uri address)
++    {
++        _address = address;
++        if (address.UserInfo is { Length: > 0 } user)
++        {
++            int colon = user.IndexOf(':');
++            Credentials = new System.Net.NetworkCredential(Uri.UnescapeDataString(colon < 0 ? user : user[..colon]), colon < 0 ? "" : Uri.UnescapeDataString(user[(colon + 1)..]));
++        }
++    }
++
++    public System.Net.ICredentials? Credentials { get; set; }
++
++    public Uri GetProxy(Uri destination) => _address;
++
++    public bool IsBypassed(Uri host) => false;
++}
+diff --git a/src/Evariops.Kubernetes.Client/KubernetesApi.cs b/src/Evariops.Kubernetes.Client/KubernetesApi.cs
+index c8fd079..06c8789 100644
+--- a/src/Evariops.Kubernetes.Client/KubernetesApi.cs
++++ b/src/Evariops.Kubernetes.Client/KubernetesApi.cs
+@@ -236,6 +236,14 @@ public sealed partial class KubernetesApi : IDisposable
+     }
+ 
+     /// <summary>What the API server answers on its <c>/readyz</c>, which any identity may read: in one try, throttled or not.</summary>
++    /// <summary>PROTOTYPE: the status of a list of one object, its 429 not waited for.</summary>
++    internal async ValueTask<HttpStatusCode> ListStatusAsync(string group, string version, string plural, CancellationToken cancellationToken)
++    {
++        using Response response = await SendAsync(HttpMethod.Get, _server + "/apis/" + group + "/" + version + "/" + plural + "?limit=1", null, RequestKind.Read, "GET", "raw", cancellationToken,
++            retryThrottled: false).ConfigureAwait(false);
++        return response.StatusCode;
++    }
++
+     internal async ValueTask<HttpStatusCode> ReadyzAsync(CancellationToken cancellationToken)
+     {
+         using Response response = await SendAsync(HttpMethod.Get, _server + "/readyz", null, RequestKind.Read, "GET", "raw", cancellationToken,
+diff --git a/src/Evariops.Kubernetes.Hosting/Operator.cs b/src/Evariops.Kubernetes.Hosting/Operator.cs
+index 2498140..98aa200 100644
+--- a/src/Evariops.Kubernetes.Hosting/Operator.cs
++++ b/src/Evariops.Kubernetes.Hosting/Operator.cs
+@@ -347,7 +347,9 @@ public sealed class OperatorBuilder
+     public OperatorBuilder AddInformer<T>(InformerOptions? options = null) where T : class, IKubernetesResource<T>
+     {
+         var registration = new InformerRegistration<T>();
+-        Services.AddOwn(registration, sp => sp.GetRequiredService<KubernetesApi>().Informer<T>(options));
++        Services.AddOwn(registration, sp => sp.GetRequiredService<KubernetesApi>().Informer<T>(
++            sp.GetService<CrdInstaller>() is { } installer && _state.InstalledCrd(T.Descriptor)
++                ? (options ?? new InformerOptions()) with { StartAfter = installer.Gate.WaitAsync() } : options));
+         _state.Parts.Add(registration);
+         _state.Rbac.Watches<T>();
+         return this;
+diff --git a/src/Evariops.Kubernetes.Testing/FakeApiServer.Handlers.cs b/src/Evariops.Kubernetes.Testing/FakeApiServer.Handlers.cs
+index 3b05eea..2e0593b 100644
+--- a/src/Evariops.Kubernetes.Testing/FakeApiServer.Handlers.cs
++++ b/src/Evariops.Kubernetes.Testing/FakeApiServer.Handlers.cs
+@@ -1,3 +1,4 @@
++using System.Buffers;
+ using System.Globalization;
+ using System.Net;
+ using System.Text;
+@@ -57,8 +58,8 @@ public sealed partial class FakeApiServer
+         {
+             return NotFound(descriptor, name);
+         }
+-        JsonObject body = subresource == "scale" ? ScaleOf(descriptor, stored) : (JsonObject)stored.DeepClone();
+-        return new FakeResult(HttpStatusCode.OK, body, AfterRead: new ResourceKey(ns, name));
++        JsonObject body = subresource == "scale" ? ScaleOf(descriptor, stored) : stored;
++        return new FakeResult(HttpStatusCode.OK, body, AfterRead: new ResourceKey(ns, name), Stored: subresource != "scale");
+     }
+ 
+     // As the API server answers an Accept of application/json;as=PartialObjectMetadata[List];g=meta.k8s.io;v=v1: the
+@@ -86,7 +87,7 @@ public sealed partial class FakeApiServer
+         };
+         if (!list)
+         {
+-            return result with { Body = Partial(body["metadata"]) };
++            return result with { Body = Partial(body["metadata"]), Stored = false };
+         }
+         var items = new JsonArray();
+         foreach (JsonNode? item in body["items"]!.AsArray())
+@@ -111,33 +112,38 @@ public sealed partial class FakeApiServer
+         FieldSelector fields = FieldSelector.Parse(request.QueryValue("fieldSelector"));
+         int limit = int.TryParse(request.QueryValue("limit"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int l) && l > 0 ? l : int.MaxValue;
+         string? after = request.QueryValue("continue") is { Length: > 0 } token ? Encoding.UTF8.GetString(Convert.FromBase64String(token)) : null;
++        bool partial = request.Accept is { } accept && accept.Contains("as=PartialObjectMetadata", StringComparison.Ordinal);
++        var raw = new System.Buffers.ArrayBufferWriter<byte>(partial ? 1 : 4096);
++        int count = 0;
+         string id = ResourceId(descriptor);
+         var items = new JsonArray();
+         string? last = null;
+         bool more = false;
+-        foreach ((StoreKey key, JsonObject value) in _objects)
++        StoreKey lastKey = default;
++        foreach ((StoreKey key, JsonObject value) in _objects.Range(id, request.Namespace, after is null ? null : new StoreKey(id, after.IndexOf('/') is > 0 and int slash ? after[..slash] : null, after[(after.IndexOf('/') + 1)..])))
+         {
+-            if (key.Resource != id || (request.Namespace is not null && key.Namespace != request.Namespace))
++            if (!labels.Matches(value["metadata"]?["labels"] as JsonObject) || !fields.Matches(value))
+             {
+                 continue;
+             }
+-            string position = key.Namespace + "/" + key.Name;
+-            if (after is not null && string.CompareOrdinal(position, after) <= 0)
++            if (count == limit)
+             {
+-                continue;
++                more = true;
++                break;
+             }
+-            if (!labels.Matches(value["metadata"]?["labels"] as JsonObject) || !fields.Matches(value))
++            if (partial)
+             {
+-                continue;
++                items.Add(value.DeepClone());
+             }
+-            if (items.Count == limit)
++            else
+             {
+-                more = true;
+-                break;
++                if (count > 0) raw.Write(","u8);
++                raw.Write(ObjectStore.Utf8(value));
+             }
+-            items.Add(value.DeepClone());
+-            last = position;
++            count++;
++            lastKey = key;
+         }
++        last = lastKey.Namespace + "/" + lastKey.Name;
+         var metadata = new JsonObject { ["resourceVersion"] = ResourceVersion.ToString(CultureInfo.InvariantCulture) };
+         if (more)
+         {
+@@ -150,6 +156,17 @@ public sealed partial class FakeApiServer
+             ["metadata"] = metadata,
+             ["items"] = items,
+         };
++        if (!partial)
++        {
++            list.Remove("items");
++            byte[] head = Encoding.UTF8.GetBytes(list.ToJsonString());
++            byte[] whole = new byte[head.Length - 1 + 10 + raw.WrittenCount + 2];
++            head.AsSpan(0, head.Length - 1).CopyTo(whole);
++            ",\"items\":["u8.CopyTo(whole.AsSpan(head.Length - 1));
++            raw.WrittenSpan.CopyTo(whole.AsSpan(head.Length + 9));
++            "]}"u8.CopyTo(whole.AsSpan(whole.Length - 2));
++            return new FakeResult(HttpStatusCode.OK, list, AfterList: descriptor, Raw: whole);
++        }
+         return new FakeResult(HttpStatusCode.OK, list, AfterList: descriptor);
+     }
+ 
+@@ -256,7 +273,7 @@ public sealed partial class FakeApiServer
+         EstablishLocked(descriptor, json);
+         _objects[key] = json;
+         Emit("ADDED", descriptor, key, null, json);
+-        return new FakeResult(HttpStatusCode.Created, (JsonObject)json.DeepClone());
++        return new FakeResult(HttpStatusCode.Created, json, Stored: true);
+     }
+ 
+     private FakeResult Update(ResourceDescriptor descriptor, FakeRequest request, string name)
+@@ -626,7 +643,7 @@ public sealed partial class FakeApiServer
+             {
+                 Record(verb, descriptor, request.Subresource, key.Namespace, key.Name, manager);
+             }
+-            return new FakeResult(HttpStatusCode.OK, (JsonObject)stored.DeepClone());
++            return new FakeResult(HttpStatusCode.OK, stored, Stored: true);
+         }
+         if (verb == "apply")
+         {
+@@ -653,7 +670,7 @@ public sealed partial class FakeApiServer
+         }
+         _objects[key] = next;
+         Emit("MODIFIED", descriptor, key, stored, next);
+-        return new FakeResult(HttpStatusCode.OK, (JsonObject)next.DeepClone());
++        return new FakeResult(HttpStatusCode.OK, next, Stored: true);
+     }
+ 
+     /// <summary>
+@@ -737,9 +754,10 @@ public sealed partial class FakeApiServer
+             {
+                 continue;
+             }
++            JsonObject previous = dependent;
++            dependent = (JsonObject)dependent.DeepClone();
+             var metadata = (JsonObject)dependent["metadata"]!;
+             var owners = (JsonArray)metadata["ownerReferences"]!;
+-            JsonObject previous = (JsonObject)dependent.DeepClone();
+             if (orphan)
+             {
+                 for (int i = owners.Count - 1; i >= 0; i--)
+@@ -750,6 +768,7 @@ public sealed partial class FakeApiServer
+                     }
+                 }
+                 metadata["resourceVersion"] = NextResourceVersion();
++                _objects[key] = dependent;
+                 Emit("MODIFIED", descriptor, key, previous, dependent);
+                 continue;
+             }
+@@ -766,13 +785,14 @@ public sealed partial class FakeApiServer
+                     metadata["deletionTimestamp"] = Now();
+                     metadata["deletionGracePeriodSeconds"] = 0;
+                     metadata["resourceVersion"] = NextResourceVersion();
+-                    Emit("MODIFIED", descriptor, key, previous, dependent);
++                    _objects[key] = dependent;
++                Emit("MODIFIED", descriptor, key, previous, dependent);
+                 }
+                 continue;
+             }
+             _objects.Remove(key);
+             metadata["resourceVersion"] = NextResourceVersion();
+-            Emit("DELETED", descriptor, key, dependent, dependent);
++            Emit("DELETED", descriptor, key, previous, dependent);
+             CollectLocked(dependent, orphan: false);
+         }
+     }
+@@ -839,14 +859,17 @@ public sealed partial class FakeApiServer
+             }
+             if (options["dryRun"] is JsonArray)
+             {
+-                return new FakeResult(HttpStatusCode.OK, (JsonObject)stored.DeepClone());
++                return new FakeResult(HttpStatusCode.OK, stored, Stored: true);
+             }
+         }
+         if (IsDryRun(request))
+         {
+-            return new FakeResult(HttpStatusCode.OK, (JsonObject)stored.DeepClone());
++            return new FakeResult(HttpStatusCode.OK, stored, Stored: true);
+         }
+         Record("delete", descriptor, null, request.Namespace, name, null);
++        JsonObject before = stored;
++        stored = (JsonObject)stored.DeepClone();
++        metadata = (JsonObject)stored["metadata"]!;
+         if (Finalizers(metadata).Count > 0)
+         {
+             if (metadata["deletionTimestamp"] is null)
+@@ -854,14 +877,19 @@ public sealed partial class FakeApiServer
+                 metadata["deletionTimestamp"] = Now();
+                 metadata["deletionGracePeriodSeconds"] = 0;
+                 metadata["resourceVersion"] = NextResourceVersion();
+-                Emit("MODIFIED", descriptor, key, stored, stored);
++                _objects[key] = stored;
++                Emit("MODIFIED", descriptor, key, before, stored);
++            }
++            else
++            {
++                stored = before;
+             }
+-            return new FakeResult(HttpStatusCode.OK, (JsonObject)stored.DeepClone());
++            return new FakeResult(HttpStatusCode.OK, stored, Stored: true);
+         }
+         _objects.Remove(key);
+         // The deletion is a change of its own, at a version of its own, as etcd records it.
+         metadata["resourceVersion"] = NextResourceVersion();
+-        Emit("DELETED", descriptor, key, stored, stored);
++        Emit("DELETED", descriptor, key, before, stored);
+         CollectLocked(stored, orphan: request.Body.Length > 0 && JsonNode.Parse(request.Body) is JsonObject deletion && (string?)deletion["propagationPolicy"] == "Orphan");
+         return new FakeResult(HttpStatusCode.OK, new JsonObject
+         {
+diff --git a/src/Evariops.Kubernetes.Testing/FakeApiServer.Watch.cs b/src/Evariops.Kubernetes.Testing/FakeApiServer.Watch.cs
+index 2c9556d..4ed91e8 100644
+--- a/src/Evariops.Kubernetes.Testing/FakeApiServer.Watch.cs
++++ b/src/Evariops.Kubernetes.Testing/FakeApiServer.Watch.cs
+@@ -86,7 +86,7 @@ public sealed partial class FakeApiServer
+     private void Emit(string type, ResourceDescriptor descriptor, StoreKey key, JsonObject? previous, JsonObject current)
+     {
+         long version = long.Parse((string)current["metadata"]!["resourceVersion"]!, CultureInfo.InvariantCulture);
+-        var entry = new HistoryEntry(version, key, type, (JsonObject?)previous?.DeepClone(), (JsonObject)current.DeepClone());
++        var entry = new HistoryEntry(version, key, type, previous, current);
+         _history.Add(entry);
+         foreach (FakeWatch watch in _watches)
+         {
+@@ -142,7 +142,7 @@ public sealed partial class FakeApiServer
+         if (initialEvents || string.IsNullOrEmpty(from) || from == "0")
+         {
+             // Every object first, as ADDED; a streamed list ends them with a bookmark.
+-            foreach ((StoreKey key, JsonObject value) in _objects)
++            foreach ((StoreKey key, JsonObject value) in _objects.Range(watch.Resource, watch.Namespace, null))
+             {
+                 if (key.Resource == watch.Resource && (watch.Namespace is null || key.Namespace == watch.Namespace) && watch.Matches(value))
+                 {
+@@ -292,6 +292,17 @@ public sealed partial class FakeApiServer
+             {
+                 return;
+             }
++            if (type is not ("BOOKMARK" or "ERROR") && !MetadataOnly)
++            {
++                byte[] head = Encoding.UTF8.GetBytes("{\"type\":\"" + type + "\",\"object\":");
++                byte[] state = ObjectStore.Utf8(value);
++                byte[] whole = new byte[head.Length + state.Length + 2];
++                head.CopyTo(whole, 0);
++                state.CopyTo(whole, head.Length);
++                "}\n"u8.CopyTo(whole.AsSpan(whole.Length - 2));
++                _lines.Writer.TryWrite(whole);
++                return;
++            }
+             JsonNode sent = MetadataOnly && type is not ("BOOKMARK" or "ERROR")
+                 ? new JsonObject { ["kind"] = "PartialObjectMetadata", ["apiVersion"] = "meta.k8s.io/v1", ["metadata"] = value["metadata"]?.DeepClone() }
+                 : value.DeepClone();
+diff --git a/src/Evariops.Kubernetes.Testing/FakeApiServer.cs b/src/Evariops.Kubernetes.Testing/FakeApiServer.cs
+index 99ea529..d3dd046 100644
+--- a/src/Evariops.Kubernetes.Testing/FakeApiServer.cs
++++ b/src/Evariops.Kubernetes.Testing/FakeApiServer.cs
+@@ -27,7 +27,7 @@ public sealed partial class FakeApiServer : HttpMessageHandler
+     private readonly Lock _lock = new();
+     private readonly Dictionary<string, ResourceDescriptor> _resources = new(StringComparer.Ordinal);
+     private readonly Dictionary<string, MergeSchema> _schemas = new(StringComparer.Ordinal); // of the CRDs written
+-    private readonly SortedDictionary<StoreKey, JsonObject> _objects = new();
++    private readonly ObjectStore _objects = new();
+     private readonly List<FakeWrite> _writes = [];
+     private readonly ConcurrentQueue<FakeFault> _faults = new();
+     private long _resourceVersion = 1000;
+@@ -252,15 +252,7 @@ public sealed partial class FakeApiServer : HttpMessageHandler
+         string id = ResourceId(T.Descriptor);
+         lock (_lock)
+         {
+-            int count = 0;
+-            foreach (StoreKey key in _objects.Keys)
+-            {
+-                if (key.Resource == id)
+-                {
+-                    count++;
+-                }
+-            }
+-            return count;
++            return _objects.Count(id);
+         }
+     }
+ 
+@@ -337,7 +329,7 @@ public sealed partial class FakeApiServer : HttpMessageHandler
+             Version = HttpVersion.Version20, // as the API server answers
+             Content = result.Content is { } stream
+                 ? new StreamContent(stream)
+-                : new ByteArrayContent(result.Body is null ? [] : Encoding.UTF8.GetBytes(result.Body.ToJsonString())),
++                : new ByteArrayContent(result.Raw ?? (result.Body is null ? [] : result.Stored ? ObjectStore.Utf8(result.Body) : Encoding.UTF8.GetBytes(result.Body.ToJsonString()))),
+         };
+         response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+         if (result.RetryAfter is { } retryAfter)
+@@ -363,5 +355,5 @@ public sealed partial class FakeApiServer : HttpMessageHandler
+     }
+ 
+     private static T FromJson<T>(JsonObject json) where T : class, IKubernetesResource<T>
+-        => new Formats.SimdJson.SimdJsonParser().Deserialize<T>(Encoding.UTF8.GetBytes(json.ToJsonString()))!;
++        => new Formats.SimdJson.SimdJsonParser().Deserialize<T>(ObjectStore.Utf8(json))!;
+ }
+diff --git a/src/Evariops.Kubernetes.Testing/FakeTypes.cs b/src/Evariops.Kubernetes.Testing/FakeTypes.cs
+index 34b60ad..10f23b3 100644
+--- a/src/Evariops.Kubernetes.Testing/FakeTypes.cs
++++ b/src/Evariops.Kubernetes.Testing/FakeTypes.cs
+@@ -182,7 +182,7 @@ internal readonly record struct StoreKey(string Resource, string? Namespace, str
+ }
+ 
+ internal readonly record struct FakeResult(HttpStatusCode Status, JsonObject? Body, TimeSpan? RetryAfter = null,
+-    ResourceKey? AfterRead = null, ResourceDescriptor? AfterList = null, Stream? Content = null);
++    ResourceKey? AfterRead = null, ResourceDescriptor? AfterList = null, Stream? Content = null, bool Stored = false, byte[]? Raw = null);
+ 
+ /// <summary>A request, cut into the parts of the API's paths.</summary>
+ internal sealed class FakeRequest
+diff --git a/src/Evariops.Kubernetes.Testing/ObjectStore.cs b/src/Evariops.Kubernetes.Testing/ObjectStore.cs
+new file mode 100644
+index 0000000..f5becd6
+--- /dev/null
++++ b/src/Evariops.Kubernetes.Testing/ObjectStore.cs
+@@ -0,0 +1,77 @@
++using System.Collections;
++using System.Diagnostics.CodeAnalysis;
++using System.Runtime.CompilerServices;
++using System.Text.Json;
++using System.Text.Json.Nodes;
++
++namespace Evariops.Kubernetes.Testing;
++
++/// <summary>PROTOTYPE: one sorted list per resource; a page starts by a binary search. A stored state is never modified.</summary>
++internal sealed class ObjectStore : IEnumerable<KeyValuePair<StoreKey, JsonObject>>
++{
++    private readonly SortedDictionary<string, SortedList<StoreKey, JsonObject>> _byResource = new(StringComparer.Ordinal);
++    private static readonly ConditionalWeakTable<JsonObject, byte[]> Encoded = [];
++
++    public JsonObject this[StoreKey key]
++    {
++        set
++        {
++            if (!_byResource.TryGetValue(key.Resource, out var objects))
++            {
++                _byResource[key.Resource] = objects = [];
++            }
++            objects[key] = value;
++        }
++    }
++
++    public IEnumerable<JsonObject> Values => this.Select(static p => p.Value);
++
++    public int Count(string resource) => _byResource.TryGetValue(resource, out var objects) ? objects.Count : 0;
++
++    public bool TryGetValue(StoreKey key, [NotNullWhen(true)] out JsonObject? value)
++    {
++        value = null;
++        return _byResource.TryGetValue(key.Resource, out var objects) && objects.TryGetValue(key, out value);
++    }
++
++    public bool ContainsKey(StoreKey key) => TryGetValue(key, out _);
++
++    public bool Remove(StoreKey key) => _byResource.TryGetValue(key.Resource, out var objects) && objects.Remove(key);
++
++    /// <summary>The objects of a resource, of a namespace or of all, after a key.</summary>
++    public IEnumerable<KeyValuePair<StoreKey, JsonObject>> Range(string resource, string? ns, StoreKey? after)
++    {
++        if (!_byResource.TryGetValue(resource, out var objects))
++        {
++            yield break;
++        }
++        StoreKey from = after ?? new StoreKey(resource, ns, "");
++        IList<StoreKey> keys = objects.Keys;
++        int low = 0, high = keys.Count;
++        while (low < high)
++        {
++            int middle = (low + high) >>> 1;
++            int c = keys[middle].CompareTo(from);
++            if (c < 0 || (c == 0 && after is not null)) low = middle + 1; else high = middle;
++        }
++        for (; low < objects.Count && (ns is null || keys[low].Namespace == ns); low++)
++        {
++            yield return new(keys[low], objects.Values[low]);
++        }
++    }
++
++    /// <summary>The state as UTF-8 JSON, encoded once.</summary>
++    public static byte[] Utf8(JsonObject state) => Encoded.GetValue(state, static s =>
++    {
++        var buffer = new System.Buffers.ArrayBufferWriter<byte>(1024);
++        using (var writer = new Utf8JsonWriter(buffer)) s.WriteTo(writer);
++        return buffer.WrittenSpan.ToArray();
++    });
++
++    public IEnumerator<KeyValuePair<StoreKey, JsonObject>> GetEnumerator()
++    {
++        foreach (var objects in _byResource.Values) foreach (var pair in objects) yield return pair;
++    }
++
++    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
++}
+diff --git a/src/Evariops.Kubernetes/Operators/CrdInstaller.cs b/src/Evariops.Kubernetes/Operators/CrdInstaller.cs
+index c8001f2..fc28556 100644
+--- a/src/Evariops.Kubernetes/Operators/CrdInstaller.cs
++++ b/src/Evariops.Kubernetes/Operators/CrdInstaller.cs
+@@ -1,3 +1,4 @@
++using System.Net;
+ using Evariops.Kubernetes.Coordination;
+ using Evariops.Kubernetes.Diagnostics;
+ using Evariops.Kubernetes.Models;
+@@ -109,6 +110,7 @@ public sealed class CrdInstaller
+                     {
+                         applied = true;
+                         appliedTerm = term;
++                        failures = 0;
+                     }
+                 }
+                 if (done && !Gate.IsOpen)
+@@ -116,13 +118,41 @@ public sealed class CrdInstaller
+                     done = await ServedAsync(cancellationToken).ConfigureAwait(false);
+                     if (done)
+                     {
++                        // PROTOTYPE: the first request for a new CRD may be answered 429 (Retry-After: 1) while its storage starts.
++                        foreach (V1CustomResourceDefinition definition in _definitions)
++                        {
++                            foreach (V1CustomResourceDefinitionVersion version in definition.Spec!.Versions!)
++                            {
++                                for (int i = 0; version.Served == true && i < 40; i++)
++                                {
++                                    HttpStatusCode status = await _api.ListStatusAsync(definition.Spec.Group!, version.Name!, definition.Spec.Names!.Plural!, cancellationToken).ConfigureAwait(false);
++                                    if (status != HttpStatusCode.TooManyRequests && status != HttpStatusCode.NotFound)
++                                    {
++                                        break;
++                                    }
++                                    await Task.Delay(TimeSpan.FromMilliseconds(10), _time, cancellationToken).ConfigureAwait(false);
++                                }
++                            }
++                        }
+                         Gate.Open();
+                         _log.Information($"The CRDs are served ({_definitions.Count}).");
+                     }
+                 }
+                 if (!done)
+                 {
+-                    await Task.Delay(Delay(failures++), _time, cancellationToken).ConfigureAwait(false);
++                    // Applied, not served yet: the API server establishes a CRD in some 20 ms.
++                    TimeSpan pause = applied ? TimeSpan.FromMilliseconds(Math.Min(20 << Math.Min(failures++, 6), 1000)) : Delay(failures++);
++                    if (!leading)
++                    {
++                        // Woken by the leadership: this process is then the one that applies.
++                        using var wake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
++                        await Task.WhenAny(Task.Delay(pause, _time, wake.Token), _leadership!.WaitForLeadershipAsync(wake.Token)).ConfigureAwait(false);
++                        await wake.CancelAsync().ConfigureAwait(false);
++                    }
++                    else
++                    {
++                        await Task.Delay(pause, _time, cancellationToken).ConfigureAwait(false);
++                    }
+                     continue;
+                 }
+                 failures = 0;

@@ -1,0 +1,211 @@
+diff --git a/src/Evariops.Kubernetes.Client/KubernetesApi.cs b/src/Evariops.Kubernetes.Client/KubernetesApi.cs
+index c8fd079..d37f2c5 100644
+--- a/src/Evariops.Kubernetes.Client/KubernetesApi.cs
++++ b/src/Evariops.Kubernetes.Client/KubernetesApi.cs
+@@ -105,6 +105,13 @@ public sealed partial class KubernetesApi : IDisposable
+     /// </summary>
+     internal KubernetesApi Unthrottled() => _rateLimit is null ? this : With(static options => options with { RateLimit = null });
+ 
++    /// <summary>Without rate limit, nor the client's deadline unless it is the shorter: for a caller that bounds each of its calls itself.</summary>
++    internal KubernetesApi Bounded(TimeSpan callTimeout) => With(options => options with
++    {
++        RateLimit = null,
++        RequestTimeout = options.RequestTimeout < callTimeout ? options.RequestTimeout : Timeout.InfiniteTimeSpan, // infinite is the smallest: it stays infinite
++    });
++
+     /// <summary>A client over the same connections, for the library's own use, with some options changed: a shorter deadline, no retry.</summary>
+     internal KubernetesApi With(Func<KubernetesApiOptions, KubernetesApiOptions> configure)
+     {
+diff --git a/src/Evariops.Kubernetes.Client/Models/RawJson.cs b/src/Evariops.Kubernetes.Client/Models/RawJson.cs
+index 4766347..2dba178 100644
+--- a/src/Evariops.Kubernetes.Client/Models/RawJson.cs
++++ b/src/Evariops.Kubernetes.Client/Models/RawJson.cs
+@@ -52,7 +52,7 @@ public sealed class RawJson : ISimdJsonSerializable<RawJson>, IEquatable<RawJson
+             value = null;
+             return true;
+         }
+-        var buffer = new ArrayBufferWriter<byte>();
++        using var buffer = new Internal.PooledBufferWriter(1024);
+         reader.GetElement().WriteTo(buffer);
+         reader.Skip();
+         value = new RawJson(buffer.WrittenSpan.ToArray());
+diff --git a/src/Evariops.Kubernetes/Admission/AdmissionHandler.cs b/src/Evariops.Kubernetes/Admission/AdmissionHandler.cs
+index df8fb65..1dc2b08 100644
+--- a/src/Evariops.Kubernetes/Admission/AdmissionHandler.cs
++++ b/src/Evariops.Kubernetes/Admission/AdmissionHandler.cs
+@@ -167,7 +167,8 @@ public static class AdmissionHandler
+             // Nothing to mutate (a delete): allowed as is.
+             return Write(Response(request, AdmissionVerdict.Allow(), patch: null));
+         }
+-        byte[] before = Json(JsonCodec.Deserialize<T>(raw.Utf8.Span));
++        using var before = new PooledBufferWriter(1024);
++        JsonCodec.Serialize(context.Object!, before); // before the mutator sees it: the object as the model reads it
+         T mutable = JsonCodec.Deserialize<T>(raw.Utf8.Span);
+         AdmissionVerdict verdict;
+         try
+@@ -178,7 +179,13 @@ public static class AdmissionHandler
+         {
+             verdict = Failed<T>(request, exception, log);
+         }
+-        byte[]? patch = verdict.Allowed ? JsonPatchDiff.Create(raw.Utf8.Span, before, Json(mutable)) : null;
++        byte[]? patch = null;
++        if (verdict.Allowed)
++        {
++            using var after = new PooledBufferWriter(1024);
++            JsonCodec.Serialize(mutable, after);
++            patch = JsonPatchDiff.Create(raw.Utf8.Span, before.WrittenSpan, after.WrittenSpan);
++        }
+         return Write(Response(request, verdict, patch));
+     }
+ 
+@@ -260,6 +267,9 @@ public static class AdmissionHandler
+ /// </summary>
+ internal static class JsonPatchDiff
+ {
++    [ThreadStatic]
++    private static SimdJsonParser[]? t_parsers;
++
+     /// <summary>The patch; <see langword="null"/> when nothing changed.</summary>
+     /// <param name="stored">The object as sent.</param>
+     /// <param name="before">The same, through the model.</param>
+@@ -274,7 +284,14 @@ internal static class JsonPatchDiff
+         var writer = new SimdJsonWriter(buffer);
+         writer.WriteRaw("["u8);
+         bool any = false;
+-        Diff(new SimdJsonParser().Parse(stored), new SimdJsonParser().Parse(before), new SimdJsonParser().Parse(after), "", ref writer, ref any);
++        // Three parsers: an element lasts until its parser's next parse. Out of their slots while in use.
++        SimdJsonParser[] parsers = t_parsers ?? [new SimdJsonParser(), new SimdJsonParser(), new SimdJsonParser()];
++        t_parsers = null;
++        Diff(parsers[0].Parse(stored), parsers[1].Parse(before), parsers[2].Parse(after), "", ref writer, ref any);
++        if (parsers[0].RetainedBytes + parsers[1].RetainedBytes + parsers[2].RetainedBytes <= 3L << 20)
++        {
++            t_parsers = parsers;
++        }
+         writer.WriteRaw("]"u8);
+         writer.Flush();
+         return any ? buffer.WrittenSpan.ToArray() : null;
+diff --git a/src/Evariops.Kubernetes/Coordination/ExecutionEpoch.cs b/src/Evariops.Kubernetes/Coordination/ExecutionEpoch.cs
+index 047f641..0c965b8 100644
+--- a/src/Evariops.Kubernetes/Coordination/ExecutionEpoch.cs
++++ b/src/Evariops.Kubernetes/Coordination/ExecutionEpoch.cs
+@@ -105,7 +105,7 @@ public sealed class ExecutionEpoch
+         {
+             throw new ArgumentException("An epoch's lease lasts 1 s at least, and is renewed more often than it lasts.", nameof(options));
+         }
+-        _api = api.Unthrottled(); // a lease does not wait behind the reads of a busy pass
++        _api = api.Bounded(options.CallTimeout); // a lease does not wait behind the reads of a busy pass
+         _leadership = leadership;
+         Options = options;
+         _time = api.Options.TimeProvider;
+diff --git a/src/Evariops.Kubernetes/Coordination/LeaderElector.cs b/src/Evariops.Kubernetes/Coordination/LeaderElector.cs
+index c144477..1bb9662 100644
+--- a/src/Evariops.Kubernetes/Coordination/LeaderElector.cs
++++ b/src/Evariops.Kubernetes/Coordination/LeaderElector.cs
+@@ -69,7 +69,7 @@ public sealed class LeaderElector : ILeadership, IDisposable
+                 nameof(options));
+         }
+         LeaseTiming.EnsureSafe(options.LeaseName, options.LeaseDuration, options.RenewDeadline, options.RetryPeriod, options.ExitDelay);
+-        _api = api.Unthrottled(); // a lease does not wait behind the reads of a busy pass
++        _api = api.Bounded(Clamp(options.RetryPeriod, TimeSpan.FromSeconds(1), options.RenewDeadline)); // a lease does not wait behind the reads of a busy pass
+         Options = options;
+         _time = api.Options.TimeProvider;
+         _log = new KubernetesLog(api.Options.Log, "Evariops.Kubernetes.Coordination");
+diff --git a/src/Evariops.Kubernetes/Coordination/LeaseHeartbeat.cs b/src/Evariops.Kubernetes/Coordination/LeaseHeartbeat.cs
+index 4ea5fe8..24c141a 100644
+--- a/src/Evariops.Kubernetes/Coordination/LeaseHeartbeat.cs
++++ b/src/Evariops.Kubernetes/Coordination/LeaseHeartbeat.cs
+@@ -57,7 +57,7 @@ public sealed class LeaseHeartbeat
+         ArgumentException.ThrowIfNullOrEmpty(options.Namespace, nameof(options));
+         ArgumentException.ThrowIfNullOrEmpty(options.LeaseName, nameof(options));
+         ArgumentException.ThrowIfNullOrEmpty(options.Holder, nameof(options));
+-        _api = api.Unthrottled(); // a lease does not wait behind the reads of a busy pass
++        _api = api.Bounded(options.CallTimeout); // a lease does not wait behind the reads of a busy pass
+         Options = options;
+         _time = api.Options.TimeProvider;
+         _log = new KubernetesLog(api.Options.Log, "Evariops.Kubernetes.Coordination");
+diff --git a/src/Evariops.Kubernetes/Coordination/LeaseManager.cs b/src/Evariops.Kubernetes/Coordination/LeaseManager.cs
+index 09e3867..b6e2e79 100644
+--- a/src/Evariops.Kubernetes/Coordination/LeaseManager.cs
++++ b/src/Evariops.Kubernetes/Coordination/LeaseManager.cs
+@@ -1,4 +1,5 @@
+ using Evariops.Kubernetes.Diagnostics;
++using Evariops.Kubernetes.Internal;
+ using Evariops.Kubernetes.Models;
+ 
+ namespace Evariops.Kubernetes.Coordination;
+@@ -67,7 +68,7 @@ public sealed class LeaseManager
+         ArgumentNullException.ThrowIfNull(options);
+         ArgumentException.ThrowIfNullOrEmpty(options.Namespace, nameof(options));
+         ArgumentException.ThrowIfNullOrEmpty(options.Identity, nameof(options));
+-        _api = api.Unthrottled(); // a lease does not wait behind the reads of a busy pass
++        _api = api.Bounded(options.CallTimeout); // a lease does not wait behind the reads of a busy pass
+         Options = options;
+         _time = api.Options.TimeProvider;
+         _log = new KubernetesLog(api.Options.Log, "Evariops.Kubernetes.Coordination");
+@@ -231,6 +232,7 @@ public sealed class ResourceLease : IAsyncDisposable
+     private readonly LeaseManager _manager;
+     private readonly SemaphoreSlim _writes = new(1, 1);
+     private readonly TimeSpan _validFor;
++    private CallDeadline? _deadline;
+     private V1Lease _lease;
+     private long _renewedAt;
+     private DateTimeOffset _lastWritten;
+@@ -290,7 +292,7 @@ public sealed class ResourceLease : IAsyncDisposable
+         await _writes.WaitAsync(cancellationToken).ConfigureAwait(false);
+         try
+         {
+-            using var call = new KubernetesApi.Deadline(options.CallTimeout, _manager.Time, cancellationToken);
++            CancellationToken call = (_deadline ??= new CallDeadline(options.CallTimeout, _manager.Time)).Start(cancellationToken);
+             V1Lease lease = _lease;
+             for (int attempt = 0; ; attempt++)
+             {
+@@ -298,13 +300,13 @@ public sealed class ResourceLease : IAsyncDisposable
+                 lease.Spec!.RenewTime = NextWriteTime();
+                 try
+                 {
+-                    _lease = await _manager.Api.ReplaceAsync(lease, null, call.Token).ConfigureAwait(false);
++                    _lease = await _manager.Api.ReplaceAsync(lease, null, call).ConfigureAwait(false);
+                     Volatile.Write(ref _renewedAt, anchor);
+                     return true;
+                 }
+                 catch (KubernetesApiException exception) when (exception.IsConflict && attempt == 0)
+                 {
+-                    V1Lease? fresh = await _manager.Api.GetAsync<V1Lease>(options.Namespace, Name, call.Token).ConfigureAwait(false);
++                    V1Lease? fresh = await _manager.Api.GetAsync<V1Lease>(options.Namespace, Name, call).ConfigureAwait(false);
+                     if (fresh is null || fresh.Spec?.HolderIdentity != options.Identity || LeadershipTerm.Of(fresh) != Term)
+                     {
+                         Lose(fresh is null ? "it was deleted" : $"it is held by '{fresh.Spec?.HolderIdentity}' under term {LeadershipTerm.Of(fresh)}");
+@@ -327,6 +329,7 @@ public sealed class ResourceLease : IAsyncDisposable
+         }
+         finally
+         {
++            _deadline?.Stop();
+             _writes.Release();
+         }
+     }
+diff --git a/src/Evariops.Kubernetes/Pods/MountedSecret.cs b/src/Evariops.Kubernetes/Pods/MountedSecret.cs
+index 8238ea4..7c1cc83 100644
+--- a/src/Evariops.Kubernetes/Pods/MountedSecret.cs
++++ b/src/Evariops.Kubernetes/Pods/MountedSecret.cs
+@@ -124,6 +124,9 @@ public static class MountedSecret
+         return data.LinkTarget is { Length: > 0 } target ? target : null;
+     }
+ 
++    /// <summary>The version <c>..data</c> names now; <see langword="null"/> for a folder the kubelet did not write.</summary>
++    internal static string? TargetVersion(string directory) => DataTarget(directory) is { } target ? Path.GetFileName(target.TrimEnd('/')) : null;
++
+     private static void ReadTree(string root, string directory, Dictionary<string, byte[]> entries)
+     {
+         foreach (string file in Directory.EnumerateFiles(directory))
+@@ -269,6 +272,11 @@ public sealed class MountedSecret<T> : IDisposable
+         T taken;
+         lock (_gate)
+         {
++            // The kubelet never writes into a timestamped folder again: the same target is the same content.
++            if (MountedSecret.TargetVersion(Directory) is { } target && (target == _version || target == _refused))
++            {
++                return target == _version;
++            }
+             MountedSecretContent content;
+             try
+             {
