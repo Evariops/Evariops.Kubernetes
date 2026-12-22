@@ -193,11 +193,14 @@ return await app.RunOperatorAsync(args);
 ```
 
 `RunOperatorAsync` is the program's verbs: no argument runs the operator; `generate <folder>` writes its manifests
-(`manifests/`: CRDs, RBAC, Deployment and, when configured, webhooks, cert-manager certificates, API priority and
-fairness) and a Helm chart (`chart/`);
+(`manifests/`: CRDs, RBAC, Deployment, a disruption budget with several replicas and, when configured, webhooks,
+cert-manager certificates, API priority and fairness) and a Helm chart (`chart/`);
 `drain` is the `preStop` hook. The RBAC is derived from what the operator registered: its controllers, informers,
-owned resources, leases, Events, webhooks, plus what `Rbac(...)` adds. The manifests are proposals: nothing applies them
-but you (see [boundary](boundary.md)).
+owned resources, leases, Events, webhooks, plus what `Rbac(...)` adds. The election's lease is granted by its name, in a
+Role of its namespace; what else the operator needs in one namespace alone goes there too, whatever its scope:
+`Rbac(static r => r.In(null, static own => own.Leases()))` (`null` is the operator's namespace). `InstallCrds` costs a strong
+right: RBAC cannot limit a creation to a name, so the operator may create any CRD. Leave it out when the CRDs are applied
+with the manifests. The manifests are proposals: nothing applies them but you (see [boundary](boundary.md)).
 
 The runtimes, the reconcilers and the leader-scoped services run under the leadership; the webhooks are served by every
 replica. A loop that runs only while leading is an `ILeaderScopedService`, registered with `AddLeaderScoped<T>(name,

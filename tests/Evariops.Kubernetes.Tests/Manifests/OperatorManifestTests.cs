@@ -26,7 +26,7 @@ public sealed class OperatorManifestTests : IDisposable
         Image = "registry.example.com/gadgets-operator:1.4.2",
         Replicas = 2,
         ClusterWide = clusterWide,
-        Rbac = new RbacRules().Reconciles<Gadget>().Owns<V1ConfigMap>().Leases().Events().InstallsCrds(),
+        Rbac = new RbacRules().Reconciles<Gadget>().Owns<V1ConfigMap>().LeaderElection("gadgets-leader").Events().InstallsCrds("gadgets.tests.evariops.io"),
         CustomResourceDefinitions = [Gadget.CustomResourceDefinition()],
         KeepCustomResourceDefinitions = true,
         Labels = new Dictionary<string, string> { ["app.kubernetes.io/part-of"] = "gadgets" },
@@ -38,7 +38,7 @@ public sealed class OperatorManifestTests : IDisposable
     {
         IReadOnlyDictionary<string, string> files = OperatorManifests.Files(Options());
 
-        Assert.Equal(["crds/gadgets.tests.evariops.io.yaml", "deployment.yaml", "rbac.yaml"], files.Keys);
+        Assert.Equal(["crds/gadgets.tests.evariops.io.yaml", "deployment.yaml", "disruption.yaml", "rbac.yaml"], files.Keys);
         V1Deployment deployment = Assert.Single(YamlManifests.Read<V1Deployment>(files["deployment.yaml"]));
         V1PodSpec pod = deployment.Spec!.Template!.Spec!;
         V1Container container = Assert.Single(pod.Containers!);
@@ -58,17 +58,75 @@ public sealed class OperatorManifestTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, "ServiceAccount,ClusterRole,ClusterRoleBinding")]
+    [InlineData(true, "ServiceAccount,Role,RoleBinding,ClusterRole,ClusterRoleBinding")]
     [InlineData(false, "ServiceAccount,Role,RoleBinding,ClusterRole,ClusterRoleBinding")]
     public void The_roles_follow_the_scope(bool clusterWide, string kinds)
     {
         string rbac = OperatorManifests.Files(Options(clusterWide))["rbac.yaml"];
 
         Assert.Equal(kinds, string.Join(",", YamlManifests.Read<V1PartialObjectMetadata>(rbac).Select(d => d.Kind)));
+        V1ClusterRole cluster = YamlManifests.Read<V1ClusterRole>(rbac).Single(r => r.Kind == "ClusterRole");
+        V1Role role = YamlManifests.Read<V1Role>(rbac).Single(r => r.Kind == "Role");
         if (!clusterWide)
         {
-            V1ClusterRole cluster = YamlManifests.Read<V1ClusterRole>(rbac).Single(r => r.Kind == "ClusterRole");
-            Assert.Equal(["customresourcedefinitions"], Assert.Single(cluster.Rules!).Resources!);
+            Assert.All(cluster.Rules!, r => Assert.Equal(["customresourcedefinitions"], r.Resources!));
+        }
+        // The lease that elects the leader: in the operator's namespace, by its name, and none of the control plane's.
+        Assert.DoesNotContain(cluster.Rules!, r => r.Resources!.Contains("leases"));
+        Assert.Equal("ops", role.Metadata!.Namespace);
+        Assert.Equal(["gadgets-leader"], role.Rules!.Single(r => r.Resources!.Contains("leases") && r.Verbs!.Contains("update")).ResourceNames!);
+        // The operator's CRDs, not its neighbours'.
+        Assert.Equal(["gadgets.tests.evariops.io"], cluster.Rules!.Single(r => r.Resources!.Contains("customresourcedefinitions") && r.Verbs!.Contains("patch")).ResourceNames!);
+    }
+
+    [Fact]
+    public void A_right_in_another_namespace_is_a_role_there()
+    {
+        OperatorManifestOptions options = Options() with { Rbac = new RbacRules().Watches<V1Pod>().LeaderElection("gadgets-leader", "leases") };
+
+        V1Role role = YamlManifests.Read<V1Role>(OperatorManifests.Files(options)["rbac.yaml"]).Single(r => r.Kind == "Role");
+        Assert.Equal(("gadgets-operator-leases", "leases"), (role.Metadata!.Name, role.Metadata.Namespace));
+        V1RoleBinding binding = YamlManifests.Read<V1RoleBinding>(OperatorManifests.Files(options)["rbac.yaml"]).Single(r => r.Kind == "RoleBinding");
+        Assert.Equal(("leases", "ops", "gadgets-operator-leases"), (binding.Metadata!.Namespace, Assert.Single(binding.Subjects!).Namespace, binding.RoleRef!.Name));
+    }
+
+    [Theory]
+    [InlineData("registry.example.com:5000/op:1.2", "registry.example.com:5000/op", "1.2", "")]
+    [InlineData("registry.example.com:5000/op", "registry.example.com:5000/op", "latest", "")]
+    [InlineData("op@sha256:abc", "op", "", "sha256:abc")]
+    [InlineData("registry.example.com/op:1.2@sha256:abc", "registry.example.com/op", "1.2", "sha256:abc")]
+    public void An_image_is_split_in_its_repository_its_tag_and_its_digest(string image, string repository, string tag, string digest)
+        => Assert.Equal((repository, tag, digest), OperatorManifests.SplitImage(image));
+
+    // Rendered as repository:sha256:…, no kubelet could pull it.
+    [Fact]
+    public void A_chart_takes_an_image_by_its_digest()
+    {
+        const string Digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        IReadOnlyDictionary<string, string> chart = OperatorManifests.HelmChart(Options() with { Image = "registry.example.com/op@" + Digest });
+        Assert.Contains("digest: " + YamlWriter.Scalar(Digest), chart["values.yaml"], StringComparison.Ordinal);
+        Assert.Contains("appVersion: \"0.1.0\"", chart["Chart.yaml"], StringComparison.Ordinal);
+        if (!HasHelm())
+        {
+            Assert.Skip("helm is not installed");
+        }
+        WriteChart(chart);
+        Assert.Equal("registry.example.com/op@" + Digest, Image(Helm($"template gadgets {_directory} --namespace ops")));
+        Assert.Equal("registry.example.com/op:2.0.0", Image(Helm($"template gadgets {_directory} --namespace ops --set image.digest= --set image.tag=2.0.0")));
+
+        static string Image(string rendered) => YamlManifests.Read<V1Deployment>(rendered).Single(d => d.Kind == "Deployment").Spec!.Template!.Spec!.Containers![0].Image!;
+    }
+
+    private static bool HasHelm()
+        => File.Exists("/home/linuxbrew/.linuxbrew/bin/helm") || File.Exists("/usr/local/bin/helm") || File.Exists("/usr/bin/helm");
+
+    private void WriteChart(IReadOnlyDictionary<string, string> chart)
+    {
+        foreach (KeyValuePair<string, string> file in chart)
+        {
+            string path = Path.Combine(_directory, file.Key);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, file.Value);
         }
     }
 
@@ -187,7 +245,7 @@ public sealed class OperatorManifestTests : IDisposable
     [InlineData(false)]
     public void The_chart_renders_the_same_manifests_and_takes_its_values(bool clusterWide)
     {
-        if (!File.Exists("/home/linuxbrew/.linuxbrew/bin/helm") && !File.Exists("/usr/local/bin/helm") && !File.Exists("/usr/bin/helm"))
+        if (!HasHelm())
         {
             Assert.Skip("helm is not installed");
         }
@@ -198,22 +256,18 @@ public sealed class OperatorManifestTests : IDisposable
             ApiPriority = new ApiPriority(),
             ImagePullSecrets = ["registry-credentials"],
         };
-        foreach (KeyValuePair<string, string> file in OperatorManifests.HelmChart(options))
-        {
-            string path = Path.Combine(_directory, file.Key);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, file.Value);
-        }
+        WriteChart(OperatorManifests.HelmChart(options));
 
         Helm($"lint {_directory}");
         string rendered = Helm($"template gadgets {_directory} --namespace ops");
         IReadOnlyDictionary<string, string> files = OperatorManifests.Files(options);
-        Assert.Empty(ManifestDrift.CompareYaml("chart", files["deployment.yaml"] + files["rbac.yaml"] + files["webhooks.yaml"] + files["certificates.yaml"] + files["apf.yaml"], rendered));
+        Assert.Empty(ManifestDrift.CompareYaml("chart", files["deployment.yaml"] + "---\n" + files["disruption.yaml"] + files["rbac.yaml"] + files["webhooks.yaml"] + files["certificates.yaml"] + files["apf.yaml"], rendered));
 
         // The default pull secret is the manifests' (the comparison above); a value replaces it.
         Assert.Equal("registry-credentials", YamlManifests.Read<V1Deployment>(rendered).Single(d => d.Kind == "Deployment").Spec!.Template!.Spec!.ImagePullSecrets!.Single().Name);
         string custom = Helm($"template gadgets {_directory} --namespace other --set replicas=3 --set image.tag=2.0.0 --set nodeSelector.disk=ssd --set imagePullSecrets[0].name=mirror");
         V1Deployment deployment = YamlManifests.Read<V1Deployment>(custom).Single(d => d.Kind == "Deployment");
+        Assert.DoesNotContain("PodDisruptionBudget", Helm($"template gadgets {_directory} --namespace ops --set replicas=1"), StringComparison.Ordinal);
         Assert.Equal((3, "other"), (deployment.Spec!.Replicas, deployment.Metadata!.Namespace));
         Assert.Equal("registry.example.com/gadgets-operator:2.0.0", deployment.Spec.Template!.Spec!.Containers![0].Image);
         Assert.Equal("ssd", deployment.Spec.Template.Spec.NodeSelector!["disk"]);

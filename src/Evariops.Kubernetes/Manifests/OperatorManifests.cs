@@ -182,7 +182,10 @@ public static class OperatorManifests
 {
     private const string ChartReplicas = "987654321";
 
-    /// <summary>The manifests as files: <c>crds/&lt;name&gt;.yaml</c>, <c>rbac.yaml</c>, <c>deployment.yaml</c>.</summary>
+    /// <summary>
+    /// The manifests as files: <c>crds/&lt;name&gt;.yaml</c>, <c>rbac.yaml</c>, <c>deployment.yaml</c>, and what the options
+    /// ask for: <c>disruption.yaml</c> with several replicas, <c>webhooks.yaml</c>, <c>certificates.yaml</c>, <c>apf.yaml</c>.
+    /// </summary>
     /// <param name="options">The operator.</param>
     /// <returns>Relative path → YAML.</returns>
     public static IReadOnlyDictionary<string, string> Files(OperatorManifestOptions options)
@@ -195,6 +198,10 @@ public static class OperatorManifests
         }
         files["rbac.yaml"] = YamlWriter.Documents(Rbac(options, options.Namespace));
         files["deployment.yaml"] = YamlWriter.Write(Deployment(options, chart: false));
+        if (options.Replicas > 1)
+        {
+            files["disruption.yaml"] = YamlWriter.Write(DisruptionBudget(options, options.Namespace));
+        }
         if (options.Webhooks.Count > 0)
         {
             files["webhooks.yaml"] = YamlWriter.Documents(Webhooks(options, options.Namespace));
@@ -211,7 +218,7 @@ public static class OperatorManifests
     }
 
     /// <summary>
-    /// A Helm chart of the same: <c>Chart.yaml</c>, typed <c>values.yaml</c> (image, replicas, resources, nodeSelector,
+    /// A Helm chart of the same: <c>Chart.yaml</c>, typed <c>values.yaml</c> (image by tag or digest, replicas, resources, nodeSelector,
     /// tolerations, imagePullSecrets), the CRDs under <c>crds/</c>, the rest under <c>templates/</c>, in the release's namespace.
     /// </summary>
     /// <param name="options">The operator.</param>
@@ -221,14 +228,15 @@ public static class OperatorManifests
     public static IReadOnlyDictionary<string, string> HelmChart(OperatorManifestOptions options, string chartVersion = "0.1.0", string? appVersion = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        (string repository, string tag) = SplitImage(options.Image);
+        (string repository, string tag, string digest) = SplitImage(options.Image);
         var files = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
             ["Chart.yaml"] = YamlWriter.FromJson(Encoding.UTF8.GetBytes(
-                $$"""{"apiVersion":"v2","name":{{Json(options.Name)}},"description":{{Json($"The {options.Name} operator.")}},"type":"application","version":{{Json(chartVersion)}},"appVersion":{{Json(appVersion ?? tag)}}}""")),
+                $$"""{"apiVersion":"v2","name":{{Json(options.Name)}},"description":{{Json($"The {options.Name} operator.")}},"type":"application","version":{{Json(chartVersion)}},"appVersion":{{Json(appVersion ?? (tag.Length > 0 ? tag : chartVersion))}}}""")),
         };
         var values = new StringBuilder();
         values.Append("image:\n  repository: ").Append(YamlWriter.Scalar(repository)).Append("\n  tag: ").Append(YamlWriter.Scalar(tag))
+            .Append("\n  digest: ").Append(YamlWriter.Scalar(digest))
             .Append("\n  pullPolicy: ").Append(YamlWriter.Scalar(options.ImagePullPolicy)).Append('\n');
         values.Append("replicas: ").Append(options.Replicas.ToString(CultureInfo.InvariantCulture)).Append('\n');
         values.Append("resources:\n").Append(Indent(YamlWriter.Write(options.Resources), 2));
@@ -252,6 +260,7 @@ public static class OperatorManifests
         }
         files["templates/rbac.yaml"] = Templates(YamlWriter.Documents(Rbac(options, NamespaceSentinel)));
         files["templates/deployment.yaml"] = Templates(YamlWriter.Write(Deployment(options, chart: true)));
+        files["templates/disruption.yaml"] = "{{- if gt (int .Values.replicas) 1 }}\n" + Templates(YamlWriter.Write(DisruptionBudget(options, NamespaceSentinel))) + "{{- end }}\n";
         if (options.Webhooks.Count > 0)
         {
             files["templates/webhooks.yaml"] = Templates(YamlWriter.Documents(Webhooks(options, NamespaceSentinel)));
@@ -327,9 +336,17 @@ public static class OperatorManifests
         var account = new V1ServiceAccount { Metadata = new V1ObjectMeta { Name = options.Name, Namespace = ns, Labels = labels } };
         var subject = new Rbacv1Subject { Kind = "ServiceAccount", Name = options.Name, Namespace = ns };
         var documents = new List<string> { YamlWriter.Write(account) };
+        // What holds in one namespace alone: a Role there. A namespaced operator's own Role has those of its namespace.
+        foreach ((string? place, IReadOnlyList<V1PolicyRule> rules) in options.Rbac.Places())
+        {
+            if (place is not null || options.ClusterWide)
+            {
+                Role(place is null ? options.Name : options.ClusterWide ? options.Name + "-" + place : ClusterScopedName(options, ns), place ?? ns, rules);
+            }
+        }
         if (options.ClusterWide)
         {
-            documents.Add(YamlWriter.Write(new V1ClusterRole { Metadata = new V1ObjectMeta { Name = options.Name, Labels = labels }, Rules = [.. options.Rbac.Build()] }));
+            documents.Add(YamlWriter.Write(new V1ClusterRole { Metadata = new V1ObjectMeta { Name = options.Name, Labels = labels }, Rules = [.. options.Rbac.Everywhere()] }));
             documents.Add(YamlWriter.Write(new V1ClusterRoleBinding
             {
                 Metadata = new V1ObjectMeta { Name = options.Name, Labels = labels },
@@ -338,13 +355,7 @@ public static class OperatorManifests
             }));
             return documents;
         }
-        documents.Add(YamlWriter.Write(new V1Role { Metadata = new V1ObjectMeta { Name = options.Name, Namespace = ns, Labels = labels }, Rules = [.. options.Rbac.Build(namespacedOnly: true)] }));
-        documents.Add(YamlWriter.Write(new V1RoleBinding
-        {
-            Metadata = new V1ObjectMeta { Name = options.Name, Namespace = ns, Labels = labels },
-            RoleRef = new V1RoleRef { ApiGroup = "rbac.authorization.k8s.io", Kind = "Role", Name = options.Name },
-            Subjects = [subject],
-        }));
+        Role(options.Name, ns, options.Rbac.Build(namespacedOnly: true));
         IReadOnlyList<V1PolicyRule> cluster = options.Rbac.Build(clusterScopedOnly: true);
         if (cluster.Count > 0)
         {
@@ -358,6 +369,17 @@ public static class OperatorManifests
             }));
         }
         return documents;
+
+        void Role(string name, string place, IReadOnlyList<V1PolicyRule> rules)
+        {
+            documents.Add(YamlWriter.Write(new V1Role { Metadata = new V1ObjectMeta { Name = name, Namespace = place, Labels = labels }, Rules = [.. rules] }));
+            documents.Add(YamlWriter.Write(new V1RoleBinding
+            {
+                Metadata = new V1ObjectMeta { Name = name, Namespace = place, Labels = labels },
+                RoleRef = new V1RoleRef { ApiGroup = "rbac.authorization.k8s.io", Kind = "Role", Name = name },
+                Subjects = [subject],
+            }));
+        }
     }
 
     /// <summary>
@@ -623,6 +645,14 @@ public static class OperatorManifests
             PriorityClassName = options.PriorityClassName,
             SecurityContext = new V1PodSecurityContext { RunAsNonRoot = true, SeccompProfile = new V1SeccompProfile { Type = "RuntimeDefault" } },
             Containers = [container],
+            // A preference: replicas on one node leave together with it.
+            TopologySpreadConstraints =
+            [
+                new V1TopologySpreadConstraint
+                {
+                    MaxSkew = 1, TopologyKey = "kubernetes.io/hostname", WhenUnsatisfiable = "ScheduleAnyway", LabelSelector = new V1LabelSelector { MatchLabels = selector },
+                },
+            ],
             Volumes = WebhookSecret(options) is { } secret ? [new V1Volume { Name = "webhook-certs", Secret = new V1SecretVolumeSource { SecretName = secret } }] : null,
             ImagePullSecrets = !chart && options.ImagePullSecrets.Count > 0 ? PullSecrets(options.ImagePullSecrets) : null,
             // The chart's nodeSelector, tolerations and pull secrets come from its values, written in place of these sentinels.
@@ -641,6 +671,17 @@ public static class OperatorManifests
             },
         };
     }
+
+    /// <summary>One replica at a time may be evicted: a drain of its nodes leaves one to lead, and to answer the webhooks.</summary>
+    private static V1PodDisruptionBudget DisruptionBudget(OperatorManifestOptions options, string ns) => new()
+    {
+        Metadata = new V1ObjectMeta { Name = options.Name, Namespace = ns, Labels = Labels(options) },
+        Spec = new V1PodDisruptionBudgetSpec
+        {
+            MaxUnavailable = new IntOrString(1),
+            Selector = new V1LabelSelector { MatchLabels = new() { ["app.kubernetes.io/name"] = options.Name } },
+        },
+    };
 
     private static List<V1LocalObjectReference> PullSecrets(IReadOnlyList<string> names)
     {
@@ -707,22 +748,27 @@ public static class OperatorManifests
             }
             text.Append(line
                 .Replace(NamespaceSentinel, "{{ .Release.Namespace }}", StringComparison.Ordinal)
-                .Replace(ImageSentinel, "\"{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}\"", StringComparison.Ordinal)
+                .Replace(ImageSentinel, ImageTemplate, StringComparison.Ordinal)
                 .Replace(PullPolicySentinel, "{{ .Values.image.pullPolicy }}", StringComparison.Ordinal)
                 .Replace(ChartReplicas, "{{ .Values.replicas }}", StringComparison.Ordinal)).Append('\n');
         }
         return text.ToString().TrimEnd('\n') + "\n";
     }
 
-    private static (string Repository, string Tag) SplitImage(string image)
+    /// <summary>The image, by its digest when it has one: a tag beside it would only be a comment.</summary>
+    private const string ImageTemplate =
+        "\"{{ .Values.image.repository }}{{ with .Values.image.digest }}@{{ . }}{{ else }}:{{ .Values.image.tag | default .Chart.AppVersion }}{{ end }}\"";
+
+    /// <summary>An image's repository, tag and digest; <c>latest</c> without either, as a registry reads it.</summary>
+    internal static (string Repository, string Tag, string Digest) SplitImage(string image)
     {
         int at = image.IndexOf('@', StringComparison.Ordinal);
-        if (at >= 0)
-        {
-            return (image[..at], image[(at + 1)..]);
-        }
-        int colon = image.LastIndexOf(':');
-        return colon > image.LastIndexOf('/') ? (image[..colon], image[(colon + 1)..]) : (image, "latest");
+        string digest = at < 0 ? "" : image[(at + 1)..];
+        string named = at < 0 ? image : image[..at];
+        int colon = named.LastIndexOf(':');
+        return colon > named.LastIndexOf('/')
+            ? (named[..colon], named[(colon + 1)..], digest)
+            : (named, digest.Length > 0 ? "" : "latest", digest);
     }
 
     private static string Indent(string yaml, int spaces)

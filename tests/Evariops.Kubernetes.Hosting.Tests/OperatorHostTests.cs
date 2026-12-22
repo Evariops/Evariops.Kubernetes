@@ -464,7 +464,8 @@ public sealed class OperatorHostTests : IAsyncDisposable
         {
             WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
             builder.Services.AddSingleton(_server.CreateClient());
-            builder.Services.AddOperator(o => o.FieldManager("things-operator").LeaderElection("things-leader", "ops").Events("hosting.evariops.io/operator")
+            builder.Services.AddOperator(o => o.FieldManager("things-operator").Events("hosting.evariops.io/operator")
+                    .LeaderElection("things-leader", configure: static e => e with { PodLabel = new LeaderPodLabel(e.Namespace, e.Identity, "example.com/leader") })
                     .InstallCrds(CustomResourceDefinitions.All()).Manifests("registry.example.com/things:1.0.0", "ops"))
                 .AddController<Thing, ThingController>().Owns<V1ConfigMap>();
             await using WebApplication app = builder.Build();
@@ -474,7 +475,13 @@ public sealed class OperatorHostTests : IAsyncDisposable
             string rbac = await File.ReadAllTextAsync(Path.Combine(directory, "manifests", "rbac.yaml"), Ct);
             V1ClusterRole role = Manifests.YamlManifests.Read<V1ClusterRole>(rbac).Single(r => r.Kind == "ClusterRole");
             string[] resources = [.. role.Rules!.SelectMany(r => r.Resources!)];
-            Assert.Equal(["configmaps", "customresourcedefinitions", "events", "leases", "things", "things/finalizers", "things/status"], resources.Order(StringComparer.Ordinal));
+            Assert.Equal(["configmaps", "customresourcedefinitions", "events", "things", "things/finalizers", "things/status"], resources.Distinct().Order(StringComparer.Ordinal));
+            Assert.Equal(["things.hosting.evariops.io"], role.Rules!.Single(r => r.ResourceNames is not null).ResourceNames!);
+            // The election: its lease by name, and the label on the leader's pod, in the operator's namespace.
+            V1Role own = Manifests.YamlManifests.Read<V1Role>(rbac).Single(r => r.Kind == "Role");
+            Assert.Equal(("things-operator", "ops"), (own.Metadata!.Name, own.Metadata.Namespace));
+            Assert.Equal(["leases:create", "leases:get,update:things-leader", "pods:patch"],
+                own.Rules!.Select(r => string.Join(":", [string.Join(",", r.Resources!), string.Join(",", r.Verbs!), .. r.ResourceNames ?? []])).Order(StringComparer.Ordinal));
             Assert.True(File.Exists(Path.Combine(directory, "manifests", "crds", "things.hosting.evariops.io.yaml")));
             Assert.Contains("name: things-operator", await File.ReadAllTextAsync(Path.Combine(directory, "manifests", "deployment.yaml"), Ct), StringComparison.Ordinal);
         }

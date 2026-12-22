@@ -18,22 +18,42 @@ public sealed class RbacTests
     [Fact]
     public void The_rules_are_merged_by_group_and_verbs_in_a_stable_order()
     {
-        RbacRules rules = new RbacRules().Reconciles<Gadget>().Owns<V1ConfigMap>().Owns<V1Secret>().Watches<V1Pod>().Leases().Events().InstallsCrds()
+        RbacRules rules = new RbacRules().Reconciles<Gadget>().Owns<V1ConfigMap>().Owns<V1Secret>().Watches<V1Pod>().LeaderElection("gadgets-leader").Events().InstallsCrds("gadgets.tests.evariops.io")
             .Add(new V1PolicyRule { ApiGroups = [""], Resources = ["secrets"], ResourceNames = ["tls"], Verbs = ["get"] });
 
         Assert.Equal("""
             core [configmaps,secrets] create,delete,get,list,patch,update,watch
             core [pods] get,list,watch
-            apiextensions.k8s.io [customresourcedefinitions] create,get,list,patch,watch
-            coordination.k8s.io [leases] create,delete,get,list,patch,update,watch
+            apiextensions.k8s.io [customresourcedefinitions] create
+            coordination.k8s.io [leases] create
             events.k8s.io [events] create,delete,get,patch
             tests.evariops.io [gadgets] get,list,patch,update,watch
             tests.evariops.io [gadgets/status] get,patch,update
             tests.evariops.io [gadgets/finalizers] update
+            apiextensions.k8s.io [customresourcedefinitions] get,patch names=gadgets.tests.evariops.io
             core [secrets] get names=tls
+            coordination.k8s.io [leases] get,update names=gadgets-leader
             """.Replace("\r", "", StringComparison.Ordinal), Text(rules.Build()));
-        Assert.Equal("apiextensions.k8s.io [customresourcedefinitions] create,get,list,patch,watch", Text(rules.Build(clusterScopedOnly: true)));
+        Assert.Equal("""
+            apiextensions.k8s.io [customresourcedefinitions] create
+            apiextensions.k8s.io [customresourcedefinitions] get,patch names=gadgets.tests.evariops.io
+            """.Replace("\r", "", StringComparison.Ordinal), Text(rules.Build(clusterScopedOnly: true)));
         Assert.DoesNotContain("customresourcedefinitions", Text(rules.Build(namespacedOnly: true)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void What_holds_in_one_namespace_is_no_right_elsewhere()
+    {
+        var rules = new RbacRules().Watches<V1Pod>().In("ops", static r => r.Leases()).In(null, static r => r.Add(new V1PolicyRule { ApiGroups = [""], Resources = ["secrets"], Verbs = ["get"] }));
+
+        Assert.Equal("core [pods] get,list,watch", Text(rules.Everywhere()));
+        Assert.Equal([(null, "core [secrets] get"), ("ops", "coordination.k8s.io [leases] create,delete,get,list,patch,update,watch")],
+            rules.Places().Select(p => (p.Namespace, Text(p.Rules))));
+        Assert.Equal("core [secrets] get\ncore [pods] get,list,watch", Text(rules.Build(namespacedOnly: true)));
+        // A Role grants nothing on what no namespace holds.
+        Assert.Throws<ArgumentException>(() => new RbacRules().In("ops", static r => r.InstallsCrds("a.example.com")));
+        Assert.Throws<ArgumentException>(() => new RbacRules().In("ops", static r => r.Add(new V1PolicyRule { NonResourceURLs = ["/metrics"], Verbs = ["get"] })));
+        Assert.Throws<ArgumentException>(() => new RbacRules().InstallsCrds());
     }
 
     private sealed class Owner : IEntityController<Gadget>, IEntityFinalizer<Gadget>

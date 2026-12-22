@@ -91,7 +91,7 @@ No default value is written implicitly: a property left `null` is not sent.
 | `[KubernetesEntity(Group, ApiVersion, Kind, PluralName)]` on `CustomKubernetesEntity<TSpec, TStatus>` | `[KubernetesResource(Group, Version, Plural)]` on a `partial` class deriving from `CustomResource<TSpec, TStatus>` |
 | Specs and statuses serialized by reflection | `[SimdJsonSerializable] partial` specs and statuses: the codec is generated (EVKUBE005 says when one is missing) |
 | `kubeops generate` or a hand-written CRD | `[assembly: GenerateCustomResourceDefinitions]`: the CRD is generated from the types, their documentation and their validation attributes (`Length`, `Range`, `Pattern`, `CelRule`, `Immutable`, `PrinterColumn`…) |
-| A CRD installed by the operator at startup | `InstallCrds(...)`, off unless asked for (see [boundary](boundary.md)) |
+| A CRD installed by the operator at startup | `InstallCrds(...)`, off unless asked for (see [boundary](boundary.md)): the generated role then patches these CRDs by name, and creates any |
 
 ## Operators
 
