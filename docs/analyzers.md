@@ -48,3 +48,19 @@ public sealed class GizmoStatusStore(KubernetesApi api) { /* the one place that 
   though a caller that then continues as if the work were done is beyond what it sees.
 - Tests often play another writer on purpose: the library's own tests keep EVKUBE020 and EVKUBE022 as suggestions
   (`tests/.editorconfig`).
+
+## The resources and their schemas (`Evariops.Kubernetes`, `Evariops.Kubernetes.Schema`)
+
+The generators say what they cannot write (an error: nothing is generated) and what they write with less than the model
+says (a warning).
+
+| Rule | Severity | Flags | The way out |
+|---|---|---|---|
+| EVKUBE001 to 005 | Error | A `[KubernetesResource]` class that is not partial, does not derive from `CustomResource<…>`, has a shape or a descriptor that cannot be one, or a spec or status without a codec | The message says which |
+| EVKUBE101 | Warning | A CRD without descriptions: the compiler does not read the comments | `<GenerateDocumentationFile>true</GenerateDocumentationFile>` |
+| EVKUBE102 | Warning | A spec or a status from another assembly: its descriptions, defaults and required members are not seen | Declare it in the assembly of the resource |
+| EVKUBE103, 104 | Error | A member without a JSON shape; a validation attribute on a member it does not apply to | The message says why |
+| EVKUBE105 | Warning | A recursive or too deep type, kept without validation | `[PreserveUnknownFields]` says it is meant |
+| EVKUBE106, 107 | Error | Versions of a CRD that disagree; a naming policy the generator does not apply | The message says which |
+| EVKUBE108 | Warning | An enum written as a number: a manifest cannot name its values, and reordering them changes what is stored | `[JsonConverter(typeof(JsonStringEnumConverter<T>))]` |
+| EVKUBE109 | Warning | A nullable member written as `null` when it has no value: the API server refuses the object | `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]`; `JsonIgnoreCondition.Never` when a null means something, which makes the member `nullable` in the schema |

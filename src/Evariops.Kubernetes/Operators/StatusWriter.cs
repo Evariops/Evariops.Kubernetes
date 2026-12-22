@@ -91,9 +91,14 @@ public sealed class StatusWriter<T>
     /// <summary>Creates a writer.</summary>
     /// <param name="api">The client.</param>
     /// <param name="options">How the status is compared and written.</param>
+    /// <exception cref="InvalidOperationException">The resource has no status subresource.</exception>
     public StatusWriter(KubernetesApi api, StatusWriterOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(api);
+        if ((T.Descriptor.Subresources & ResourceSubresources.Status) == 0)
+        {
+            throw new InvalidOperationException($"{T.Descriptor} has no status subresource to write.");
+        }
         _api = api;
         Options = options ?? StatusWriterOptions.Default;
         if (Options.FieldManager is { Length: 0 })

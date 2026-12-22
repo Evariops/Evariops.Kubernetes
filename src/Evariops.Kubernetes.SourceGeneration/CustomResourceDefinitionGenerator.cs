@@ -53,13 +53,14 @@ public sealed class CustomResourceDefinitionGenerator : IIncrementalGenerator
         string kind = Named<string>(attribute, "Kind") is { Length: > 0 } k ? k : type.Name;
         string plural = Named<string>(attribute, "Plural") ?? "";
         bool cluster = Named<int?>(attribute, "Scope") == 1;
-        int subresources = Named<int?>(attribute, "Subresources") ?? 1;
+        INamedTypeSymbol? resource = CustomResourceBase(type);
+        bool hasStatus = resource is not { Arity: 1 };
+        int subresources = Named<int?>(attribute, "Subresources") ?? (hasStatus ? 1 : 0);
 
         // The resource generator reports the shapes it refuses; this one only stays out of them.
         bool canGenerate = asked && declaration.Modifiers.Any(SyntaxKind.PartialKeyword) && type.ContainingType is null
             && type.TypeParameters.Length == 0 && !type.IsAbstract && group.Length > 0 && version.Length > 0 && plural.Length > 0;
-        INamedTypeSymbol? resource = CustomResourceBase(type);
-        if (resource is null)
+        if (resource is null || (!hasStatus && (subresources & 1) != 0))
         {
             canGenerate = false;
         }
@@ -119,7 +120,7 @@ public sealed class CustomResourceDefinitionGenerator : IIncrementalGenerator
             .Set("kind", new JsonObject().Set("type", "string"))
             .Set("metadata", new JsonObject().Set("type", "object"));
         string[] parts = ["spec", "status"];
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < resource.TypeArguments.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             ITypeSymbol part = resource.TypeArguments[i];
@@ -135,13 +136,13 @@ public sealed class CustomResourceDefinitionGenerator : IIncrementalGenerator
                 schema.Set("description", description);
             }
             properties.Set(parts[i], schema);
-            if (i == 0)
+            if (i == 1)
             {
                 // Only the status's excluded members matter to the status writer.
-                builder = new SchemaBuilder(compilation, diagnostics, location);
+                excluded.AddRange(builder.ExcludedFromStatusHash);
             }
+            builder = new SchemaBuilder(compilation, diagnostics, location);
         }
-        excluded.AddRange(builder.ExcludedFromStatusHash);
 
         var root = new JsonObject();
         if (SchemaBuilder.Describe(type) is { Length: > 0 } summary)
@@ -191,7 +192,7 @@ public sealed class CustomResourceDefinitionGenerator : IIncrementalGenerator
     {
         for (INamedTypeSymbol? current = type.BaseType; current is not null; current = current.BaseType)
         {
-            if (current.OriginalDefinition.ToDisplayString() == "Evariops.Kubernetes.CustomResource<TSpec, TStatus>")
+            if (current.OriginalDefinition.ToDisplayString() is "Evariops.Kubernetes.CustomResource<TSpec, TStatus>" or "Evariops.Kubernetes.CustomResource<TSpec>")
             {
                 return current;
             }

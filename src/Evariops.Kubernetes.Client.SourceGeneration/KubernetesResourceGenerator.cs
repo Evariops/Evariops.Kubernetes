@@ -14,7 +14,7 @@ namespace Evariops.Kubernetes.SourceGeneration;
 /// <summary>
 /// Makes a <c>[KubernetesResource]</c> class a resource: its <c>ResourceDescriptor</c>, and its
 /// <c>ISimdJsonSerializable</c> implementation, which delegates to the hand-written codec of
-/// <c>CustomResource&lt;TSpec, TStatus&gt;</c>. It never relies on SimdJson's generator, whose output it cannot see
+/// <c>CustomResource&lt;TSpec, TStatus&gt;</c> or <c>CustomResource&lt;TSpec&gt;</c>. It never relies on SimdJson's generator, whose output it cannot see
 /// (PLAN §3.4): the spec's and the status's codecs are reached through generic constraints.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
@@ -85,7 +85,8 @@ public sealed class KubernetesResourceGenerator : IIncrementalGenerator
         cancellationToken.ThrowIfCancellationRequested();
 
         string group = "", version = "", kind = type.Name, plural = "";
-        int scope = 0, subresources = 1;
+        bool hasStatus = HasStatus(type);
+        int scope = 0, subresources = hasStatus ? 1 : 0;
         foreach (KeyValuePair<string, TypedConstant> argument in context.Attributes[0].NamedArguments)
         {
             switch (argument.Key)
@@ -131,6 +132,12 @@ public sealed class KubernetesResourceGenerator : IIncrementalGenerator
             canGenerate = false;
         }
 
+        if (!hasStatus && (subresources & 1) != 0)
+        {
+            Report(Diagnostics.InvalidDescriptor, display, "Subresources", "it has the status subresource and no status: derive from CustomResource<TSpec, TStatus>");
+            canGenerate = false;
+        }
+
         string? ns = type.ContainingNamespace.IsGlobalNamespace ? null : type.ContainingNamespace.ToDisplayString();
         return new ResourceModel(ns, type.Name, group, version, kind, plural, scope, subresources, canGenerate,
             new EquatableArray<DiagnosticInfo>([.. diagnostics]));
@@ -148,8 +155,21 @@ public sealed class KubernetesResourceGenerator : IIncrementalGenerator
         return false;
     }
 
+    /// <summary>Whether the resource has a status: it derives from the base with two parameters.</summary>
+    private static bool HasStatus(INamedTypeSymbol type)
+    {
+        for (INamedTypeSymbol? current = type.BaseType; current is not null; current = current.BaseType)
+        {
+            if (IsCustomResource(current))
+            {
+                return current.Arity == 2;
+            }
+        }
+        return true; // not a custom resource, which is reported as such
+    }
+
     internal static bool IsCustomResource(INamedTypeSymbol type)
-        => type.OriginalDefinition is { Name: "CustomResource", Arity: 2, ContainingNamespace: { Name: "Kubernetes", ContainingNamespace: { Name: "Evariops", ContainingNamespace.IsGlobalNamespace: true } } };
+        => type.OriginalDefinition is { Name: "CustomResource", Arity: 1 or 2, ContainingNamespace: { Name: "Kubernetes", ContainingNamespace: { Name: "Evariops", ContainingNamespace.IsGlobalNamespace: true } } };
 
     private static void Generate(SourceProductionContext output, ResourceModel model)
     {

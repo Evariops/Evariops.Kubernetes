@@ -16,6 +16,30 @@ namespace Evariops.Kubernetes.Contract;
 [PrinterColumn("Teeth", ".spec.teeth", Type = "integer", Priority = 1, Description = "The number of teeth.")]
 public sealed partial class Sprocket : CustomResource<SprocketSpec, SprocketStatus>;
 
+/// <summary>A resource without a status, whose defaults are zeros: what a model says must be told from what it leaves out.</summary>
+[KubernetesResource(Group = "contract.evariops.io", Version = "v1", Plural = "cogs")]
+public sealed partial class Cog : CustomResource<CogSpec>;
+
+/// <summary>The spec of a cog.</summary>
+[SimdJsonSerializable]
+public sealed partial class CogSpec
+{
+    /// <summary>The spare teeth; none unless asked for.</summary>
+    [JsonPropertyName("spare")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Spare { get; set; } = 0;
+
+    /// <summary>Whether it is greased; not unless asked for.</summary>
+    [JsonPropertyName("greased")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Greased { get; set; } = false;
+
+    /// <summary>What it is for; a null is kept.</summary>
+    [JsonPropertyName("purpose")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public string? Purpose { get; set; }
+}
+
 /// <summary>How a sprocket is finished.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<Finish>))]
 public enum Finish
@@ -92,6 +116,7 @@ public sealed partial class Gear
 {
     /// <summary>Its name, its key in the list.</summary>
     [JsonPropertyName("name")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Name { get; set; }
 
     /// <summary>Its ratio.</summary>

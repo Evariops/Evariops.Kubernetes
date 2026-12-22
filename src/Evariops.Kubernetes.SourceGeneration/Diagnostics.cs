@@ -53,6 +53,18 @@ internal static class Diagnostics
         "'{0}' names its members with {1}, which the CRD generator does not apply: give each member a [JsonPropertyName], or use CamelCase",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor EnumAsNumber = new(
+        "EVKUBE108",
+        "An enum is written as a number",
+        "The enum '{0}' is written as a number, and its schema is an integer: a manifest cannot name its values, and reordering them changes what is stored; mark it [JsonConverter(typeof(JsonStringEnumConverter<{0}>))]",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor NullWritten = new(
+        "EVKUBE109",
+        "A member without a value is written as null",
+        "The member '{0}' of '{1}' is written as null when it has no value, which the API server refuses; mark it [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)], or JsonIgnoreCondition.Never if null means something, which makes it nullable in the schema",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
     public static readonly DiagnosticDescriptor GeneratorFailure = new(
         "EVKUBE199",
         "The CRD generator failed",
@@ -68,6 +80,8 @@ internal static class Diagnostics
         "EVKUBE105" => Collapsed,
         "EVKUBE106" => InconsistentVersions,
         "EVKUBE107" => UnsupportedNamingPolicy,
+        "EVKUBE108" => EnumAsNumber,
+        "EVKUBE109" => NullWritten,
         _ => GeneratorFailure,
     };
 }
