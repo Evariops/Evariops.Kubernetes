@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Evariops.Kubernetes.Admission;
 using Evariops.Kubernetes.Diagnostics;
+using Evariops.Kubernetes.Models;
 using Evariops.Kubernetes.Tests.Operators;
 
 namespace Evariops.Kubernetes.Tests.Admission;
@@ -106,7 +107,7 @@ public sealed class AdmissionTests
         Assert.True(response["allowed"]!.GetValue<bool>());
         Assert.Equal("JSONPatch", response["patchType"]!.GetValue<string>());
         string patch = Encoding.UTF8.GetString(Convert.FromBase64String(response["patch"]!.GetValue<string>()));
-        Assert.Equal("""[{"op":"add","path":"/metadata/labels","value":{"app.kubernetes.io/managed-by":"gadgets"}},{"op":"replace","path":"/spec/size","value":5}]""", patch);
+        Assert.Equal("""[{"op":"add","path":"/metadata/labels","value":{"app.kubernetes.io/managed-by":"gadgets"}},{"op":"add","path":"/spec/size","value":5}]""", patch);
         Assert.DoesNotContain("unknownField", patch, StringComparison.Ordinal);
     }
 
@@ -139,6 +140,40 @@ public sealed class AdmissionTests
         JsonNode response = Response(await AdmissionHandler.MutateAsync(Review("UPDATE", labelled, labelled), mutator, cancellationToken: Ct));
 
         string patch = Encoding.UTF8.GetString(Convert.FromBase64String(response["patch"]!.GetValue<string>()));
-        Assert.Equal("""[{"op":"remove","path":"/metadata/labels/a~1b"},{"op":"replace","path":"/metadata/labels/c~0d","value":"3"}]""", patch);
+        Assert.Equal("""[{"op":"remove","path":"/metadata/labels/a~1b"},{"op":"add","path":"/metadata/labels/c~0d","value":"3"}]""", patch);
+    }
+
+    // The model gives a spec its defaults; the object received has none of it: no operation may count on it.
+    [Fact]
+    public async Task A_member_that_only_the_model_holds_is_added_whole()
+    {
+        const string bare = """{"apiVersion":"tests.evariops.io/v1","kind":"Defaulted","metadata":{"name":"a"}}""";
+
+        Assert.Equal("""[{"op":"add","path":"/spec","value":{"size":2,"color":"red"}}]""", await PatchAsync<Defaulted>(bare, d => d.Spec!.Color = "red"));
+        // What the object never had is not removed: the API server refuses it (422).
+        Assert.Null(await PatchAsync<Defaulted>(bare, d => d.Spec = null));
+        Assert.Equal("""[{"op":"remove","path":"/spec"}]""", await PatchAsync<Defaulted>(bare.Replace("}}", "},\"spec\":{\"size\":2}}", StringComparison.Ordinal), d => d.Spec = null));
+    }
+
+    [Fact]
+    public async Task A_list_that_changes_keeps_what_the_model_does_not_know()
+    {
+        const string pod = """{"apiVersion":"v1","kind":"Pod","metadata":{"name":"a"},"spec":{"containers":[{"name":"c","image":"c:1","future":1},{"name":"d","future":2}]}}""";
+
+        string patch = (await PatchAsync<V1Pod>(pod, p => p.Spec!.Containers![0].Image = "c:2"))!;
+
+        Assert.True(JsonNode.DeepEquals(
+            JsonNode.Parse("""[{"op":"add","path":"/spec/containers","value":[{"name":"c","image":"c:2","future":1},{"name":"d","future":2}]}]"""), JsonNode.Parse(patch)), patch);
+    }
+
+    private static async Task<string?> PatchAsync<T>(string json, Action<T> change)
+        where T : class, IKubernetesResource<T>
+    {
+        JsonNode response = Response(await AdmissionHandler.MutateAsync<T>(Review("CREATE", json), (_, value, _) =>
+        {
+            change(value);
+            return new(AdmissionVerdict.Allow());
+        }, cancellationToken: Ct));
+        return response["patch"] is { } patch ? Encoding.UTF8.GetString(Convert.FromBase64String(patch.GetValue<string>())) : null;
     }
 }

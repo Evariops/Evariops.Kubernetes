@@ -30,4 +30,17 @@ public sealed class JsonPointerTests
             System.Text.Encoding.UTF8.GetString(builder.Build().Body.Span));
         Assert.Throws<ArgumentException>(() => builder.Add("no-slash", "x"));
     }
+
+    // It read the builder's buffer, back in the pool: another request's bytes went to the API server.
+    [Fact]
+    public void A_patch_outlives_its_builder()
+    {
+        KubernetesPatch patch;
+        using (var builder = new JsonPatchBuilder().Remove("/data/old"))
+        {
+            patch = builder.Build();
+            builder.Remove("/data/other");
+        }
+        Assert.Equal("""[{"op":"remove","path":"/data/old"}]""", System.Text.Encoding.UTF8.GetString(patch.Body.Span));
+    }
 }

@@ -53,6 +53,11 @@ public sealed class YamlTests
     [InlineData("x-kubernetes-int-or-string")]
     [InlineData("^[a-z]+$")]
     [InlineData("été")]
+    [InlineData("<<")]
+    [InlineData("a\u2028b")]
+    [InlineData("a\u0085")]
+    [InlineData("\u00a0a")]
+    [InlineData("\ta\nb")]
     public void A_string_reads_back_as_the_same_string(string value)
     {
         JsonNode read = RoundTrip(new JsonObject { ["k"] = value, [value] = "key" }.ToJsonString());
@@ -87,6 +92,29 @@ public sealed class YamlTests
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(json), read), read.ToJsonString());
         Assert.Equal(System.Text.Json.JsonValueKind.Number, read["whole"]!.GetValueKind());
     }
+
+    // As kubectl types them (annotate --local -o json), so that a manifest means here what it means to the cluster.
+    [Theory]
+    [InlineData("0644", "420")]
+    [InlineData("0o644", "420")]
+    [InlineData("-0644", "-420")]
+    [InlineData("0b11", "3")]
+    [InlineData("0x1F", "31")]
+    [InlineData("1_000", "1000")]
+    [InlineData("089", "89")]
+    [InlineData("+1", "1")]
+    [InlineData("9223372036854775807", "9223372036854775807")]
+    [InlineData("-9223372036854775808", "-9223372036854775808")]
+    [InlineData("1e400", "\"1e400\"")]
+    [InlineData("0x", "\"0x\"")]
+    [InlineData("1:30", "\"1:30\"")]
+    [InlineData("2001-01-01", "\"2001-01-01\"")]
+    [InlineData("yes", "true")]
+    [InlineData("Off", "false")]
+    [InlineData("y", "true")]
+    [InlineData("~", "null")]
+    public void A_plain_scalar_is_typed_as_kubectl_types_it(string scalar, string json)
+        => Assert.Equal("{\"v\":" + json + "}", Encoding.UTF8.GetString(Assert.Single(YamlManifests.ToJson("v: " + scalar))));
 
     [Fact]
     public void A_stream_holds_several_documents()

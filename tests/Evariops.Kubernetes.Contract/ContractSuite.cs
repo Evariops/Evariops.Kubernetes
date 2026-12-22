@@ -36,6 +36,7 @@ public static partial class ContractSuite
         new("metadata alone, for an object and for a list", ContractTarget.Both, PartialMetadata),
         new("a guarded merge patch on /status is a Conflict when stale", ContractTarget.Both, StaleGuardedStatusPatch),
         new("an optimistic update writes what changed, and nothing when nothing did", ContractTarget.Both, OptimisticUpdate),
+        new("an optimistic update and a mutation keep what the model does not know", ContractTarget.Both, PartialModel),
         new("an optimistic update starts again after a concurrent write", ContractTarget.Both, OptimisticUpdateConflict),
         new("an optimistic status update sends the status only", ContractTarget.Both, OptimisticStatusUpdate),
         new("an optimistic JSON patch starts again when its test fails", ContractTarget.Both, OptimisticJsonPatch),
@@ -376,6 +377,54 @@ public static partial class ContractSuite
         Check.Equal(updated!.Metadata!.ResourceVersion, same?.Metadata?.ResourceVersion, "no write when nothing changed");
         Check.True(await c.Api.OptimisticUpdateAsync<V1ConfigMap>(c.Namespace, "missing", _ => { }, cancellationToken: c.CancellationToken) is null,
             "null for a missing object");
+    }
+
+    private static async Task PartialModel(ContractContext c)
+    {
+        static V1IngressRule Rule(string host, string service) => new()
+        {
+            Host = host,
+            Http = new V1HTTPIngressRuleValue
+            {
+                Paths =
+                [
+                    new V1HTTPIngressPath
+                    {
+                        Path = "/", PathType = "Prefix",
+                        Backend = new V1IngressBackend { Service = new V1IngressServiceBackend { Name = service, Port = new V1ServiceBackendPort { Number = 80 } } },
+                    },
+                ],
+            },
+        };
+        static string Rules(V1Ingress? ingress) => string.Join(", ", ingress!.Spec!.Rules!.Select(r => r.Host + " " + r.Http?.Paths?[0].Backend?.Service?.Name));
+
+        await c.Api.CreateAsync(new V1Ingress
+        {
+            Metadata = new V1ObjectMeta { Name = "i", Namespace = c.Namespace },
+            Spec = new V1IngressSpec { Rules = [Rule("a.example.com", "a"), Rule("b.example.com", "b")] },
+        }, cancellationToken: c.CancellationToken);
+
+        // The model knows the hosts alone: the services behind them stay.
+        await c.Api.OptimisticUpdateAsync<IngressHosts>(c.Namespace, "i", i => i.Spec!.Rules![0].Host = "a2.example.com", cancellationToken: c.CancellationToken);
+        Check.Equal("a2.example.com a, b.example.com b", Rules(await c.Api.GetAsync<V1Ingress>(c.Namespace, "i", c.CancellationToken)), "a host changed");
+        await c.Api.OptimisticUpdateAsync<IngressHosts>(c.Namespace, "i", i => i.Spec!.Rules!.Reverse(), cancellationToken: c.CancellationToken);
+        Check.Equal("b.example.com b, a2.example.com a", Rules(await c.Api.GetAsync<V1Ingress>(c.Namespace, "i", c.CancellationToken)), "the rules reversed");
+
+        // A mutating webhook's answer, applied as the API server does: its patch, sent as is.
+        using HttpResponseMessage raw = await c.Api.SendAsync(HttpMethod.Get, $"/apis/networking.k8s.io/v1/namespaces/{c.Namespace}/ingresses/i", cancellationToken: c.CancellationToken);
+        string review = """{"apiVersion":"admission.k8s.io/v1","kind":"AdmissionReview","request":{"uid":"u","operation":"UPDATE","object":"""
+            + await raw.Content.ReadAsStringAsync(c.CancellationToken) + "}}";
+        byte[] answer = await Admission.AdmissionHandler.MutateAsync<IngressHosts>(System.Text.Encoding.UTF8.GetBytes(review), (_, i, _) =>
+        {
+            (i.Metadata!.Labels ??= [])["mutated/by"] = "contract";
+            i.Spec!.Rules![0].Host = "b2.example.com";
+            return new(Admission.AdmissionVerdict.Allow());
+        }, cancellationToken: c.CancellationToken);
+        byte[] patch = Formats.SimdJson.SimdJsonSerializer.Deserialize<Admission.AdmissionReview>(answer)!.Response!.Patch!;
+        V1Ingress mutated = await c.Api.PatchAsync<V1Ingress>(c.Namespace, "i", KubernetesPatch.FromJson(PatchType.Json, System.Text.Encoding.UTF8.GetString(patch)),
+            cancellationToken: c.CancellationToken);
+        Check.Equal("contract", mutated.Metadata?.Labels?["mutated/by"], "a label on an object that had none");
+        Check.Equal("b2.example.com b, a2.example.com a", Rules(mutated), "a host mutated");
     }
 
     private static async Task OptimisticUpdateConflict(ContractContext c)

@@ -10,7 +10,7 @@ the reason next to it.
 
 | Rule | Flags | Why | The way out |
 |---|---|---|---|
-| EVKUBE020 | `ReplaceAsync` / `ReplaceOrCreateAsync` of a custom resource | A PUT sends every field this model knows and erases those it does not: a newer version's, another writer's. | Patch or apply what you own; `[ObjectOwner(typeof(T))]` on the one type that owns the whole object. |
+| EVKUBE020 | `ReplaceAsync` / `ReplaceOrCreateAsync` of a custom resource | A PUT sends every field this model knows and erases those it does not: a newer version's, another writer's. | Patch or apply what you own (`OptimisticUpdateAsync` keeps what the model does not know, in the items of a list too); `[ObjectOwner(typeof(T))]` on the one type that owns the whole object. |
 | EVKUBE021 | An assignment to a `[FactOwner(typeof(W))]` member, or to a member of a `[StatusSection(typeof(W))]` type, outside `W` | One fact, one writer: two writers take turns overwriting it. | Write it in `W` (its nested types and lambdas count), or move the fact. |
 | EVKUBE022 | `ReplaceStatusAsync` of a custom resource | A PUT of the status erases every field another writer set. | `StatusWriter`, `ApplyStatusAsync`, `OptimisticUpdateStatusAsync`; or `[FullStatusOwner(typeof(T))]` on the one type that owns the whole status. |
 | EVKUBE023 | A catch of `OperationCanceledException`, or of every exception around an await given a token, with no filter, after which the work goes on (a `continue`, or more statements) | A stop that was asked for goes on as if nothing happened: a shutdown that hangs, a loop that spins. | Rethrow, return, or filter: `when (!cancellationToken.IsCancellationRequested)`, `when (e is not OperationCanceledException)`. |

@@ -129,7 +129,7 @@ public static class Finalizers
                 .Add("/metadata/finalizers", finalizers);
             try
             {
-                return await api.PatchAsync<T>(ns.Length == 0 ? null : ns, name, patch.Build(), null, cancellationToken).ConfigureAwait(false);
+                return await api.PatchAsync<T>(ns.Length == 0 ? null : ns, name, patch.Written(), null, cancellationToken).ConfigureAwait(false);
             }
             catch (KubernetesApiException exception) when ((exception.IsConflict || exception.IsPatchNotApplicable) && attempt < MaxAttempts)
             {

@@ -24,7 +24,7 @@ client so that the whole path stays on one thread. "The floor" is what the HTTP 
 | BOOKMARK read | 40 B (its version string) | 40 B | 0 |
 | BOOKMARK dispatched | 0 | 0 | 0 |
 | Lease renewal, beyond the client's replace | 0 | 0 | 0 |
-| Guarded JSON patch built (`test` + `replace`) | 64 B (the builder) | 64 B | 0 |
+| Guarded JSON patch written and sent by the client (`test` + `replace`) | 64 B (the builder; `Build()` adds the patch, a copy of its own) | 64 B | 0 |
 | Guarded merge patch by difference (`MergePatch.DiffGuarded`) | 376 B | 448 B | 0 |
 | Typed GET (`V1Pod`), above the floor and the object | 1,208 / 1,216 B | 1,344 B | 0 |
 | PATCH (`V1Lease`), above the floor and the object read back | 1,536 / 1,544 B | 1,664 B | 0 |

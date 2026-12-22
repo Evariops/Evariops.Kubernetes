@@ -11,7 +11,8 @@ public sealed partial class KubernetesApi
     /// Reads an object, lets <paramref name="mutate"/> change it, and writes the change as a merge patch guarded by the
     /// version it read (PLAN L1.2): the API server refuses it with 409 if the object changed meanwhile, and the whole
     /// cycle starts again from a fresh read, up to <paramref name="maxAttempts"/> times. A change that changes nothing
-    /// is not written. When the resource has a status subresource, changes to <c>status</c> are not sent: use
+    /// is not written. What the model does not know stays as stored, in the items of a list that changes too. When the
+    /// resource has a status subresource, changes to <c>status</c> are not sent: use
     /// <see cref="OptimisticUpdateStatusAsync"/>.
     /// </summary>
     /// <typeparam name="T">The resource.</typeparam>
@@ -87,7 +88,7 @@ public sealed partial class KubernetesApi
             }
             try
             {
-                return await PatchAsync<T>(ns, name, patch.Build(), options, cancellationToken).ConfigureAwait(false);
+                return await PatchAsync<T>(ns, name, patch.Written(), options, cancellationToken).ConfigureAwait(false);
             }
             catch (KubernetesApiException exception) when (exception.IsConflict || exception.IsPatchNotApplicable)
             {
@@ -108,21 +109,23 @@ public sealed partial class KubernetesApi
         for (int attempt = 0; attempt < maxAttempts; attempt++)
         {
             await ConflictDelayAsync(attempt, cancellationToken).ConfigureAwait(false);
-            T? current = await GetAsync<T>(ns, name, cancellationToken).ConfigureAwait(false);
-            if (current is null)
-            {
-                return null;
-            }
-            string version = current.Metadata?.ResourceVersion
-                ?? throw new InvalidOperationException($"{T.Descriptor} {ns}/{name} came back without a resourceVersion.");
+            T current;
             KubernetesPatch? patch;
-            using (var before = new PooledBufferWriter())
+            using (PooledBody? body = await ReadObjectAsync<T>(ns, name, cancellationToken).ConfigureAwait(false))
             {
+                if (body is not { } stored)
+                {
+                    return null;
+                }
+                current = JsonCodec.Deserialize<T>(stored.Span);
+                string version = current.Metadata?.ResourceVersion
+                    ?? throw new InvalidOperationException($"{T.Descriptor} {ns}/{name} came back without a resourceVersion.");
+                using var before = new PooledBufferWriter();
                 JsonCodec.Serialize(current, before); // the state as read, captured before the change
                 mutate(current);
                 using var after = new PooledBufferWriter();
                 JsonCodec.Serialize(current, after);
-                patch = MergePatch.Diff(before.WrittenSpan, after.WrittenSpan, scope, version);
+                patch = MergePatch.Diff(before.WrittenSpan, after.WrittenSpan, scope, version, stored.Span);
             }
             if (patch is not { } guarded)
             {

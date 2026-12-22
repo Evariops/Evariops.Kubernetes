@@ -7,7 +7,9 @@ namespace Evariops.Kubernetes;
 /// <summary>
 /// JSON merge patches (RFC 7386) computed from two states of an object: the values that changed, an explicit
 /// <c>null</c> for each field that went away, arrays whole. Both states go through the model's own serializer, so a
-/// field the model does not know is absent from both and never touched.
+/// field the model does not know is absent from both and never touched, but in the items of a list that changed: these
+/// two states say nothing of it, and the list is replaced. <see cref="KubernetesApi.OptimisticUpdateAsync"/> keeps it,
+/// from the object as it was read.
 /// </summary>
 /// <remarks>
 /// <c>metadata.managedFields</c> and <c>metadata.resourceVersion</c> are not compared: they change on every write and
@@ -21,9 +23,12 @@ public static class MergePatch
     [ThreadStatic]
     private static SimdJsonParser? t_after;
 
+    [ThreadStatic]
+    private static SimdJsonParser? t_stored;
+
     // A parser's buffers grow to about 10 bytes per input byte and stay. The thread keeps its two parsers while they hold
-    // 2 MiB together at most (SimdJsonParser.RetainedBytes, FR-1), as SimdJson's static methods keep theirs; a bigger
-    // diff leaves them to the GC.
+    // 2 MiB together at most (SimdJsonParser.RetainedBytes, FR-1), as SimdJson's static methods keep theirs, and the
+    // stored object's while it holds 1 MiB; a bigger diff leaves them to the GC.
     private const long KeptParserBytes = 2L << 20;
 
     private static ReadOnlySpan<byte> Metadata => "metadata"u8;
@@ -95,13 +100,18 @@ public static class MergePatch
         }
     }
 
-    /// <summary>The diff of two serialized states; <paramref name="original"/> is usually captured before a change.</summary>
-    internal static KubernetesPatch? Diff(ReadOnlySpan<byte> original, ReadOnlySpan<byte> modified, MergeScope scope, string? resourceVersion)
+    /// <summary>
+    /// The diff of two serialized states; <paramref name="original"/> is usually captured before a change. The object as
+    /// the API server sent it, in <paramref name="stored"/>, gives back to the lists what the model does not know.
+    /// </summary>
+    internal static KubernetesPatch? Diff(ReadOnlySpan<byte> original, ReadOnlySpan<byte> modified, MergeScope scope, string? resourceVersion,
+        ReadOnlySpan<byte> stored = default)
     {
         // An element is valid until its parser's next parse: two parsers, one per side, taken out of their slots while
         // in use.
         SimdJsonParser left = t_before ?? new SimdJsonParser();
         SimdJsonParser right = t_after ?? new SimdJsonParser();
+        SimdJsonParser? raw = null;
         t_before = t_after = null;
         try
         {
@@ -115,11 +125,18 @@ public static class MergePatch
             {
                 return null;
             }
+            SimdJsonElement whole = default;
+            if (!stored.IsEmpty)
+            {
+                raw = t_stored ?? new SimdJsonParser();
+                t_stored = null;
+                whole = raw.Parse(stored);
+            }
             var output = new ArrayBufferWriter<byte>(256);
             var writer = new SimdJsonWriter(output);
             writer.WriteStartObject();
             bool first = true;
-            WriteObjectDiff(before, after, Level.Root, scope, resourceVersion, ref writer, ref first);
+            WriteObjectDiff(before, after, whole, Level.Root, scope, resourceVersion, ref writer, ref first);
             writer.WriteEndObject();
             writer.Flush();
             return new KubernetesPatch(PatchType.Merge, output.WrittenMemory);
@@ -131,10 +148,15 @@ public static class MergePatch
                 t_before = left;
                 t_after = right;
             }
+            if (raw is not null && raw.RetainedBytes <= KeptParserBytes / 2)
+            {
+                t_stored = raw;
+            }
         }
     }
 
-    /// <summary>Whether two states are the same, <c>managedFields</c> and <c>resourceVersion</c> aside.</summary>
+    /// <summary>Whether two values say the same: a member that is <c>null</c> is one that is not there.</summary>
+    internal static bool Equivalent(SimdJsonElement a, SimdJsonElement b) => EquivalentValue(a, b, Level.Other, MergeScope.All);
 
     private enum Level
     {
@@ -176,7 +198,7 @@ public static class MergePatch
         return false;
     }
 
-    private static bool IsAbsent(SimdJsonElement value) => value.ValueKind is SimdJsonValueKind.Null or SimdJsonValueKind.Undefined;
+    internal static bool IsAbsent(SimdJsonElement value) => value.ValueKind is SimdJsonValueKind.Null or SimdJsonValueKind.Undefined;
 
     private static bool EquivalentObject(SimdJsonElement a, SimdJsonElement b, Level level, MergeScope scope)
     {
@@ -255,7 +277,7 @@ public static class MergePatch
         first = false;
     }
 
-    private static void WriteObjectDiff(SimdJsonElement a, SimdJsonElement b, Level level, MergeScope scope, string? resourceVersion,
+    private static void WriteObjectDiff(SimdJsonElement a, SimdJsonElement b, SimdJsonElement stored, Level level, MergeScope scope, string? resourceVersion,
         ref SimdJsonWriter writer, ref bool first)
     {
         bool metadataWritten = false;
@@ -287,12 +309,20 @@ public static class MergePatch
             }
             Separate(ref writer, ref first);
             writer.WritePropertyName(name);
+            if (stored.ValueKind != SimdJsonValueKind.Object || !stored.TryGetProperty(name, out SimdJsonElement raw))
+            {
+                raw = default;
+            }
             if (known && previous.ValueKind == SimdJsonValueKind.Object && property.Value.ValueKind == SimdJsonValueKind.Object)
             {
                 writer.WriteStartObject();
                 bool nestedFirst = true;
-                WriteObjectDiff(previous, property.Value, child, scope, child == Level.Metadata ? resourceVersion : null, ref writer, ref nestedFirst);
+                WriteObjectDiff(previous, property.Value, raw, child, scope, child == Level.Metadata ? resourceVersion : null, ref writer, ref nestedFirst);
                 writer.WriteEndObject();
+            }
+            else if (known && raw.ValueKind == SimdJsonValueKind.Array && previous.ValueKind == SimdJsonValueKind.Array && property.Value.ValueKind == SimdJsonValueKind.Array)
+            {
+                StoredList.Write(ref writer, raw, previous, property.Value);
             }
             else
             {

@@ -117,8 +117,8 @@ public sealed class AdmissionReviewException : Exception
 /// Answers AdmissionReviews with typed delegates (PLAN L7, MS-7): the objects read as their resource, the answer written
 /// with the request's uid. A delegate that throws refuses the request with a message that says nothing of the exception,
 /// which goes to the log alone: an exception's text may carry what the client must not see. A mutation is answered as
-/// the JSON patch from the object as read to the object changed, both through the model: a member the model does not
-/// know is never touched.
+/// the JSON patch of what the mutator changed, for the object as received: a member the model does not know is never
+/// touched, in the items of a list neither.
 /// </summary>
 public static class AdmissionHandler
 {
@@ -178,7 +178,7 @@ public static class AdmissionHandler
         {
             verdict = Failed<T>(request, exception, log);
         }
-        byte[]? patch = verdict.Allowed ? JsonPatchDiff.Create(before, Json(mutable)) : null;
+        byte[]? patch = verdict.Allowed ? JsonPatchDiff.Create(raw.Utf8.Span, before, Json(mutable)) : null;
         return Write(Response(request, verdict, patch));
     }
 
@@ -253,125 +253,84 @@ public static class AdmissionHandler
     private static byte[] Write(AdmissionReview review) => Json(review);
 }
 
-/// <summary>The JSON patch (RFC 6902) from one document to another: removes, adds and replaces, a list replaced whole.</summary>
+/// <summary>
+/// The JSON patch (RFC 6902) of a mutation, for the object as the API server sent it: the model may hold a member it does
+/// not (a default), or not know one it does. A member is removed only where it is; what is under a member that is not
+/// there comes with it, whole; a list that changed is replaced, with what the model does not know of its items.
+/// </summary>
 internal static class JsonPatchDiff
 {
     /// <summary>The patch; <see langword="null"/> when nothing changed.</summary>
-    public static byte[]? Create(ReadOnlySpan<byte> before, ReadOnlySpan<byte> after)
+    /// <param name="stored">The object as sent.</param>
+    /// <param name="before">The same, through the model.</param>
+    /// <param name="after">The object as changed, through the model.</param>
+    public static byte[]? Create(ReadOnlySpan<byte> stored, ReadOnlySpan<byte> before, ReadOnlySpan<byte> after)
     {
-        var left = new SimdJsonParser();
-        var right = new SimdJsonParser();
+        if (before.SequenceEqual(after))
+        {
+            return null;
+        }
         var buffer = new ArrayBufferWriter<byte>(256);
         var writer = new SimdJsonWriter(buffer);
         writer.WriteRaw("["u8);
         bool any = false;
-        Diff(left.Parse(before), right.Parse(after), "", ref writer, ref any);
+        Diff(new SimdJsonParser().Parse(stored), new SimdJsonParser().Parse(before), new SimdJsonParser().Parse(after), "", ref writer, ref any);
         writer.WriteRaw("]"u8);
         writer.Flush();
         return any ? buffer.WrittenSpan.ToArray() : null;
     }
 
-    private static void Diff(SimdJsonElement before, SimdJsonElement after, string path, ref SimdJsonWriter writer, ref bool any)
+    private static void Diff(SimdJsonElement stored, SimdJsonElement before, SimdJsonElement after, string path, ref SimdJsonWriter writer, ref bool any)
     {
-        if (before.ValueKind == SimdJsonValueKind.Object && after.ValueKind == SimdJsonValueKind.Object)
+        foreach (SimdJsonProperty property in before.EnumerateObject())
         {
-            foreach (SimdJsonProperty property in before.EnumerateObject())
+            if (!Has(after, property.Utf8Name, out _) && Has(stored, property.Utf8Name, out _))
             {
-                if (!after.TryGetProperty(property.Name, out _))
-                {
-                    Operation(ref writer, ref any, "remove", path + "/" + Escape(property.Name), null);
-                }
+                Begin(ref writer, ref any, "remove", path + "/" + Escape(property.Name));
+                writer.WriteRaw("}"u8);
             }
-            foreach (SimdJsonProperty property in after.EnumerateObject())
-            {
-                string child = path + "/" + Escape(property.Name);
-                if (before.TryGetProperty(property.Name, out SimdJsonElement old))
-                {
-                    Diff(old, property.Value, child, ref writer, ref any);
-                }
-                else
-                {
-                    Operation(ref writer, ref any, "add", child, property.Value);
-                }
-            }
-            return;
         }
-        if (!Equal(before, after))
+        foreach (SimdJsonProperty property in after.EnumerateObject())
         {
-            Operation(ref writer, ref any, "replace", path, after);
+            SimdJsonElement value = property.Value;
+            bool known = Has(before, property.Utf8Name, out SimdJsonElement old);
+            if (MergePatch.IsAbsent(value) || (known && MergePatch.Equivalent(old, value)))
+            {
+                continue;
+            }
+            string child = path + "/" + Escape(property.Name);
+            known &= Has(stored, property.Utf8Name, out SimdJsonElement raw) && raw.ValueKind == old.ValueKind && old.ValueKind == value.ValueKind;
+            if (known && value.ValueKind == SimdJsonValueKind.Object)
+            {
+                Diff(raw, old, value, child, ref writer, ref any);
+                continue;
+            }
+            // "add" sets a member, there or not; "replace" is refused where there is none.
+            Begin(ref writer, ref any, "add", child);
+            writer.WriteRaw(",\"value\":"u8);
+            if (known && value.ValueKind == SimdJsonValueKind.Array)
+            {
+                StoredList.Write(ref writer, raw, old, value);
+            }
+            else
+            {
+                value.WriteTo(ref writer);
+            }
+            writer.WriteRaw("}"u8);
         }
     }
 
-    private static void Operation(ref SimdJsonWriter writer, ref bool any, string op, string path, SimdJsonElement? value)
+    private static bool Has(SimdJsonElement value, ReadOnlySpan<byte> name, out SimdJsonElement member)
+        => value.TryGetProperty(name, out member) && !MergePatch.IsAbsent(member);
+
+    private static void Begin(ref SimdJsonWriter writer, ref bool any, string op, string path)
     {
-        if (any)
-        {
-            writer.WriteRaw(","u8);
-        }
+        writer.WriteRaw(any ? ",{\"op\":"u8 : "{\"op\":"u8);
         any = true;
-        writer.WriteRaw("{\"op\":"u8);
         writer.WriteString(op);
         writer.WriteRaw(",\"path\":"u8);
         writer.WriteString(path);
-        if (value is { } element)
-        {
-            writer.WriteRaw(",\"value\":"u8);
-            element.WriteTo(ref writer);
-        }
-        writer.WriteRaw("}"u8);
     }
 
     private static string Escape(string name) => name.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
-
-    private static bool Equal(SimdJsonElement a, SimdJsonElement b)
-    {
-        if (a.ValueKind != b.ValueKind)
-        {
-            return false;
-        }
-        switch (a.ValueKind)
-        {
-            case SimdJsonValueKind.Object:
-                int count = 0;
-                foreach (SimdJsonProperty property in a.EnumerateObject())
-                {
-                    count++;
-                    if (!b.TryGetProperty(property.Name, out SimdJsonElement other) || !Equal(property.Value, other))
-                    {
-                        return false;
-                    }
-                }
-                foreach (SimdJsonProperty _ in b.EnumerateObject())
-                {
-                    count--;
-                }
-                return count == 0;
-            case SimdJsonValueKind.Array:
-                SimdJsonArrayEnumerator left = a.EnumerateArray();
-                SimdJsonArrayEnumerator right = b.EnumerateArray();
-                while (true)
-                {
-                    bool hasLeft = left.MoveNext();
-                    bool hasRight = right.MoveNext();
-                    if (hasLeft != hasRight)
-                    {
-                        return false;
-                    }
-                    if (!hasLeft)
-                    {
-                        return true;
-                    }
-                    if (!Equal(left.Current, right.Current))
-                    {
-                        return false;
-                    }
-                }
-            case SimdJsonValueKind.String:
-                return a.GetString() == b.GetString();
-            case SimdJsonValueKind.Number:
-                return a.GetDouble() == b.GetDouble();
-            default:
-                return true;
-        }
-    }
 }

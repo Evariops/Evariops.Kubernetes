@@ -164,13 +164,13 @@ public static class YamlWriter
     /// <summary>A literal block (<c>|</c>), with the chomping that keeps its trailing newlines; null when it cannot be one.</summary>
     private static string? Literal(string value, int indent)
     {
-        if (value.Length == 0 || value[0] is ' ' or '\n')
+        if (value.Length == 0 || value[0] is ' ' or '\n' or '\t')
         {
-            return null;
+            return null; // the block's indentation is told from its first line
         }
         foreach (char c in value)
         {
-            if ((c < 0x20 && c is not '\n' and not '\t') || c == 0x7f)
+            if (c is not '\n' and not '\t' && MustEscape(c))
             {
                 return null;
             }
@@ -213,14 +213,14 @@ public static class YamlWriter
         }
         foreach (char c in value)
         {
-            if (c < 0x20 || c == 0x7f)
+            if (MustEscape(c))
             {
                 return false;
             }
         }
         // Words that YAML 1.1 or 1.2 reads as booleans or null, and anything that starts like a number.
         if (value.ToLowerInvariant() is "true" or "false" or "yes" or "no" or "on" or "off" or "y" or "n" or "null" or "~"
-            or ".inf" or "-.inf" or "+.inf" or ".nan")
+            or ".inf" or "-.inf" or "+.inf" or ".nan" or "<<" or "=")
         {
             return false;
         }
@@ -231,6 +231,9 @@ public static class YamlWriter
         }
         return true;
     }
+
+    // Controls, what YAML 1.1 takes for line breaks (NEL, LS, PS), and what is no character of a YAML stream.
+    private static bool MustEscape(char c) => c < 0x20 || c is >= '\u007f' and < '\u00a0' or '\u2028' or '\u2029' or '\ufeff' or '\ufffe' or '\uffff';
 
     private static string Quoted(string value)
     {
@@ -255,7 +258,7 @@ public static class YamlWriter
                     text.Append("\\t");
                     break;
                 default:
-                    if (c < 0x20 || c == 0x7f)
+                    if (MustEscape(c))
                     {
                         text.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
                     }
@@ -270,7 +273,10 @@ public static class YamlWriter
     }
 }
 
-/// <summary>Reads YAML manifests as JSON (PLAN L6): several documents, YAML 1.2's core types for plain scalars.</summary>
+/// <summary>
+/// Reads YAML manifests as JSON (PLAN L6): several documents, the plain scalars typed as kubectl types them, YAML 1.1's
+/// words and octal numbers included: <c>yes</c> and <c>on</c> are booleans, <c>0644</c> is 420.
+/// </summary>
 public static class YamlManifests
 {
     /// <summary>The documents of a YAML stream, each as JSON; the empty ones are left out.</summary>
@@ -281,15 +287,11 @@ public static class YamlManifests
     {
         ArgumentNullException.ThrowIfNull(yaml);
         var documents = new List<byte[]>();
-        foreach (string document in Split(yaml))
+        foreach (YamlNode document in YamlReader.ReadStream(yaml))
         {
-            if (Blank(document))
-            {
-                continue;
-            }
             var buffer = new ArrayBufferWriter<byte>(1024);
             var writer = new SimdJsonWriter(buffer);
-            Write(YamlReader.Read(document), ref writer);
+            Write(document, ref writer);
             writer.Flush();
             documents.Add(buffer.WrittenSpan.ToArray());
         }
@@ -308,39 +310,6 @@ public static class YamlManifests
             values.Add(JsonCodec.Deserialize<T>(json));
         }
         return values;
-    }
-
-    private static bool Blank(string document)
-    {
-        foreach (string line in document.Split('\n'))
-        {
-            string trimmed = line.Trim();
-            if (trimmed.Length > 0 && trimmed[0] != '#')
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static IEnumerable<string> Split(string yaml)
-    {
-        var current = new StringBuilder();
-        foreach (string line in yaml.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
-        {
-            if (line == "---" || line.StartsWith("--- ", StringComparison.Ordinal))
-            {
-                yield return current.ToString();
-                current.Clear();
-                continue;
-            }
-            if (current.Length > 0)
-            {
-                current.Append('\n');
-            }
-            current.Append(line);
-        }
-        yield return current.ToString();
     }
 
     private static void Write(YamlNode node, ref SimdJsonWriter writer)
@@ -380,7 +349,7 @@ public static class YamlManifests
         }
     }
 
-    /// <summary>A plain scalar is a null, a boolean, an integer or a float when YAML 1.2's core schema says so; else a string.</summary>
+    /// <summary>A plain scalar is a null, a boolean, an integer or a float when kubectl's reader says so; else a string.</summary>
     private static void Scalar(YamlScalar scalar, ref SimdJsonWriter writer)
     {
         if (scalar.Quoted)
@@ -397,59 +366,28 @@ public static class YamlManifests
         {
             writer.WriteRaw(flag ? "true"u8 : "false"u8);
         }
-        else if (long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long integer))
+        else if (scalar.TryNumber(out bool negative, out ulong integer, out double real))
         {
-            writer.WriteNumber(integer);
+            if (!double.IsNaN(real))
+            {
+                writer.WriteNumber(real);
+            }
+            else if (negative)
+            {
+                writer.WriteNumber(unchecked(-(long)integer));
+            }
+            else
+            {
+                writer.WriteNumber(integer);
+            }
         }
-        else if (value.StartsWith("0x", StringComparison.Ordinal) && long.TryParse(value.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long hex))
+        else if (value.TrimStart('+', '-') is ".inf" or ".Inf" or ".INF" or ".nan" or ".NaN" or ".NAN")
         {
-            writer.WriteNumber(hex);
-        }
-        else if (IsFloat(value) && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number))
-        {
-            writer.WriteNumber(number);
+            throw new YamlException(scalar.Line, $"JSON has no number for '{value}'");
         }
         else
         {
             writer.WriteString(value);
         }
-    }
-
-    private static bool IsFloat(string value)
-    {
-        int i = value.Length > 0 && value[0] is '+' or '-' ? 1 : 0;
-        bool digits = false;
-        for (; i < value.Length && char.IsAsciiDigit(value[i]); i++)
-        {
-            digits = true;
-        }
-        if (i < value.Length && value[i] == '.')
-        {
-            for (i++; i < value.Length && char.IsAsciiDigit(value[i]); i++)
-            {
-                digits = true;
-            }
-        }
-        if (!digits)
-        {
-            return false;
-        }
-        if (i < value.Length && value[i] is 'e' or 'E')
-        {
-            i++;
-            if (i < value.Length && value[i] is '+' or '-')
-            {
-                i++;
-            }
-            int start = i;
-            for (; i < value.Length && char.IsAsciiDigit(value[i]); i++)
-            {
-            }
-            if (i == start)
-            {
-                return false;
-            }
-        }
-        return i == value.Length;
     }
 }
