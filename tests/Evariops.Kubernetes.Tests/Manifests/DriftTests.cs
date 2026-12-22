@@ -52,6 +52,64 @@ public sealed class DriftTests : IDisposable
         Assert.Equal(2, CrdComparison.Compare(a, b, new ManifestComparisonOptions { IgnoreDescriptions = true }).Count);
     }
 
+    // Matched by the first of its name, the second mount of a volume was compared with the first one.
+    [Fact]
+    public void A_name_repeated_in_a_keyed_list_is_no_difference_and_a_change_of_one_of_them_is_a_single_one()
+    {
+        const string Pod = """
+            apiVersion: v1
+            kind: Pod
+            metadata:
+              name: p
+            spec:
+              containers:
+                - name: c
+                  env:
+                    - name: MODE
+                      value: "1"
+                    - name: MODE
+                      value: "2"
+                  volumeMounts:
+                    - name: cfg
+                      mountPath: /etc/a
+                      subPath: a
+                    - name: cfg
+                      mountPath: /etc/b
+                      subPath: b
+
+            """;
+
+        Assert.Empty(ManifestDrift.CompareYaml("pod.yaml", Pod, Pod));
+
+        ManifestDifference mount = Assert.Single(ManifestDrift.CompareYaml("pod.yaml", Pod, Pod.Replace("subPath: b", "subPath: other", StringComparison.Ordinal)));
+        Assert.EndsWith("volumeMounts[/etc/b].subPath", mount.Path, StringComparison.Ordinal);
+        ManifestDifference variable = Assert.Single(ManifestDrift.CompareYaml("pod.yaml", Pod, Pod.Replace("value: \"2\"", "value: \"3\"", StringComparison.Ordinal)));
+        Assert.EndsWith("env[MODE].value", variable.Path, StringComparison.Ordinal);
+        // One of the two gone is a difference, whichever side lacks it.
+        string once = Pod.Replace("        - name: MODE\n          value: \"2\"\n", "", StringComparison.Ordinal);
+        Assert.NotEqual(Pod, once);
+        Assert.Single(ManifestDrift.CompareYaml("pod.yaml", Pod, once));
+        Assert.Single(ManifestDrift.CompareYaml("pod.yaml", once, Pod));
+    }
+
+    // Only the documentation is left out: a member of the resource can be called description too.
+    [Fact]
+    public void A_member_called_description_is_compared_when_the_descriptions_are_not()
+    {
+        var quiet = new ManifestComparisonOptions { IgnoreDescriptions = true };
+        V1CustomResourceDefinition before = Crd("""{"type":"object","properties":{"description":{"type":"string","description":"What it is."}}}""");
+
+        Assert.Empty(CrdComparison.Compare(before, Crd("""{"type":"object","properties":{"description":{"type":"string","description":"Reworded."}}}"""), quiet));
+        Assert.Empty(CrdComparison.Compare(before, Crd("""{"type":"object","properties":{"description":{"type":"string"}}}"""), quiet));
+        Assert.EndsWith(".properties.description.type",
+            Assert.Single(CrdComparison.Compare(before, Crd("""{"type":"object","properties":{"description":{"type":"integer"}}}"""), quiet)).Path, StringComparison.Ordinal);
+        Assert.NotEmpty(CrdComparison.Compare(before, Crd("""{"type":"object"}"""), quiet));
+
+        static V1CustomResourceDefinition Any(int min) => Crd("""{"type":"object","anyOf":[{"properties":{"description":{"minLength":MIN}}}]}"""
+            .Replace("MIN", min.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
+        Assert.EndsWith(".anyOf", Assert.Single(CrdComparison.Breaking(Any(1), Any(9))).Path, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_change_that_refuses_what_was_valid_is_breaking_and_one_that_widens_is_not()
     {

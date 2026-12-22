@@ -353,7 +353,7 @@ public static class CrdComparison
             foreach (SimdJsonProperty property in expected.EnumerateObject())
             {
                 string child = Child(path, property.Name);
-                if (Skipped(child, property.Name, options))
+                if (Skipped(child, property.Name, property.Value, options))
                 {
                     continue;
                 }
@@ -369,7 +369,7 @@ public static class CrdComparison
             foreach (SimdJsonProperty property in actual.EnumerateObject())
             {
                 string child = Child(path, property.Name);
-                if (!Skipped(child, property.Name, options) && property.Value.ValueKind != SimdJsonValueKind.Null
+                if (!Skipped(child, property.Name, property.Value, options) && property.Value.ValueKind != SimdJsonValueKind.Null
                     && (!expected.TryGetProperty(property.Name, out SimdJsonElement mine) || mine.ValueKind == SimdJsonValueKind.Null))
                 {
                     differences.Add(new ManifestDifference(child, null, Shown(Text(property.Value))));
@@ -402,14 +402,16 @@ public static class CrdComparison
 
     private static string? KeyOf(string arrayName) => arrayName switch
     {
-        "versions" or "additionalPrinterColumns" or "containers" or "initContainers" or "ports" or "env" or "volumes" or "volumeMounts" => "name",
+        "versions" or "additionalPrinterColumns" or "containers" or "initContainers" or "ports" or "env" or "volumes" => "name",
+        "volumeMounts" => "mountPath", // a volume can be mounted twice
         "x-kubernetes-validations" => "rule",
         _ => null,
     };
 
-    private static bool Skipped(string path, string name, ManifestComparisonOptions options)
+    private static bool Skipped(string path, string name, SimdJsonElement value, ManifestComparisonOptions options)
     {
-        if (options.IgnoreDescriptions && name == "description")
+        // A text: under properties, a member called description holds a schema.
+        if (options.IgnoreDescriptions && name == "description" && value.ValueKind is SimdJsonValueKind.String or SimdJsonValueKind.Null)
         {
             return true;
         }
@@ -449,40 +451,48 @@ public static class CrdComparison
         }
     }
 
+    // A key can come more than once, a variable set twice in env for instance: the nth one is compared with the nth one.
     private static void Keyed(SimdJsonElement expected, SimdJsonElement actual, string path, string key, ManifestComparisonOptions options, List<ManifestDifference> differences)
     {
-        foreach (SimdJsonElement item in expected.EnumerateArray())
+        List<((string Id, int Rank) Key, SimdJsonElement Item)> mine = ByKey(expected, key);
+        List<((string Id, int Rank) Key, SimdJsonElement Item)> theirs = ByKey(actual, key);
+        var others = new Dictionary<(string Id, int Rank), SimdJsonElement>(theirs.Count);
+        foreach (((string Id, int Rank) id, SimdJsonElement item) in theirs)
         {
-            string id = KeyText(item, key);
-            if (Find(actual, key, id) is { } match)
+            others.Add(id, item);
+        }
+        foreach (((string Id, int Rank) id, SimdJsonElement item) in mine)
+        {
+            if (others.Remove(id, out SimdJsonElement match))
             {
-                Diff(item, match, $"{path}[{Shown(id)}]", options, differences);
+                Diff(item, match, $"{path}[{Shown(id.Id)}]", options, differences);
             }
             else
             {
-                differences.Add(new ManifestDifference($"{path}[{Shown(id)}]", Shown(Text(item)), null));
+                differences.Add(new ManifestDifference($"{path}[{Shown(id.Id)}]", Shown(Text(item)), null));
             }
         }
-        foreach (SimdJsonElement item in actual.EnumerateArray())
+        foreach (((string Id, int Rank) id, SimdJsonElement item) in theirs)
         {
-            string id = KeyText(item, key);
-            if (Find(expected, key, id) is null)
+            if (others.ContainsKey(id))
             {
-                differences.Add(new ManifestDifference($"{path}[{Shown(id)}]", null, Shown(Text(item))));
+                differences.Add(new ManifestDifference($"{path}[{Shown(id.Id)}]", null, Shown(Text(item))));
             }
         }
     }
 
-    private static SimdJsonElement? Find(SimdJsonElement array, string key, string id)
+    private static List<((string Id, int Rank) Key, SimdJsonElement Item)> ByKey(SimdJsonElement array, string key)
     {
+        var items = new List<((string Id, int Rank) Key, SimdJsonElement Item)>();
+        var ranks = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (SimdJsonElement item in array.EnumerateArray())
         {
-            if (KeyText(item, key) == id)
-            {
-                return item;
-            }
+            string id = KeyText(item, key);
+            int rank = ranks.GetValueOrDefault(id);
+            ranks[id] = rank + 1;
+            items.Add(((id, rank), item));
         }
-        return null;
+        return items;
     }
 
     private static string KeyText(SimdJsonElement item, string key)
