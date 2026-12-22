@@ -66,7 +66,12 @@ public static class KubernetesServiceCollectionExtensions
         services.AddSingleton(state);
         if (options.Election is { } election)
         {
-            services.TryAddSingleton(sp => new LeaderElector(sp.GetRequiredService<KubernetesApi>(), election(sp)));
+            services.TryAddSingleton(sp =>
+            {
+                // One delay: what the timing of the lease is checked with is what the host leaves to the work.
+                LeaderElectorOptions elected = election(sp);
+                return new LeaderElector(sp.GetRequiredService<KubernetesApi>(), options.ExitDelay is { } delay ? elected with { ExitDelay = delay } : elected);
+            });
             services.TryAddSingleton<ILeadership>(static sp => sp.GetRequiredService<LeaderElector>());
             state.Rbac.Leases();
         }
@@ -100,7 +105,7 @@ public sealed class OperatorOptions
 
     internal OperatorManifestOptions? ManifestOptions { get; private set; }
 
-    internal TimeSpan ExitDelay { get; private set; } = TimeSpan.FromSeconds(10);
+    internal TimeSpan? ExitDelay { get; private set; }
 
     /// <summary>The field manager of every write, and the operator's name in its manifests.</summary>
     /// <param name="name">The name: <c>garnet-operator</c>.</param>
@@ -178,8 +183,14 @@ public sealed class OperatorOptions
         return this;
     }
 
-    /// <summary>How long after losing the leadership the process may take to stop before it exits by force.</summary>
-    /// <param name="delay">The delay; 10 seconds by default.</param>
+    /// <summary>
+    /// How long after the end of the leadership the work done under it may take to stop, before the process exits by
+    /// force: the election's <see cref="LeaderElectorOptions.ExitDelay"/>, a second by default. Another process leads once
+    /// the lease duration has passed, so the start refuses a delay that does not fit in it (<see
+    /// cref="LeaseTiming.EnsureSafe"/>): a longer one needs a longer lease. What else the process does (webhooks being
+    /// answered) has the host's shutdown timeout.
+    /// </summary>
+    /// <param name="delay">The delay; without an election of this host's (an <see cref="ILeadership"/> of the application's), 10 seconds by default.</param>
     /// <returns>These options.</returns>
     public OperatorOptions ForcedExitAfter(TimeSpan delay)
     {

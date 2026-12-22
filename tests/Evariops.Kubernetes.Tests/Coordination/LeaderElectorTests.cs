@@ -68,6 +68,26 @@ public sealed class LeaderElectorTests : IDisposable
         Assert.Equal(lease.Metadata!.CreationTimestamp!.Value.Value.ToUnixTimeSeconds(), elector.Term!.Value.LeaseCreated.ToUnixTimeSeconds());
     }
 
+    // 200 reads queued behind the client's limit once delayed a renewal by 9 s: a leadership lost to the operator itself.
+    [Fact]
+    public async Task The_lease_is_written_without_waiting_behind_the_rate_limit_of_the_client()
+    {
+        using KubernetesApi api = _server.CreateClient(o => o with { RateLimit = new ClientRateLimit(0.001, 1) });
+        await api.ListAsync<V1Pod>(Ns, cancellationToken: Ct);
+        Task behind = api.ListAsync<V1Pod>(Ns, cancellationToken: Ct).AsTask();
+        Assert.False(behind.IsCompleted, "the limit is reached");
+
+        using var elector = new LeaderElector(api, new LeaderElectorOptions { LeaseName = Lease, Namespace = Ns, Identity = "pod-a" });
+        Assert.True(await elector.TryAcquireAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        Assert.Equal(RenewOutcome.Renewed, await elector.RenewAsync(Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        Assert.Equal(1, await new EpochCounter(api, Ns, "epoch").AdvanceAsync(cancellationToken: Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        Assert.True(await new LeaseHeartbeat(api, new LeaseHeartbeatOptions { Namespace = Ns, LeaseName = "node", Holder = "pod-a" }).BeatAsync(Ct)
+            .AsTask().WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        Assert.False(behind.IsCompleted);
+        _time.Advance(TimeSpan.FromHours(1));
+        await behind;
+    }
+
     [Fact]
     public async Task A_held_lease_is_waited_a_full_duration_from_its_first_sighting_whatever_its_renew_time()
     {

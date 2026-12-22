@@ -99,6 +99,12 @@ public sealed partial class KubernetesApi : IDisposable
         return new KubernetesApi(this, options, BucketOf(options));
     }
 
+    /// <summary>
+    /// This client without its rate limit, for what loses more by waiting than the API server gains: a lease renewed late
+    /// is a leadership lost. Its requests are few, at a steady pace.
+    /// </summary>
+    internal KubernetesApi Unthrottled() => _rateLimit is null ? this : With(static options => options with { RateLimit = null });
+
     /// <summary>A client over the same connections, for the library's own use, with some options changed: a shorter deadline, no retry.</summary>
     internal KubernetesApi With(Func<KubernetesApiOptions, KubernetesApiOptions> configure)
     {

@@ -65,4 +65,33 @@ public sealed class FailpointTests
         await using var plain = new EntityRuntime<Gadget>(api, new Idle());
         Assert.Same(Failpoints.None, plain.NewContext().Failpoints);
     }
+
+    private sealed class Hits : IEntityController<Gadget>
+    {
+        public TaskCompletionSource<IFailpoints> Seen { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ValueTask<ReconcileResult> ReconcileAsync(Gadget entity, ReconcileContext context)
+        {
+            Seen.TrySetResult(context.Failpoints);
+            return new(ReconcileResult.Done);
+        }
+    }
+
+    [Fact]
+    public async Task The_workers_passes_see_the_failpoints_too()
+    {
+        using var server = new FakeApiServer { BookmarkInterval = null };
+        server.Register<Gadget>();
+        server.Seed(Gadget.Of("shop", "a"));
+        using KubernetesApi api = server.CreateClient(o => o with { TimeProvider = TimeProvider.System });
+        var points = new Failpoints();
+        var controller = new Hits();
+        await using var runtime = new EntityRuntime<Gadget>(api, controller, options: new EntityRuntimeOptions { Failpoints = points });
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        Task run = runtime.RunAsync(stop.Token);
+
+        Assert.Same(points, await controller.Seen.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        await stop.CancelAsync();
+        await run;
+    }
 }

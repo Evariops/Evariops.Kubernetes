@@ -969,6 +969,7 @@ Evariops.Kubernetes.Operators.OwnsOptions.Watch.get -> Evariops.Kubernetes.Infor
 Evariops.Kubernetes.Operators.OwnsOptions.Watch.init -> void
 Evariops.Kubernetes.Operators.PassNote
 Evariops.Kubernetes.Operators.PassNote.Failed = 3 -> Evariops.Kubernetes.Operators.PassNote
+Evariops.Kubernetes.Operators.PassNote.LeadershipLost = 4 -> Evariops.Kubernetes.Operators.PassNote
 Evariops.Kubernetes.Operators.PassNote.LeadershipLostBeforeAct = 1 -> Evariops.Kubernetes.Operators.PassNote
 Evariops.Kubernetes.Operators.PassNote.LeadershipLostBeforePublish = 2 -> Evariops.Kubernetes.Operators.PassNote
 Evariops.Kubernetes.Operators.PassNote.None = 0 -> Evariops.Kubernetes.Operators.PassNote
@@ -1034,6 +1035,8 @@ Evariops.Kubernetes.Operators.ReconcilerOptions.Log.get -> Evariops.Kubernetes.D
 Evariops.Kubernetes.Operators.ReconcilerOptions.Log.init -> void
 Evariops.Kubernetes.Operators.ReconcilerOptions.LogFailureEvery.get -> int
 Evariops.Kubernetes.Operators.ReconcilerOptions.LogFailureEvery.init -> void
+Evariops.Kubernetes.Operators.ReconcilerOptions.PassTimeout.get -> System.TimeSpan
+Evariops.Kubernetes.Operators.ReconcilerOptions.PassTimeout.init -> void
 Evariops.Kubernetes.Operators.ReconcilerOptions.ReconcilerOptions() -> void
 Evariops.Kubernetes.Operators.ReconcilerOptions.RetryBase.get -> System.TimeSpan
 Evariops.Kubernetes.Operators.ReconcilerOptions.RetryBase.init -> void
@@ -1112,6 +1115,8 @@ Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Note.get -> E
 Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Note.init -> void
 Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Observation.get -> string?
 Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Observation.init -> void
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Passes.get -> int
+Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Passes.init -> void
 Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Result.get -> Evariops.Kubernetes.Operators.ActionResult?
 Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Result.init -> void
 Evariops.Kubernetes.Operators.VerdictTraceEntry<TAction, TBlocker>.Verdict.get -> Evariops.Kubernetes.Operators.Verdict<TAction, TBlocker>?

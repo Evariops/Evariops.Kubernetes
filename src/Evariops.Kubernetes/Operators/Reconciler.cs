@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Evariops.Kubernetes.Coordination;
 using Evariops.Kubernetes.Diagnostics;
+using Evariops.Kubernetes.Internal;
 
 namespace Evariops.Kubernetes.Operators;
 
@@ -37,7 +38,7 @@ public interface IReconciler
     Task RunAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Its liveness: its oldest pass in flight, and its oldest key waiting.</summary>
-    /// <param name="stuckAfter">How long a pass may run: 5 minutes by default.</param>
+    /// <param name="stuckAfter">How long a pass may run: by default a minute past its timeout, a pass that ignores its cancellation.</param>
     /// <param name="backlogAfter">How long a key may wait: 5 minutes by default.</param>
     /// <returns>The probe.</returns>
     IProbe LivenessProbe(TimeSpan? stuckAfter = null, TimeSpan? backlogAfter = null);
@@ -70,6 +71,12 @@ public sealed record ReconcilerOptions
     /// <summary>How long a pass of the budget takes to come back: one second by default.</summary>
     public TimeSpan DampingPeriod { get; init; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// The longest a pass may run: one that hangs is cancelled and tried again, instead of holding its worker. Default:
+    /// 10 minutes.
+    /// </summary>
+    public TimeSpan PassTimeout { get; init; } = TimeSpan.FromMinutes(10);
+
     /// <summary>The first retry of a pass that threw, doubled at each failure in a row: one second by default.</summary>
     public TimeSpan RetryBase { get; init; } = TimeSpan.FromSeconds(1);
 
@@ -79,7 +86,11 @@ public sealed record ReconcilerOptions
     /// <summary>A failure that lasts is logged with its exception again every this many passes: 30 by default.</summary>
     public int LogFailureEvery { get; init; } = 30;
 
-    /// <summary>The passes kept in each key's trace: 32 by default.</summary>
+    /// <summary>
+    /// The entries kept in each key's trace: 32 by default. Passes in a row with the same cause that do
+    /// nothing for the same reason are one entry, so that a key at rest costs a few hundred bytes and its last transitions
+    /// stay in sight.
+    /// </summary>
     public int TraceDepth { get; init; } = 32;
 
     /// <summary>
@@ -96,12 +107,14 @@ public sealed record ReconcilerOptions
 /// The Observe → Decide → Act → Publish engine (PLAN L5, from spdk's <c>ReconcilerHost</c>), on the work queue of L4:
 /// one pass in flight per key, the wakes of a key coalesced, the keys in parallel. A pass observes (the only reads),
 /// decides (pure: no I/O, no clock, no randomness), acts at most once, and publishes its facts. The leadership is
-/// checked again before the action and before the publication. Only a transition of a key's verdict is logged; a
-/// blockage that lasts is logged once, as a warning. A pass that throws comes back after its backoff.
+/// checked again before the action and before the publication, and its end cancels the pass in flight, action included:
+/// another process may lead a few seconds later. A pass that runs past its deadline is cancelled too. Only a transition
+/// of a key's verdict is logged; a blockage that lasts is logged once, as a warning. A pass that throws comes back after
+/// its backoff.
 /// </summary>
 /// <remarks>
 /// A pass that does nothing allocates nothing (PLAN annex C) when its observation and its blocker do not: the per-key
-/// state, its trace included, is allocated once.
+/// state is allocated once, and its trace grows with its transitions.
 /// </remarks>
 /// <typeparam name="TKey">The key: what a pass is about.</typeparam>
 /// <typeparam name="TObs">What a pass observes.</typeparam>
@@ -130,6 +143,7 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
         ArgumentException.ThrowIfNullOrEmpty(name);
         Name = name;
         Options = options ?? ReconcilerOptions.Default;
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(Options.PassTimeout, TimeSpan.Zero, nameof(options));
         _time = Options.TimeProvider;
         _log = new KubernetesLog(Options.Log, "Evariops.Kubernetes.Reconcilers");
         _lastSweep = _time.GetTimestamp();
@@ -191,18 +205,21 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
     /// <returns>The count.</returns>
     public long PassesBy(EdgeCause cause) => Interlocked.Read(ref _passesByCause[(int)cause]);
 
-    /// <summary>The last passes of a key, the oldest first: the on-call tool. Empty for a key that has not run.</summary>
+    /// <summary>
+    /// The last passes of a key, the oldest first: the on-call tool. Those in a row with the same cause that did
+    /// nothing for the same reason are one entry (<see cref="VerdictTraceEntry{TAction, TBlocker}.Passes"/>). Empty for a key that has not run.
+    /// </summary>
     /// <param name="key">The key.</param>
     /// <returns>A copy of its trace.</returns>
     public IReadOnlyList<VerdictTraceEntry<TAction, TBlocker>> GetTrace(TKey key)
         => _keys.TryGetValue(key, out KeyState? state) ? state.Trace() : [];
 
     /// <summary>The liveness probe of this reconciler: its oldest pass in flight, and its oldest key waiting.</summary>
-    /// <param name="stuckAfter">How long a pass may run: 5 minutes by default.</param>
+    /// <param name="stuckAfter">How long a pass may run: by default a minute past its timeout, a pass that ignores its cancellation.</param>
     /// <param name="backlogAfter">How long a key may wait: 5 minutes by default.</param>
     /// <returns>The probe, named after the reconciler: <c>replicasync-queue</c>.</returns>
     public IProbe LivenessProbe(TimeSpan? stuckAfter = null, TimeSpan? backlogAfter = null)
-        => Probes.Queue(Name.ToLowerInvariant() + "-queue", Queue, stuckAfter ?? TimeSpan.FromMinutes(5), backlogAfter);
+        => Probes.Queue(Name.ToLowerInvariant() + "-queue", Queue, stuckAfter ?? Options.PassTimeout + TimeSpan.FromMinutes(1), backlogAfter);
 
     string IQueueGauge.Kind => Name;
 
@@ -257,41 +274,55 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
     {
         await Task.Yield();
         ILeadership? leadership = Options.Leadership;
-        while (!cancellationToken.IsCancellationRequested)
+        var deadline = new CallDeadline(Options.PassTimeout, _time);
+        // One source per leadership, not per pass: a pass that does nothing allocates nothing.
+        CancellationTokenSource? term = null;
+        try
         {
-            TKey key;
-            try
+            while (!cancellationToken.IsCancellationRequested)
             {
+                TKey key;
+                try
+                {
+                    if (leadership is not null && (term is null || term.IsCancellationRequested || !leadership.IsLeader))
+                    {
+                        (_, CancellationToken ended) = await NextLeadership.WaitAsync(leadership, cancellationToken).ConfigureAwait(false);
+                        term?.Dispose();
+                        term = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ended);
+                    }
+                    key = await Queue.GetAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
+                {
+                    return;
+                }
                 if (leadership is { IsLeader: false })
                 {
-                    await leadership.WaitForLeadershipAsync(cancellationToken).ConfigureAwait(false);
+                    // Lost since the wait: the key waits for the next leadership, its cause kept.
+                    Queue.Done(key, success: true);
+                    Queue.Add(key);
+                    continue;
                 }
-                key = await Queue.GetAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await PassAsync(key, term?.Token ?? cancellationToken, cancellationToken, deadline).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
             }
-            catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
-            {
-                return;
-            }
-            if (leadership is { IsLeader: false })
-            {
-                // Lost since the wait: the key waits for the next leadership, its cause kept.
-                Queue.Done(key, success: true);
-                Queue.Add(key);
-                continue;
-            }
-            try
-            {
-                await PassAsync(key, cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
+        }
+        finally
+        {
+            term?.Dispose();
         }
     }
 
     /// <summary>One pass of a key taken from the queue, and its end in the queue: a retry after a failure, its verdict's requeue.</summary>
-    internal async Task PassAsync(TKey key, CancellationToken cancellationToken)
+    internal Task PassAsync(TKey key, CancellationToken cancellationToken) => PassAsync(key, cancellationToken, cancellationToken, null);
+
+    private async Task PassAsync(TKey key, CancellationToken leading, CancellationToken cancellationToken, CallDeadline? deadline)
     {
         KeyState state = StateOf(key);
         (EdgeCause cause, ActivityContext parent, List<ActivityLink>? links) = state.Take();
@@ -299,6 +330,7 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
         bool success = false;
         bool held = false;
         TimeSpan? requeue = null;
+        CancellationToken bounded = deadline?.Start(leading) ?? leading;
         using Activity? pass = KubernetesTelemetry.ActivitySource.HasListeners()
             ? KubernetesTelemetry.ActivitySource.StartActivity(ActivityKind.Internal, Parent(key, parent, ref links), name: "reconcile " + Name, links: links)
             : null;
@@ -309,7 +341,7 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
         }
         try
         {
-            (requeue, held) = await BodyAsync(key, state, cause, pass, cancellationToken).ConfigureAwait(false);
+            (requeue, held) = await BodyAsync(key, state, cause, pass, bounded).ConfigureAwait(false);
             state.Failures = 0;
             success = true;
         }
@@ -318,8 +350,18 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
             Queue.Done(key, success: false);
             throw;
         }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
+        catch (OperationCanceledException) when (leading.IsCancellationRequested)
         {
+            // The leadership ended under the pass. What its action did is unknown: the next leader observes it.
+            state.Record(new VerdictTraceEntry<TAction, TBlocker>(_time.GetUtcNow(), cause, null, null, PassNote.LeadershipLost, null, null));
+            success = true;
+            held = true;
+        }
+        catch (Exception thrown) when (thrown is not OutOfMemoryException)
+        {
+            Exception exception = thrown is OperationCanceledException && bounded.IsCancellationRequested
+                ? new TimeoutException($"The pass ran past its {Options.PassTimeout.TotalSeconds:0.###} s and was cancelled.", thrown)
+                : thrown;
             int failures = ++state.Failures;
             if (failures == 1 || failures % Options.LogFailureEvery == 0)
             {
@@ -328,6 +370,10 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
             state.Record(new VerdictTraceEntry<TAction, TBlocker>(_time.GetUtcNow(), cause, null, null, PassNote.Failed, null, exception));
             pass?.SetStatus(ActivityStatusCode.Error, exception.Message);
             pass?.AddException(exception);
+        }
+        finally
+        {
+            deadline?.Stop();
         }
         Queue.Done(key, success);
         if (!success)
@@ -524,7 +570,8 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
         private const int MaxLinks = 8;
 
         private readonly Lock _gate = new();
-        private readonly VerdictTraceEntry<TAction, TBlocker>[] _ring = new VerdictTraceEntry<TAction, TBlocker>[Math.Max(1, depth)];
+        private readonly int _depth = Math.Max(1, depth);
+        private VerdictTraceEntry<TAction, TBlocker>[] _ring = [];
         private int _next;
         private int _count;
         private EdgeCause? _cause;
@@ -580,10 +627,25 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
         {
             lock (_gate)
             {
+                _lastPass = entry.At.UtcTicks;
+                if (_count > 0)
+                {
+                    ref VerdictTraceEntry<TAction, TBlocker> last = ref _ring[(_next - 1 + _ring.Length) % _ring.Length];
+                    if (last.IsSameRest(entry))
+                    {
+                        last = entry with { Passes = last.Passes + 1 };
+                        return;
+                    }
+                }
+                if (_count == _ring.Length && _count < _depth)
+                {
+                    // Not wrapped yet: the ring grows with what the key goes through, up to its depth.
+                    Array.Resize(ref _ring, Math.Min(_depth, Math.Max(4, _count * 2)));
+                    _next = _count;
+                }
                 _ring[_next] = entry;
                 _next = (_next + 1) % _ring.Length;
                 _count = Math.Min(_count + 1, _ring.Length);
-                _lastPass = entry.At.UtcTicks;
             }
         }
 
@@ -591,6 +653,11 @@ public abstract class Reconciler<TKey, TObs, TAction, TBlocker> : IReconciler, I
         {
             lock (_gate)
             {
+                if (_count == 0)
+                {
+                    // Known, and its first pass not ended: no ring yet.
+                    return [];
+                }
                 var trace = new VerdictTraceEntry<TAction, TBlocker>[_count];
                 int start = (_next - _count + _ring.Length) % _ring.Length;
                 for (int i = 0; i < _count; i++)

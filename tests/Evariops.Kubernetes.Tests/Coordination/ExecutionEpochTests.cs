@@ -242,6 +242,22 @@ public sealed class ExecutionEpochTests : IDisposable
     }
 
     [Fact]
+    public async Task A_counter_whose_write_got_no_answer_reads_again_and_never_gives_a_value_twice()
+    {
+        using KubernetesApi api = _server.CreateClient(o => o with { TimeProvider = TimeProvider.System });
+        var counter = new EpochCounter(api, Ns, "app-epoch");
+        // Created without its answer: 1 is in the counter, and nobody holds it.
+        _server.Inject(FakeFault.LoseResponse("POST", "leases"));
+        Assert.Equal(2, await counter.AdvanceAsync(cancellationToken: Ct));
+
+        _server.Inject(FakeFault.LoseResponse("PUT", "leases"));
+        _server.Inject(FakeFault.LoseRequest("PUT", "leases"));
+        _server.Inject(FakeFault.Respond(System.Net.HttpStatusCode.ServiceUnavailable, "PUT", "leases"));
+        Assert.Equal(4, await counter.AdvanceAsync(cancellationToken: Ct));
+        Assert.Equal(4, _server.Get<V1Lease>(Ns, "app-epoch")!.Spec!.LeaseTransitions);
+    }
+
+    [Fact]
     public async Task A_counter_reads_a_lease_written_by_mssql_operator()
     {
         _server.Seed(new V1Lease { Metadata = new V1ObjectMeta { Name = "mssql-operator-epoch", Namespace = Ns }, Spec = new V1LeaseSpec { LeaseTransitions = 41 } });

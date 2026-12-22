@@ -69,7 +69,7 @@ public sealed class LeaderElector : ILeadership, IDisposable
                 nameof(options));
         }
         LeaseTiming.EnsureSafe(options.LeaseName, options.LeaseDuration, options.RenewDeadline, options.RetryPeriod, options.ExitDelay);
-        _api = api;
+        _api = api.Unthrottled(); // a lease does not wait behind the reads of a busy pass
         Options = options;
         _time = api.Options.TimeProvider;
         _log = new KubernetesLog(api.Options.Log, "Evariops.Kubernetes.Coordination");

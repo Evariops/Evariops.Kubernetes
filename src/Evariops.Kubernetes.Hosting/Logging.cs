@@ -94,11 +94,14 @@ internal static partial class HostLog
     [LoggerMessage(2, LogLevel.Warning, "The leadership is lost: the readiness falls, the application stops, and the process exits within {Delay}.")]
     public static partial void LeadershipLost(ILogger logger, TimeSpan delay);
 
-    [LoggerMessage(3, LogLevel.Critical, "The process did not stop within {Delay} of losing the leadership: it exits now.")]
+    [LoggerMessage(3, LogLevel.Critical, "What acts under the leadership did not stop within {Delay} of its loss: the process exits now.")]
     public static partial void ForcedExit(ILogger logger, TimeSpan delay);
 
     [LoggerMessage(4, LogLevel.Error, "The {Part} of the operator ended: the application stops.")]
     public static partial void PartEnded(ILogger logger, string part, Exception? exception);
+
+    [LoggerMessage(5, LogLevel.Error, "A callback on the stop of the operator threw.")]
+    public static partial void StopCallbackFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(6, LogLevel.Warning, "The admission review posted to {Path} is refused (400): {Reason}")]
     public static partial void ReviewRefused(ILogger logger, string path, string reason, Exception exception);

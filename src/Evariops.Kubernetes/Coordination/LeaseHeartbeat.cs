@@ -57,7 +57,7 @@ public sealed class LeaseHeartbeat
         ArgumentException.ThrowIfNullOrEmpty(options.Namespace, nameof(options));
         ArgumentException.ThrowIfNullOrEmpty(options.LeaseName, nameof(options));
         ArgumentException.ThrowIfNullOrEmpty(options.Holder, nameof(options));
-        _api = api;
+        _api = api.Unthrottled(); // a lease does not wait behind the reads of a busy pass
         Options = options;
         _time = api.Options.TimeProvider;
         _log = new KubernetesLog(api.Options.Log, "Evariops.Kubernetes.Coordination");
