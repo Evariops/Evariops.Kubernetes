@@ -94,8 +94,9 @@ compilation par paliers. « Variante » désigne un prototype compilé dans une 
 - **Proposition** : l'activer pour `net11.0` seulement. Microsoft documente que `net11.0` n'a plus besoin d'`EnablePreviewFeatures`, et
   compile ses propres bibliothèques ainsi. L'effet se retrouve en Native AOT (.NET 11, linux-x64) : un GET passe de 7 608 à 7 163 B (−445) et un PATCH de 8 113 à 7 601 B (−512), avec un gestionnaire asynchrone. Activé dans
   tous les paquets, le binaire de `samples/AotOperator` passe de 18 210 688 à 18 017 360 octets (−1,1 %) et `generate` écrit les mêmes
-  16 fichiers à l'octet près. Les temps ne sont pas donnés : machine partagée, écarts dans les deux sens. Reste à faire avant
-  d'activer : rejouer le contrat contre un vrai API server depuis le binaire AOT (`tools/aot/check.sh`), ce que l'audit n'a pas pu faire.
+  16 fichiers à l'octet près. Les temps ne sont pas donnés : machine partagée, écarts dans les deux sens. La réserve
+  habituelle, le comportement en AOT, est levée par le lot 07 (TOU-15) : le binaire ainsi compilé rejoue le contrat contre un vrai
+  Kubernetes 1.38.0, 77 cas sur 77, douze fois sur douze. Reste `evprof`, l'outil de profils du dépôt, à revalider.
 
 ### CLI-7 — Un gros événement est relu depuis son début à chaque fragment reçu
 - **Où** : `src/Evariops.Kubernetes.Client/KubernetesApi.Watch.cs:85` et `:129`
@@ -263,7 +264,7 @@ immuables : bien moins d'octets, et une fraction du temps (non prototypé ici). 
 | `ResourceScope.cs` | 25 | oui | aucun |
 | `WriterAttributes.cs` | 46 | oui | aucun |
 | `Internal/Backoff.cs` | 11 | oui | aucun |
-| `Internal/Connections.cs` | 140 | oui | CLI-2 |
+| `Internal/Connections.cs` | 140 | oui | CLI-2, HOS-6 (lot 06) |
 | `Internal/JsonBodyContent.cs` | 80 | oui | CLI-14 |
 | `Internal/JsonCodec.cs` | 68 | oui | aucun |
 | `Internal/LargeParsers.cs` | 53 | oui | CLI-10 |

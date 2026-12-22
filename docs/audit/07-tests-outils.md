@@ -4,7 +4,8 @@
 > rend son verdict en 3 minutes pour un budget de 5. Mais l'instrument ne voit que le cas favorable : requêtes synchrones, une clé, un
 > abonné, un thread, JIT. Il ignore la moitié du coût d'une requête réelle, tous les verbes sauf deux, l'admission, et la contention.
 > Le gain le plus large à portée de main est un réglage : l'async du runtime en .NET 11 (−14 à −22 % d'octets par requête, contrat rejoué).
-> Les autres réglages (AOT, GC, analyseurs) ont été essayés et ne rapportent rien. En CI, la moitié du chemin critique est de la compilation inutile.
+> Les autres réglages (AOT, GC, analyseurs) ont été essayés et ne rapportent rien de mesurable. En CI, un tiers du
+> chemin critique est de la compilation inutile.
 
 ## Constats
 
@@ -188,7 +189,8 @@
     <Target Name="Build"><MSBuild Projects="@(P)" BuildInParallel="true" Properties="Configuration=Release;TargetFramework=$(Framework)" /></Target>
   </Project>
   ```
-  Gain attendu : 40 à 50 s sur le chemin critique (estimation, à confirmer en CI). Le budget de 5 min est déjà tenu.
+  Essayé dans une copie, restauration comprise, deux tours alternés : 45 et 53 s pour la solution, **21 et 24 s** pour ce projet, soit
+  une cinquantaine de secondes à gagner sur les 94 de la CI (à confirmer là-bas). Le budget de 5 min est déjà tenu.
 
 ### TOU-11 — `consume` refait en entier les paquets que `checks` vient de faire
 - **Où** : `tools/packaging/consume.sh:13` (appelle `check.sh`), jobs `checks` et `consume` de `ci.yml`
@@ -270,8 +272,8 @@
   | `Evariops.Kubernetes.dll` | 508 928 | 434 176 (**−15 %**) |
 
   Les 821 tests de `Client.Tests` et `Evariops.Kubernetes.Tests` passent sur ces assemblies (3 ignorés : `helm` absent). Et ce que
-  CLI-6 laissait ouvert : le binaire AOT ainsi compilé rejoue le contrat contre un vrai Kubernetes 1.38.0, 77 cas sur 77 sur douze exécutions (jeton et certificat), comme le binaire
-  d'aujourd'hui ; `AotOperator` passe son essai complet (webhooks, réconciliation, drain, arrêt sur SIGTERM). Avec un controller manager en
+  CLI-6 laissait ouvert : le binaire AOT ainsi compilé rejoue le contrat contre un vrai Kubernetes 1.38.0 :
+  77 cas sur 77, douze fois sur douze (jeton et certificat), comme le binaire d'aujourd'hui ; `AotOperator` passe son essai complet (webhooks, réconciliation, drain, arrêt sur SIGTERM). Avec un controller manager en
   plus, deux ou trois cas échouent, mais dans les deux versions : `kube-root-ca.crt`, que Kubernetes écrit dans chaque namespace, s'ajoute aux
   objets attendus (vérifié sur 150 namespaces : mêmes séquences d'événements, à la même fréquence). La suite n'a jamais prévu ce ConfigMap.
 - **Proposition** : dans `Directory.Build.targets` (`TargetFramework` n'est pas encore connu dans `Directory.Build.props`) :
@@ -291,9 +293,20 @@
   retélécharge les deux autres à chaque exécution, jusqu'au prochain changement de `versions.txt`. Coût borné : 9 s pour les trois.
 - **Proposition** : `actions/cache/restore` dans `aot` ; seul `contract` écrit.
 
+### TOU-17 — `FaultMatrix` prépare son scénario avec un client dont le délai réel est de 100 ms : un test instable sous charge
+- **Où** : `tests/Evariops.Kubernetes.Tests/Resilience/FaultMatrix.cs:249` (`_api.CreateAsync`, délai posé en `:56`)
+- **Gravité** : basse     **Chemin** : froid (fiabilité de la CI)
+- **Preuve** : observé par le lot 04 sur le code d'origine, machine chargée : `The_entity_runtime_from_the_finalizer_to_the_cleanup(fault: Timeout)`
+  échoue 3 fois sur 20 (« The answer began (201) and did not end in time »). Lecture : le seul `POST` du test est celui de la ligne 249, avant toute
+  faute injectée. Aucun échec sur les passages de la suite faits ensuite, machine calme.
+- **Coût actuel** : 100 ms suffisent d'ordinaire, pas quand la première requête du processus paie la compilation JIT à côté d'autres tests. La
+  bibliothèque n'est pas en cause.
+- **Proposition** : préparer avec un client à délai ordinaire (`_server.CreateClient()`), et garder les 100 ms pour ce qui est sous test. Même
+  remède pour les autres `await _api.CreateAsync(...)` de préparation du fichier (`:204` par exemple).
+
 ## Challengé et conservé
 - **`DrainTests.No_request_is_admitted_after…`** (`Pods/DrainTests.cs:134-172`, 8 s, 200 tours de quatre tâches qui tournent à vide) : le test le
-  plus long, et il ralentit ses voisins (l'assembly passe de 16 à 19 à 24 s, 50 s sur une machine chargée). Je voulais le raccourcir ; la
+  plus long, et il ralentit ses voisins (l'assembly prend 16 s sans lui, 19 à 24 s avec, 50 s sur une machine chargée). Je voulais le raccourcir ; la
   mesure l'interdit. Le bogue qu'il garde, remis dans une copie : trouvé 12 fois sur 12 tel quel, 7 sur 12 avec trois tâches, 5 sur 12
   avec deux, 5 sur 12 sans son `Task.Delay(5)`. Seule piste sans perte : ne le lancer que dans un des deux jobs.
 - **GC serveur** du sample web : le SDK Web l'active (`System.GC.Server=true` dans le `.ilc.rsp`), mais avec DATAS
@@ -308,7 +321,7 @@
   `.dbg`, ni les `.xml` et `.pdb` (3 Mo) du dossier de publication.
 - **Moindre de trois séries** (`Measure.cs:18-30`) : juste pour écarter la file de timers du runtime ; seule la division est à changer.
 - **`Wait.Until`** : interrogation à 5 ms, plafond de 20 s ; coûte 2,5 ms en moyenne, sans incidence sauf dans une boucle.
-- **`ManualTimeProvider`** dans la grande majorité des tests de coordination et de file : aucune attente réelle : les 11 tests de la
+- **`ManualTimeProvider`** dans la grande majorité des tests de coordination et de file : aucune attente réelle ; les 11 tests de la
   file, dont un modèle aléatoire de 200 graines, prennent 0,57 s.
 - **`DisableParallelization`** pour la télémétrie et `ProcessWide` : jauges et octets du processus entier, sériels par nature.
 - **Modèle de l'élection à 300 graines par PR, 10 000 la nuit** ; **chaos** à un tour par PR, 150 la nuit : bon partage des étages.
@@ -522,7 +535,7 @@
 | `tests/Evariops.Kubernetes.Client.Tests/Verbs/ExecTests.cs` | 237 | oui | — |
 | `tests/Evariops.Kubernetes.Client.Tests/Verbs/OptimisticTests.cs` | 154 | oui | — |
 | `tests/Evariops.Kubernetes.Client.Tests/Verbs/RequestPathTests.cs` | 73 | oui | — |
-| `tests/Evariops.Kubernetes.Client.Tests/Verbs/TransportTests.cs` | 250 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Client.Tests/Verbs/TransportTests.cs` | 250 | oui | — |
 | `tests/Evariops.Kubernetes.Client.Tests/Verbs/VerbTests.cs` | 265 | oui | — |
 | `tests/Evariops.Kubernetes.Client.Tests/Watch/DesiredStateCacheTests.cs` | 97 | oui | — |
 | `tests/Evariops.Kubernetes.Client.Tests/Watch/InformerTests.cs` | 757 | oui | TOU-12 |
@@ -560,7 +573,7 @@
 | `tests/Evariops.Kubernetes.EndToEnd/Program.cs` | 40 | oui | — |
 | `tests/Evariops.Kubernetes.EndToEnd/packages.lock.json` | 24 | survolé (généré) | — |
 | `tests/Evariops.Kubernetes.Endurance/Evariops.Kubernetes.Endurance.csproj` | 17 | oui | — |
-| `tests/Evariops.Kubernetes.Endurance/Program.cs` | 111 | oui | TOU-6 |
+| `tests/Evariops.Kubernetes.Endurance/Program.cs` | 111 | oui | — |
 | `tests/Evariops.Kubernetes.Endurance/packages.lock.json` | 31 | survolé (généré) | — |
 | `tests/Evariops.Kubernetes.Hosting.Tests/DrainTests.cs` | 156 | oui | — |
 | `tests/Evariops.Kubernetes.Hosting.Tests/Evariops.Kubernetes.Hosting.Tests.csproj` | 35 | oui | — |
@@ -586,7 +599,7 @@
 | `tests/Evariops.Kubernetes.Tests/Coordination/ExecutionEpochTests.cs` | 297 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Coordination/LeaderElectionModelTests.cs` | 219 | oui | TOU-12 |
 | `tests/Evariops.Kubernetes.Tests/Coordination/LeaderElectorTests.cs` | 562 | oui | — |
-| `tests/Evariops.Kubernetes.Tests/Coordination/LeaderGatedServiceTests.cs` | 133 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Coordination/LeaderGatedServiceTests.cs` | 133 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Coordination/LeadershipTermTests.cs` | 154 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Coordination/LeaseHeartbeatMonitorTests.cs` | 168 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Coordination/LeaseManagerTests.cs` | 169 | oui | — |
@@ -595,7 +608,7 @@
 | `tests/Evariops.Kubernetes.Tests/Manifests/OperatorManifestTests.cs` | 279 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Manifests/RbacTests.cs` | 159 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Manifests/YamlTests.cs` | 175 | oui | — |
-| `tests/Evariops.Kubernetes.Tests/Operators/CrdInstallerTests.cs` | 176 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Operators/CrdInstallerTests.cs` | 176 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Operators/EdgeSourceTests.cs` | 240 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Operators/EmptiedObjectsTests.cs` | 55 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Operators/EntityRuntimeTests.cs` | 394 | oui | — |
@@ -605,18 +618,18 @@
 | `tests/Evariops.Kubernetes.Tests/Operators/FutileActionBreakerTests.cs` | 313 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Operators/Gadget.cs` | 80 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Operators/OwnershipTests.cs` | 265 | oui | TOU-12 |
-| `tests/Evariops.Kubernetes.Tests/Operators/ProbeTests.cs` | 267 | oui | TOU-12 |
-| `tests/Evariops.Kubernetes.Tests/Operators/ReconcilerTests.cs` | 531 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Operators/ProbeTests.cs` | 267 | oui | — |
+| `tests/Evariops.Kubernetes.Tests/Operators/ReconcilerTests.cs` | 531 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Operators/SecretReaderTests.cs` | 70 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Operators/StatusWriterTests.cs` | 298 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Operators/WorkQueueTests.cs` | 443 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Pods/DaemonSetTests.cs` | 106 | oui | — |
-| `tests/Evariops.Kubernetes.Tests/Pods/DrainTests.cs` | 174 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Pods/DrainTests.cs` | 174 | oui | gardé |
 | `tests/Evariops.Kubernetes.Tests/Pods/PodsTests.cs` | 347 | oui | — |
-| `tests/Evariops.Kubernetes.Tests/Resilience/FaultMatrix.cs` | 356 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Resilience/FaultMatrix.cs` | 356 | oui | TOU-17 |
 | `tests/Evariops.Kubernetes.Tests/Resilience/HurriedClock.cs` | 31 | oui | TOU-12 |
 | `tests/Evariops.Kubernetes.Tests/Testing/BoundaryAuditTests.cs` | 89 | oui | — |
-| `tests/Evariops.Kubernetes.Tests/Testing/ClusterHelperTests.cs` | 151 | oui | TOU-12 |
+| `tests/Evariops.Kubernetes.Tests/Testing/ClusterHelperTests.cs` | 151 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/Testing/FakeApiServerTests.cs` | 122 | oui | — |
 | `tests/Evariops.Kubernetes.Tests/packages.lock.json` | 366 | survolé (généré) | — |
 | `tests/Packaging/Consumer/Consumer.csproj` | 18 | oui | — |

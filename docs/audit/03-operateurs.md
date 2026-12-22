@@ -1,14 +1,14 @@
 # Lot 03 — Moteur opérateur
 
 > Le moteur est sain : les passes qui n'attendent pas n'allouent rien, et une file à verrou unique suffit (2 millions de passes vides par seconde, mille fois plus que le débit d'un serveur d'API).
-> Le plus grave n'est pas une lenteur mais un débordement : un délai de plus de 15 min 22 s fait tourner la file à vide et brûle un cœur, sous Linux (OPE-1). Une ligne à corriger.
+> Le plus grave n'est pas une lenteur mais un débordement : un délai de plus de 15 min 22 s fait tourner la file à vide et brûle un cœur ou plus, sous Linux (OPE-1). Quelques lignes à corriger, vérifiées.
 > Ensuite viennent les coûts que les budgets du dépôt ne voient pas, parce que ses tests mesurent une file qui ne se vide jamais et des passes qui n'attendent jamais : le réveil d'un worker (653 B, 11 µs : OPE-3)
 > et les machines à états d'une passe réelle (248 à 528 B : OPE-15). Les deux tombent à 0 B dans les prototypes. Puis le statut, qui paie le spec (OPE-8, OPE-9), et trois quadratiques étroits (OPE-11, OPE-12, OPE-19).
-> Quatre bugs : OPE-1, OPE-10, OPE-22, OPE-23. Mesures prises sur quatre cœurs partagés et chargés : lire les rapports, pas les valeurs absolues. Prototypes et bancs : `scratchpad/lot03/`.
+> Quatre bugs : OPE-1, OPE-10, OPE-22, OPE-23. Mesures prises sur quatre cœurs partagés et chargés : lire les rapports, pas les valeurs absolues. Le prototype de la file est dans `prototypes/`.
 
 ## Constats
 
-### OPE-1 — [BUG] Un délai de plus de 15 min 22 s fait déborder le calcul d'armement du timer : la file tourne à vide et brûle un à deux cœurs
+### OPE-1 — [BUG] Un délai de plus de 15 min 22 s fait déborder le calcul d'armement du timer : la file tourne à vide et brûle jusqu'à deux cœurs et demi
 - **Où** : `src/Evariops.Kubernetes/Operators/WorkQueue.cs:454` (`Arm`)
 - **Gravité** : haute     **Chemin** : chaud (le timer se réarme en boucle, sous le verrou de la file)
 - **Preuve** : mesuré, sur `TimeProvider.System`, Linux.
@@ -31,12 +31,23 @@
   controller-runtime), ou un `RequeueAfter` long (rotation de certificat) dans une file au repos. Reproduit de bout en bout : un `EntityRuntime`, une seule ressource,
   rien à faire, `Resync` à 60 min : **78 % d'un cœur** ; à 5 min : 0,0 %. Avec les défauts (5 min ±20 %) rien ne se voit. Les tests ne l'attrapent
   pas : `ManualTimeProvider` a une fréquence de 10⁷ (`ManualTimeProvider.cs:54`), Windows aussi ; et `A_deadline_that_replaces_another_allocates_nothing` (23 h, horloge du système) tombe dedans sans le voir.
-- **Proposition** : laisser le `TimeProvider` convertir, sans produit intermédiaire (voir OPE-2 pour l'arrondi) :
+- **Proposition**, compilée et testée avec OPE-2 : laisser le `TimeProvider` convertir, sans produit intermédiaire.
   ```csharp
-  long now = _time.GetTimestamp();
-  TimeSpan wait = due <= now ? TimeSpan.Zero : _time.GetElapsedTime(now, due);
+  private void Arm(long due)
+  {
+      _armedAt = due;
+      long now = _time.GetTimestamp();
+      TimeSpan wait = due <= now ? TimeSpan.Zero : _time.GetElapsedTime(now, due);
+      if (ReferenceEquals(_time, TimeProvider.System))
+      {
+          wait = TimeSpan.FromMilliseconds(Math.Ceiling(wait.TotalMilliseconds));   // OPE-2 : son timer compte en ms entières, arrondies vers le bas
+      }
+      _timer.Change(wait, Timeout.InfiniteTimeSpan);
+  }
   ```
-  Test à ajouter : une horloge manuelle de fréquence 10⁹. Aucune garantie touchée.
+  Contre-vérifié hors du lot, sur une machine moins chargée : une seule clé à 16 min, 1 h ou 10 h coûte **2,3 à 2,4 cœurs** avant, 0,0 % après.
+  `Evariops.Kubernetes.Tests` : 493 réussis, 0 échec, 3 ignorés (helm absent). Aucun plafond à ajouter : `AddAfter` borne déjà tout délai à 24 h
+  (`MaxDelay`), loin des 49,7 jours que `Timer` refuse. Test à ajouter : une horloge manuelle de fréquence 10⁹. Aucune garantie touchée.
 
 ### OPE-2 — Chaque échéance réveille le timer trois à quatre fois de trop : le délai est tronqué à la milliseconde inférieure
 - **Où** : `src/Evariops.Kubernetes/Operators/WorkQueue.cs:450-455` (`Arm`), `:424-448` (`Fire`)
@@ -46,12 +57,9 @@
   1 ms avant l'échéance ; `Fire` ne trouve rien, réarme à une fraction de milliseconde, soit 0 ms, et tourne sur le pool de threads,
   sous le verrou de la file, jusqu'à l'échéance. À 25 à 50 µs de CPU par tour, 10 000 clés resynchronisées toutes les 5 min (33 échéances/s) y
   passent quelques millisecondes de CPU par seconde.
-- **Proposition** : arrondir vers le haut, dans la même correction qu'OPE-1 :
-  ```csharp
-  _timer.Change(TimeSpan.FromMilliseconds(Math.Ceiling(wait.TotalMilliseconds)), Timeout.InfiniteTimeSpan);
-  ```
-  Une clé part alors au plus 1 ms après son échéance, jamais avant. Les tests qui avancent `ManualTimeProvider` de 9,999 s puis 1 ms
-  passent toujours (vérifié sur le prototype d'OPE-3 avec le test de modèle du dépôt).
+- **Proposition** : arrondir vers le haut, **pour `TimeProvider.System` seulement** : le code est dans OPE-1. Une clé part alors au plus 1 ms
+  après son échéance, jamais avant. Arrondir pour toute horloge serait une erreur : une horloge manuelle avance à la fraction de milliseconde, et
+  `WorkQueueTests.The_backoff_doubles_with_equal_jitter_and_resets_on_success` échoue alors (vérifié), la clé n'étant pas prête à l'heure exacte.
 
 ### OPE-3 — Réveiller un worker coûte 653 octets et 11 µs : `SemaphoreSlim` et une machine à états pour ce qui est, dans la vie normale d'un opérateur, le seul chemin
 - **Où** : `src/Evariops.Kubernetes/Operators/WorkQueue.cs:55` (`_available`), `:221-240` (`GetAsync`), `:308-345` (`TryTake`, `TryTakeAfterPermit`), `:402-406` (`Enqueue`)
@@ -85,7 +93,8 @@
       return waiter.Wait(cancellationToken);                                      // UnsafeRegister : nœud recyclé par la source
   }
   ```
-  Prototype complet (397 lignes, API identique) : `scratchpad/lot03/bq/WorkQueue2.cs`. Il passe le test de modèle du dépôt (`WorkQueueTests.RunModel`, 400 graines × 2 000 pas) et
+  Prototype complet, API identique : [`prototypes/ope-3-5-6-work-queue.patch`](prototypes/ope-3-5-6-work-queue.patch). Substitué à la
+  file du dépôt, il passe toute la suite `Evariops.Kubernetes.Tests` (493 réussis, 0 échec, 3 ignorés). Il passe aussi le test de modèle du dépôt (`WorkQueueTests.RunModel`, 400 graines × 2 000 pas) et
   une épreuve concurrente à 8 workers avec attentes annulées (aucun recouvrement, aucune clé perdue). Contrainte ajoutée : le `ValueTask` se consomme une fois, ce que font tous les appelants.
 
 ### OPE-4 — Des échéances qui tombent ensemble sont versées sous une seule prise du verrou : 5,6 ms pour 10 000 clés, 105 ms pour 100 000
@@ -158,7 +167,7 @@
   public void Stop() { lock (_gate) _started = 0; }
   // Fire, sous _gate : appel fini => rien ; temps restant => Arm(reste) ; sinon la source est détachée, puis annulée hors du verrou.
   ```
-  Prototype : `scratchpad/lot03/dl/Program.cs`, vérifié (annulé à l'heure dite, pas entre deux appels, par l'appelant, réutilisable après déclenchement). `LeaderElector` et les baux, qui changent de jeton à chaque appel,
+  Prototype vérifié (annulé à l'heure dite, pas entre deux appels, par l'appelant, réutilisable après déclenchement). `LeaderElector` et les baux, qui changent de jeton à chaque appel,
   gardent le comportement d'aujourd'hui. À préserver : un `TryReset` à chaque `Start`, qui purge les inscriptions laissées par l'application sur le jeton de la passe précédente.
 
 ### OPE-8 — Un statut inchangé fait sérialiser puis analyser la ressource entière, spec comprise, pour hacher 330 octets
@@ -225,7 +234,7 @@
   ```csharp
   internal sealed class Shape { public bool HasMembers; public Shape? Items; public Shape? Member(ReadOnlySpan<byte> name); public void Merge(SimdJsonElement value); }
   ```
-  Prototype : `scratchpad/lot03/eo/Program.cs`. **Sortie identique octet pour octet** sur 60 000 paires de documents aléatoires, `others` compris. Le parseur vient d'un emplacement de thread, comme les autres.
+  Prototype essayé : **Sortie identique octet pour octet** sur 60 000 paires de documents aléatoires, `others` compris. Le parseur vient d'un emplacement de thread, comme les autres.
 
 ### OPE-12 — Un objet qui réveille `n` clés coûte n² comparaisons à chacun de ses changements
 - **Où** : `src/Evariops.Kubernetes/Operators/EdgeSources.cs:76-83` (`keys.IndexOf(keys[i], 0, before)`)
@@ -329,7 +338,6 @@
 - **Preuve** : mesuré : 2,39 µs et 1 040 B ; en une passe sur des spans, 1,78 µs et **104 B** (le nom seul), noms identiques vérifiés sur le jeu d'essai (majuscules, points, tirets, longueurs extrêmes). SHA-256 fait l'essentiel du reste.
 - **Coût actuel** : `string.Join`, le tableau UTF-8, un `Split`, un `StringBuilder` par étiquette, `Trim`, `ToHexStringLower`.
 - **Proposition** : écrire l'identité en UTF-8 et le nom dans deux tampons de pile (`stackalloc` jusqu'à 1 Ko, `ArrayPool` au-delà), et calculer **avant** le verrou… seulement si l'entrée manque, donc après une première recherche. Le nom et le hash ne doivent pas changer : c'est par eux qu'une série continue après un redémarrage.
-  Prototype : `scratchpad/lot03/ev/Program.cs` (`Names.EventName`).
 
 ### OPE-21 — Comparer deux cartes d'étiquettes égales passe par la table de hachage pour chaque paire
 - **Où** : `src/Evariops.Kubernetes.Client/Informers/ResourceChange.cs:87-105` (`SameMap`), appelé par `EntityRuntime.cs:351` à chaque `Updated` (fichier du lot 02, instruit ici parce que le moteur en est l'appelant chaud)
@@ -404,7 +412,7 @@ et le minuteur unique, pour un plafond que rien n'atteint. Le gain utile est ail
 
 - Le gain d'OPE-16 est un calcul ; la seconde moitié d'OPE-17 et les lignes marquées *lecture* d'OPE-24 n'ont pas de prototype.
 - Rien n'a été mesuré à l'exécution en Native AOT (seules les tailles l'ont été) ni sous arm64, ni avec .NET 10 : tout vient de .NET 11, CoreCLR, Linux x64.
-- Le prototype de file passe le test de modèle du dépôt, pas la suite complète ; les autres prototypes n'ont que les vérifications citées dans leur constat.
+- Le prototype de file passe la suite complète ; les autres prototypes n'ont que les vérifications citées dans leur constat.
 
 ## Couverture
 
