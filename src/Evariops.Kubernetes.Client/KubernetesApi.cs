@@ -305,7 +305,7 @@ public sealed partial class KubernetesApi : IDisposable
                 if (wait > TimeSpan.Zero)
                 {
                     _log.Debug($"{method} {resource} waits {wait.TotalMilliseconds:0} ms in the rate limiter.");
-                    await Task.Delay(wait, Options.TimeProvider, cancellationToken).ConfigureAwait(false);
+                    await _rateLimit.WaitAsync(wait, cancellationToken).ConfigureAwait(false);
                 }
             }
 

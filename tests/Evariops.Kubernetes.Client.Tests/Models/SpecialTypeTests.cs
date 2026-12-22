@@ -35,8 +35,34 @@ public sealed class SpecialTypeTests
     [InlineData("1.2.3")]
     [InlineData("1e")]
     [InlineData("1kk")]
+    [InlineData("79228162514264337593543950336")]
+    [InlineData("79228162514264337593543950335.5")]
+    [InlineData("100000000000000000000000000000")]
     public void Malformed_quantities_are_refused(string text)
         => Assert.False(ResourceQuantity.TryParse(Encoding.UTF8.GetBytes(text), out _));
+
+    // What reads must write: an object that holds such a quantity could not be copied, compared nor sent.
+    [Fact]
+    public void Whatever_quantity_reads_also_writes_and_reads_back_the_same()
+    {
+        var random = new Random(20261222);
+        string[] suffixes = ["", "n", "u", "m", "k", "M", "G", "T", "P", "E", "Ki", "Mi", "Gi", "Ti", "Pi", "Ei", "e-9", "e-3", "e3", "e9"];
+        for (int i = 0; i < 100_000; i++)
+        {
+            string text = Digits(random, 1, 20) + (random.Next(2) == 0 ? "" : "." + Digits(random, 1, 12)) + suffixes[random.Next(suffixes.Length)];
+            if (!ResourceQuantity.TryParse(text, out ResourceQuantity quantity))
+            {
+                continue;
+            }
+            string canonical = quantity.ToString();
+            Assert.True(ResourceQuantity.TryParse(canonical, out ResourceQuantity again), $"{text} is written {canonical}, which does not read");
+            Assert.Equal(canonical, again.ToString());
+            Assert.True(again >= quantity, $"{text} is written {canonical}, which is less");
+        }
+
+        static string Digits(Random random, int min, int max)
+            => string.Concat(Enumerable.Range(0, random.Next(min, max + 1)).Select(_ => (char)('0' + random.Next(10))));
+    }
 
     [Fact]
     public void Quantities_compare_by_value()
@@ -70,6 +96,13 @@ public sealed class SpecialTypeTests
     [InlineData("0.00000000000000000000000000000000000000001", "1n")]
     [InlineData("00000000000000000000000000000000001", "1")]
     [InlineData("9999999999999999999.9999999999", "10E")]
+    [InlineData("104911551000.1110Pi", "118119905497740171639483532")]
+    [InlineData("99999999999999999999999999.99", "100e24")]
+    [InlineData("-99999999999999999999999999.99", "-100e24")]
+    [InlineData("100000000000000000000000.0001", "100000000000000000000000001m")]
+    [InlineData("12345678901234567890123456780n", "12345678901234567890123456780n")]
+    [InlineData("79228162514264337593543950335", "79228162514264337593543950335")]
+    [InlineData("50000000000000000000.0000001Gi", "53687091200000000000000000107")]
     public void Quantities_at_the_edges_of_a_decimal_read_and_write(string text, string canonical)
     {
         ResourceQuantity quantity = ResourceQuantity.Parse(text);

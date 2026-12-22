@@ -229,6 +229,27 @@ public sealed class TransportTests : IDisposable
         Assert.Equal(TimeSpan.FromSeconds(2), _clock.GetUtcNow() - before);
     }
 
+    // A cancelled request never leaves: it kept its token, and those after it waited for requests nobody sent.
+    [Fact]
+    public async Task A_request_cancelled_in_the_rate_limiter_gives_its_token_back()
+    {
+        var clock = new ManualTimeProvider();
+        using KubernetesApi api = Client(o => new KubernetesApiOptions { Server = o.Server, RateLimit = new ClientRateLimit(20, 1), RequestTimeout = Timeout.InfiniteTimeSpan, TimeProvider = clock });
+        await api.GetAsync<V1ConfigMap>("default", "missing", TestContext.Current.CancellationToken);
+        using var cancelled = new CancellationTokenSource();
+        Task[] waiting = [.. Enumerable.Range(0, 100).Select(_ => api.GetAsync<V1ConfigMap>("default", "missing", cancelled.Token).AsTask())];
+        await cancelled.CancelAsync();
+        foreach (Task request in waiting)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+        }
+
+        Task next = api.GetAsync<V1ConfigMap>("default", "missing", TestContext.Current.CancellationToken).AsTask();
+        clock.Advance(TimeSpan.FromMilliseconds(50));
+
+        await next.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
     private sealed class CountingTokenSource : IAccessTokenSource
     {
         public int Requests { get; private set; }
