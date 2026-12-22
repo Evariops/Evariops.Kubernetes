@@ -1,0 +1,5 @@
+# kind and its node image for the end-to-end tests (T4b, PLAN §6.2), pinned: the binary by sha256, the image by digest.
+# component   version   arch    sha256 or digest
+kind          v0.33.0   amd64   aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+kind          v0.33.0   arm64   20022bee6cfcd5086cb7234d218e3454e6090022f2a8f55d1fa7fcf42c3867a2
+node          v1.37.0   any     kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5

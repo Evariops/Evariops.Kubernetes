@@ -1,0 +1,69 @@
+#nullable enable
+Evariops.Kubernetes.Hosting.DrainExemptMetadata
+Evariops.Kubernetes.Hosting.ILeaderScopedService
+Evariops.Kubernetes.Hosting.ILeaderScopedService.RunAsync(Evariops.Kubernetes.Coordination.LeaderScope! scope, System.Threading.CancellationToken leading) -> System.Threading.Tasks.Task!
+Evariops.Kubernetes.Hosting.KubernetesImpersonation
+Evariops.Kubernetes.Hosting.KubernetesServiceCollectionExtensions
+Evariops.Kubernetes.Hosting.LoggerKubernetesLog
+Evariops.Kubernetes.Hosting.LoggerKubernetesLog.BeginObjectScope(string! kind, string? ns, string! name) -> System.IDisposable?
+Evariops.Kubernetes.Hosting.LoggerKubernetesLog.IsEnabled(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level) -> bool
+Evariops.Kubernetes.Hosting.LoggerKubernetesLog.LoggerKubernetesLog(Microsoft.Extensions.Logging.ILoggerFactory! factory) -> void
+Evariops.Kubernetes.Hosting.LoggerKubernetesLog.Write(Evariops.Kubernetes.Diagnostics.KubernetesLogLevel level, string! category, string! message, System.Exception? exception) -> void
+Evariops.Kubernetes.Hosting.OperatorApplication
+Evariops.Kubernetes.Hosting.OperatorBuilder
+Evariops.Kubernetes.Hosting.OperatorBuilder.AddController<T, TController>(System.Func<Evariops.Kubernetes.Operators.EntityRuntimeOptions!, Evariops.Kubernetes.Operators.EntityRuntimeOptions!>? configure = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+Evariops.Kubernetes.Hosting.OperatorBuilder.AddInformer<T>(Evariops.Kubernetes.InformerOptions? options = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+Evariops.Kubernetes.Hosting.OperatorBuilder.AddLeaderScoped<TService>(string! name, System.TimeSpan? heartbeat = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+Evariops.Kubernetes.Hosting.OperatorBuilder.AddMutatingWebhook<T>(System.Func<System.IServiceProvider!, Evariops.Kubernetes.Admission.AdmissionMutator<T!>!>! mutator, Evariops.Kubernetes.Hosting.WebhookOptions? options = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+Evariops.Kubernetes.Hosting.OperatorBuilder.AddReconciler<TReconciler>(System.Func<System.IServiceProvider!, Evariops.Kubernetes.Operators.ReconcilerOptions!, TReconciler!>! create) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+Evariops.Kubernetes.Hosting.OperatorBuilder.AddValidatingWebhook<T>(System.Func<System.IServiceProvider!, Evariops.Kubernetes.Admission.AdmissionValidator<T!>!>! validator, Evariops.Kubernetes.Hosting.WebhookOptions? options = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+Evariops.Kubernetes.Hosting.OperatorBuilder.Owns<TChild>(Evariops.Kubernetes.Operators.OwnsOptions? options = null, Evariops.Kubernetes.Operators.ResourceChangeFilter<TChild!>? matters = null) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+Evariops.Kubernetes.Hosting.OperatorBuilder.Rbac(System.Action<Evariops.Kubernetes.Manifests.RbacRules!>! configure) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+Evariops.Kubernetes.Hosting.OperatorBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Evariops.Kubernetes.Hosting.OperatorDrain
+Evariops.Kubernetes.Hosting.OperatorEndpoints
+Evariops.Kubernetes.Hosting.OperatorOptions
+Evariops.Kubernetes.Hosting.OperatorOptions.Events(string! reportingController, System.Func<Evariops.Kubernetes.Operators.EventRecorderOptions!, Evariops.Kubernetes.Operators.EventRecorderOptions!>? configure = null) -> Evariops.Kubernetes.Hosting.OperatorOptions!
+Evariops.Kubernetes.Hosting.OperatorOptions.FieldManager(string! name) -> Evariops.Kubernetes.Hosting.OperatorOptions!
+Evariops.Kubernetes.Hosting.OperatorOptions.ForcedExitAfter(System.TimeSpan delay) -> Evariops.Kubernetes.Hosting.OperatorOptions!
+Evariops.Kubernetes.Hosting.OperatorOptions.InstallCrds(System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Models.V1CustomResourceDefinition!>! crds, bool force = false) -> Evariops.Kubernetes.Hosting.OperatorOptions!
+Evariops.Kubernetes.Hosting.OperatorOptions.LeaderElection(string! lease, string? ns = null, System.Func<Evariops.Kubernetes.Coordination.LeaderElectorOptions!, Evariops.Kubernetes.Coordination.LeaderElectorOptions!>? configure = null) -> Evariops.Kubernetes.Hosting.OperatorOptions!
+Evariops.Kubernetes.Hosting.OperatorOptions.Manifests(string! image, string! ns, System.Func<Evariops.Kubernetes.Manifests.OperatorManifestOptions!, Evariops.Kubernetes.Manifests.OperatorManifestOptions!>? configure = null) -> Evariops.Kubernetes.Hosting.OperatorOptions!
+Evariops.Kubernetes.Hosting.OperatorOptions.OperatorOptions() -> void
+Evariops.Kubernetes.Hosting.OperatorWebhooks
+Evariops.Kubernetes.Hosting.WebhookOptions
+Evariops.Kubernetes.Hosting.WebhookOptions.<Clone>$() -> Evariops.Kubernetes.Hosting.WebhookOptions!
+Evariops.Kubernetes.Hosting.WebhookOptions.Equals(Evariops.Kubernetes.Hosting.WebhookOptions? other) -> bool
+Evariops.Kubernetes.Hosting.WebhookOptions.FailurePolicy.get -> string!
+Evariops.Kubernetes.Hosting.WebhookOptions.FailurePolicy.init -> void
+Evariops.Kubernetes.Hosting.WebhookOptions.Operations.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.Admission.AdmissionOperation>!
+Evariops.Kubernetes.Hosting.WebhookOptions.Operations.init -> void
+Evariops.Kubernetes.Hosting.WebhookOptions.Path.get -> string?
+Evariops.Kubernetes.Hosting.WebhookOptions.Path.init -> void
+Evariops.Kubernetes.Hosting.WebhookOptions.TimeoutSeconds.get -> int
+Evariops.Kubernetes.Hosting.WebhookOptions.TimeoutSeconds.init -> void
+Evariops.Kubernetes.Hosting.WebhookOptions.WebhookOptions() -> void
+const Evariops.Kubernetes.Hosting.OperatorDrain.DefaultPath = "/prestop" -> string!
+override Evariops.Kubernetes.Hosting.WebhookOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.Hosting.WebhookOptions.GetHashCode() -> int
+override Evariops.Kubernetes.Hosting.WebhookOptions.ToString() -> string!
+static Evariops.Kubernetes.Hosting.DrainExemptMetadata.Instance.get -> Evariops.Kubernetes.Hosting.DrainExemptMetadata!
+static Evariops.Kubernetes.Hosting.KubernetesImpersonation.AddKubernetesImpersonation(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.Security.Claims.ClaimsPrincipal!, Evariops.Kubernetes.Authentication.Impersonation?>! map) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Evariops.Kubernetes.Hosting.KubernetesImpersonation.KubernetesAsUser(this Microsoft.AspNetCore.Http.HttpContext! context) -> Evariops.Kubernetes.KubernetesApi?
+static Evariops.Kubernetes.Hosting.KubernetesServiceCollectionExtensions.AddKubernetes(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.IServiceProvider!, Evariops.Kubernetes.KubernetesApiOptions!>? options = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Evariops.Kubernetes.Hosting.KubernetesServiceCollectionExtensions.AddOperator(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Evariops.Kubernetes.Hosting.OperatorOptions!>! configure) -> Evariops.Kubernetes.Hosting.OperatorBuilder!
+static Evariops.Kubernetes.Hosting.OperatorApplication.RunOperatorAsync(this Microsoft.Extensions.Hosting.IHost! host, string![]! args) -> System.Threading.Tasks.Task<int>!
+static Evariops.Kubernetes.Hosting.OperatorDrain.AddDrain(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Evariops.Kubernetes.Pods.DrainOptions? options = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Evariops.Kubernetes.Hosting.OperatorDrain.ExemptFromDrain<TBuilder>(this TBuilder builder) -> TBuilder
+static Evariops.Kubernetes.Hosting.OperatorDrain.MapDrainEndpoint(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! path = "/prestop") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Evariops.Kubernetes.Hosting.OperatorDrain.UseDrain(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app) -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
+static Evariops.Kubernetes.Hosting.OperatorEndpoints.MapOperatorEndpoints(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, int? healthPort = null, int? webhookPort = null) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+static Evariops.Kubernetes.Hosting.OperatorEndpoints.RequireLeader<TBuilder>(this TBuilder builder) -> TBuilder
+static Evariops.Kubernetes.Hosting.OperatorWebhooks.DefaultPath(bool mutating, Evariops.Kubernetes.ResourceDescriptor! descriptor) -> string!
+static Evariops.Kubernetes.Hosting.OperatorWebhooks.FromThisHostOnly<TBuilder>(this TBuilder builder) -> TBuilder
+static Evariops.Kubernetes.Hosting.OperatorWebhooks.MapMutatingWebhook<T>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Evariops.Kubernetes.Admission.AdmissionMutator<T!>! mutator, string? path = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Evariops.Kubernetes.Hosting.OperatorWebhooks.MapValidatingWebhook<T>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Evariops.Kubernetes.Admission.AdmissionValidator<T!>! validator, string? path = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Evariops.Kubernetes.Hosting.OperatorWebhooks.ServedOn<TBuilder>(this TBuilder builder, int port) -> TBuilder
+static Evariops.Kubernetes.Hosting.OperatorWebhooks.UseOperatorCertificate(this Microsoft.AspNetCore.Hosting.IWebHostBuilder! builder, string! directory, int port = 8443, int healthPort = 8080, Evariops.Kubernetes.Certificates.MountedCertificateOptions? options = null) -> Microsoft.AspNetCore.Hosting.IWebHostBuilder!
+static Evariops.Kubernetes.Hosting.WebhookOptions.operator !=(Evariops.Kubernetes.Hosting.WebhookOptions? left, Evariops.Kubernetes.Hosting.WebhookOptions? right) -> bool
+static Evariops.Kubernetes.Hosting.WebhookOptions.operator ==(Evariops.Kubernetes.Hosting.WebhookOptions? left, Evariops.Kubernetes.Hosting.WebhookOptions? right) -> bool

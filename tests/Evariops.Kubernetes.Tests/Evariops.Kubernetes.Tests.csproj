@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The CRD generator writes the documentation comments as descriptions (PLAN L6): the compiler must read them. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <!-- A fallback to reflection-based JSON throws instead of passing unnoticed (PLAN AOT-4). -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes\Evariops.Kubernetes.csproj" />
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes.Testing\Evariops.Kubernetes.Testing.csproj" />
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes.Client.SourceGeneration\Evariops.Kubernetes.Client.SourceGeneration.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Evariops.Kubernetes.SourceGeneration\Evariops.Kubernetes.SourceGeneration.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Wait.cs" Link="Shared\Wait.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

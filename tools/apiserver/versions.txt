@@ -1,0 +1,16 @@
+# The binaries of the real API server the contract tests run against (PLAN §6.2, Q4), pinned by sha256.
+# component              version   arch   sha256
+kube-apiserver           v1.36.8   amd64  d2a2d144a856a4cba0fdd1e590f22428103699df538c6dd56c9054c4369e95ee
+kube-controller-manager  v1.36.8   amd64  ab956130a9abbd208c3d826844286f55dd66a0800e0ca2ad9c97a596e30cd02d
+kube-apiserver           v1.36.8   arm64  44a0b659a75972ecdf6700b589091d77c921c76b0ef752bae19577504b290514
+kube-controller-manager  v1.36.8   arm64  fd9ffd3e268b06c3cf403e15e27ada9a947a3c8f6f6e770234abf9352486fc7f
+kube-apiserver           v1.37.4   amd64  e577946745b75dde78963ea034a0bc5928226af7be96523cc6ce1e0bac134715
+kube-controller-manager  v1.37.4   amd64  eaffef3cd536741b6d55575d729dc5e58613a62079efdc727e92c165e3689099
+kube-apiserver           v1.37.4   arm64  684a9d943383e94eaf83c04883949faa83d7e1b8cf1ddbad747ff67cd66e6d41
+kube-controller-manager  v1.37.4   arm64  d8778af88420ee83fdfcc9641e35b04d87b305efbe9b2361e8940d7946e3533f
+kube-apiserver           v1.38.0   amd64  de50ec2634148f2682dd83842f5c601a37cca5a4ba76553b830019d6a9a8ef68
+kube-controller-manager  v1.38.0   amd64  f829b76c0b51be3cf9844ffc1842fc0bf7fc8be75baf661d269ea60dd9e9be9a
+kube-apiserver           v1.38.0   arm64  cb8d1eaeaa1dafebe9693769cd0825381d5c15e756d40c998f1723eeb80d3a61
+kube-controller-manager  v1.38.0   arm64  e0ac3c2c28b8e46dac95a5f8154c576a1bd17b70cccc4ae31961b3acbeb75c4c
+etcd                     v3.7.5    amd64  c94423a71b2fd7ce4f291968ae7d7bc76194ee16b99d2d8a83001f25f64712b4
+etcd                     v3.7.5    arm64  f213bf7cad661ff125d07dae8f9453425861a214e27946eab7d71babba20b9db

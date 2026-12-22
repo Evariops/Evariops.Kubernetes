@@ -1,0 +1,32 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Evariops.Kubernetes.Client.SourceGeneration/Evariops.Kubernetes.Client.SourceGeneration.csproj" />
+    <Project Path="src/Evariops.Kubernetes.Client/Evariops.Kubernetes.Client.csproj" />
+    <Project Path="src/Evariops.Kubernetes.SourceGeneration/Evariops.Kubernetes.SourceGeneration.csproj" />
+    <Project Path="src/Evariops.Kubernetes/Evariops.Kubernetes.csproj" />
+    <Project Path="src/Evariops.Kubernetes.Hosting/Evariops.Kubernetes.Hosting.csproj" />
+    <Project Path="src/Evariops.Kubernetes.Testing/Evariops.Kubernetes.Testing.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Evariops.Kubernetes.Allocations.Tests/Evariops.Kubernetes.Allocations.Tests.csproj" />
+    <Project Path="tests/Evariops.Kubernetes.Candidate/Evariops.Kubernetes.Candidate.csproj" />
+    <Project Path="tests/Evariops.Kubernetes.Client.Tests/Evariops.Kubernetes.Client.Tests.csproj" />
+    <Project Path="tests/Evariops.Kubernetes.Contract/Evariops.Kubernetes.Contract.csproj" />
+    <Project Path="tests/Evariops.Kubernetes.Contract.Tests/Evariops.Kubernetes.Contract.Tests.csproj" />
+    <Project Path="tests/Evariops.Kubernetes.EndToEnd/Evariops.Kubernetes.EndToEnd.csproj" />
+    <Project Path="tests/Evariops.Kubernetes.Endurance/Evariops.Kubernetes.Endurance.csproj" />
+    <Project Path="tests/Evariops.Kubernetes.Hosting.Tests/Evariops.Kubernetes.Hosting.Tests.csproj" />
+    <Project Path="tests/Evariops.Kubernetes.SourceGeneration.Tests/Evariops.Kubernetes.SourceGeneration.Tests.csproj" />
+    <Project Path="tests/Evariops.Kubernetes.Tests/Evariops.Kubernetes.Tests.csproj" />
+  </Folder>
+  <Folder Name="/bench/">
+    <Project Path="bench/profiles/Evariops.Kubernetes.Profiles.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/AotAgent/AotAgent.csproj" />
+    <Project Path="samples/AotOperator/AotOperator.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/ModelGenerator/ModelGenerator.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,26 @@
+method	name	file	line	mode	places	calls	calls_without_caller	framed	work_ns	wait_ns	own_wait_ns	bytes	observed	cpu_samples	cpu_ns	tree_work_ns	tree_bytes	tree_cpu_samples	tree_cpu_ns
+61	Evariops.Kubernetes.KubernetesApi.AddHeaders	src/Evariops.Kubernetes.Client/KubernetesApi.cs#b2723fb62bbdc912	448	counted-at-sites	0	200001	200001	0	0	0	0	0	0	0	0	0	0	0	0
+63	Evariops.Kubernetes.KubernetesApi.StopInformers	src/Evariops.Kubernetes.Client/KubernetesApi.Informers.cs#37bdd183ac8ec19d	50	framed	1	1	0	1	3366	0	0	56	0	0	0	3366	56	0	0
+74	Evariops.Kubernetes.KubernetesApi.AuthorizeAsync	src/Evariops.Kubernetes.Client/KubernetesApi.cs#b2723fb62bbdc912	427	async-counted	0	200001	200001	0	0	0	0	0	0	0	0	0	0	0	0
+76	Evariops.Kubernetes.KubernetesApi.CreateAsync	src/Evariops.Kubernetes.Client/KubernetesApi.Verbs.cs#72251aef66d4233d	225	async	1	1	0	1	120718	0	0	68856	0	0	0	138679	73856	0	0
+80	Evariops.Kubernetes.KubernetesApi.CreateIfAbsentAsync	src/Evariops.Kubernetes.Client/KubernetesApi.Verbs.cs#72251aef66d4233d	249	async	1	1	0	1	1562	0	0	0	0	0	0	140241	73856	0	0
+139	Evariops.Kubernetes.KubernetesApi.PutAsync	src/Evariops.Kubernetes.Client/KubernetesApi.Verbs.cs#72251aef66d4233d	332	async	2	200000	0	200000	263343352	0	0	528976192	1472	257	261042642	490986807	577600032	322	330786268
+143	Evariops.Kubernetes.KubernetesApi.ReadAsync	src/Evariops.Kubernetes.Client/KubernetesApi.cs#b2723fb62bbdc912	508	async-counted	0	200001	200001	0	0	0	0	0	0	0	0	0	0	0	0
+145	Evariops.Kubernetes.KubernetesApi.ReadBodyAsync	src/Evariops.Kubernetes.Client/KubernetesApi.cs#b2723fb62bbdc912	475	async-counted	0	200001	200001	0	0	0	0	0	0	0	0	0	0	0	0
+165	Evariops.Kubernetes.KubernetesApi.SendAsync	src/Evariops.Kubernetes.Client/KubernetesApi.cs#b2723fb62bbdc912	258	async-counted	0	200001	200001	0	0	0	0	0	0	0	0	0	0	0	0
+167	Evariops.Kubernetes.KubernetesApi.SendCoreAsync	src/Evariops.Kubernetes.Client/KubernetesApi.cs#b2723fb62bbdc912	294	async-counted	0	200001	200001	0	0	0	0	0	0	0	0	0	0	0	0
+207	Evariops.Kubernetes.ResourceDescriptor.Label	src/Evariops.Kubernetes.Client/ResourceDescriptor.cs#f6d9c928ce4c9b2c	81	counted-at-sites	0	200000	200000	0	0	0	0	0	0	0	0	0	0	0	0
+624	Evariops.Kubernetes.Models.V1Lease.SimdJsonTryRead	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1Lease.SimdJson.g.cs	18	counted	4	200001	116740	83256	50346481	0	0	36634840	140	7	6979296	96654532	48624424	22	21924424
+625	Evariops.Kubernetes.Models.V1Lease.SimdJsonWrite	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1Lease.SimdJson.g.cs	87	counted	3	200001	116740	83261	27853515	0	0	1432	85	12	13989535	57063310	1432	25	28907706
+626	Evariops.Kubernetes.Models.V1LeaseSpec.SimdJsonTryRead	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1LeaseSpec.SimdJson.g.cs	18	counted	4	200001	116740	83247	27709186	0	0	11989584	79	8	7976560	46302962	11989584	15	14945128
+627	Evariops.Kubernetes.Models.V1LeaseSpec.SimdJsonWrite	(generated) Evariops.Formats.SimdJson.SourceGeneration/Evariops.Kubernetes.Models.V1LeaseSpec.SimdJson.g.cs	137	counted	3	200001	116740	83254	18571982	0	0	0	44	8	9937103	29207191	0	13	14918171
+1217	Evariops.Kubernetes.Models.Rfc3339.TryParse	src/Evariops.Kubernetes.Client/Models/Rfc3339.cs#3d342f2e346dc762	17	counted	3	400002	233480	166474	18589208	0	0	0	55	7	6968568	18590460	0	7	6968568
+1218	Evariops.Kubernetes.Models.Rfc3339.TryFormat	src/Evariops.Kubernetes.Client/Models/Rfc3339.cs#3d342f2e346dc762	88	counted	3	400002	233480	166494	10631533	0	0	0	23	5	4981068	10633386	0	5	4981068
+1229	Evariops.Kubernetes.Internal.JsonCodec.Deserialize	src/Evariops.Kubernetes.Client/Internal/JsonCodec.cs#83547e73376542b9	25	counted	3	200001	116740	83261	51358781	0	0	2984	152	18	18911496	137373732	48627408	40	40835920
+1232	Evariops.Kubernetes.Internal.RequestUri.Of	src/Evariops.Kubernetes.Client/Internal/RequestUri.cs#c965fdd4904ddd89	10	counted-at-sites	2	200001	200001	0	17820114	0	0	0	97	0	0	22580525	0	0	0
+1233	Evariops.Kubernetes.Internal.RequestUri.AppendSegment	src/Evariops.Kubernetes.Client/Internal/RequestUri.cs#c965fdd4904ddd89	52	counted-at-sites	2	400001	400001	0	4760411	0	0	0	27	0	0	4760411	0	0	0
+1637	Evariops.Kubernetes.Coordination.LeadershipTerm.Of	src/Evariops.Kubernetes/Coordination/LeadershipTerm.cs#5467050aa68905d4	50	framed	1	1	0	1	30	0	0	0	0	0	0	30	0	0	0
+1659	Evariops.Kubernetes.Coordination.LeaseManager.TryAcquireAsync	src/Evariops.Kubernetes/Coordination/LeaseManager.cs#baacc6141e87d79e	98	async	1	1	0	1	144573	0	0	6568	0	1	1000000	284844	80424	1	1000000
+1671	Evariops.Kubernetes.Coordination.ResourceLease.RenewAsync	src/Evariops.Kubernetes/Coordination/LeaseManager.cs#baacc6141e87d79e	280	async-counted	1	200000	116739	83261	22502136	0	0	15321032	0	16	16917604	241847038	255778832	178	187255145
+1770	Program.<Main>$	bench/profiles/Program.cs#57c9fd824cf31905	13	async	1	1	0	1	31870	0	0	4704	0	0	0	554907462	614500960	380	389552621
+1793	Evariops.Kubernetes.Profiles.Scenarios.LeaseRenewalsAsync	bench/profiles/Program.cs#57c9fd824cf31905	156	async	1	1	0	1	41098439	0	0	21494712	0	41	40848749	554875592	614496256	380	389552621
