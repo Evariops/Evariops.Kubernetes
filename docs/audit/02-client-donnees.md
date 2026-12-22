@@ -82,3 +82,28 @@ if (scratch.WrittenCount <= 128 * 1024) { t_scratch = scratch; } else { scratch.
 - **Preuve** : mesuré, 21 916 cas sur 2 000 000 de quantités tirées au hasard, bornées à 10^18 en mantisse. Reproduction : `ResourceQuantity.Parse("104911551000.1110Pi").ToString()` lève `System.OverflowException`
 - **Coût actuel** : au-delà de `RoundedBelow` (10^19), une valeur non entière se divise par 0,001, 10^-6 ou 10^-9 et sort de `decimal`. Un champ `x-kubernetes-int-or-string` d'une ressource personnalisée garde le texte tel quel : tout `DeepCopy`, `Diff` ou hachage de statut de cet objet lève alors, à chaque passe
 - **Proposition** : au-delà de `RoundedBelow`, arrondir à l'entier supérieur (`decimal.Ceiling` ou `Floor` selon le signe) avant la boucle ; l'API server ne garde pas de fraction à cette échelle. Test : aller-retour de valeurs tirées au hasard, `TryParse` puis `TryFormat` sans exception.
+
+### DAT-6 — Une date occupe 24 octets par champ, un entier de 8 suffit
+- **Où** : `src/Evariops.Kubernetes.Client/Models/KubeTime.cs:12`, `MicroTime.cs:12` (`private readonly DateTimeOffset _value`)
+- **Gravité** : basse     **Chemin** : tiède (mémoire retenue par le cache, 36 champs dans les modèles)
+- **Preuve** : mesuré : `KubeTime` 16 o, `KubeTime?` 24 o ; `V1ObjectMeta` 184 o, `V1PodCondition` 112 o, `V1LeaseSpec` 104 o. Les deux constructeurs forcent l'UTC : le décalage gardé vaut toujours 0
+- **Coût actuel** : 8 o morts par date nullable, présente ou non : 16 o par `V1ObjectMeta`, `V1PodCondition` ou `V1LeaseSpec`, soit une centaine d'octets par pod (lecture : 2 dates dans les métadonnées, 2 par condition, 1 à 2 par état de conteneur)
+- **Proposition** : `private readonly long _utcTicks;` et `public DateTimeOffset Value => new(_utcTicks, TimeSpan.Zero);`. L'API publique, l'égalité et l'ordre ne changent pas ; `default(KubeTime)` reste l'an 1. Seul risque : un `MemoryMarshal` sur la structure, que rien ne fait dans `src/`.
+
+### DAT-7 — Les gros modèles paient leurs champs rares dans chaque instance
+- **Où** : `tools/ModelGenerator/Program.cs` (une propriété automatique par membre de l'API) ; `Models/Generated/V1Volume.g.cs`, `V1PodSpec.g.cs`, `V1Container.g.cs`, `V1PodStatus.g.cs`, `V1JSONSchemaProps.g.cs`
+- **Gravité** : moyenne     **Chemin** : chaud (alloué à chaque événement, retenu par le cache)
+- **Preuve** : mesuré par parcours du graphe d'un pod réaliste : 49 objets, 4 352 o, dont 1 544 o de références nulles et 444 o de valeurs nulles. Un `V1Volume` pèse 264 o pour 2 champs posés sur 31, un `V1PodSpec` 336 o pour 44 champs, un `V1JSONSchemaProps` 408 o
+- **Coût actuel** : 2,0 Ko de vide par pod, 16 % du graphe sans `managedFields`, et 25 % une fois DAT-1 et DAT-2 faits. Environ 20 Mo pour 10 000 pods en cache
+- **Proposition** : le générateur range les membres rares (liste tenue dans l'outil : sources de volume dépréciées, `ephemeralContainers`, `overhead`, `resourceClaims`...) dans un objet auxiliaire, alloué à la première écriture. L'API publique ne change pas :
+
+```csharp
+private Rare? _rare;
+public V1CephFSVolumeSource? Cephfs
+{
+    get => _rare?.Cephfs;
+    set { if (value is not null || _rare is not null) { (_rare ??= new Rare()).Cephfs = value; } }
+}
+private sealed class Rare { public V1CephFSVolumeSource? Cephfs; /* ... */ }
+```
+  `V1Volume` passerait de 264 o à environ 72 (nom, configMap, secret, emptyDir, projected, hostPath, `_rare`). Gain estimé, non prototypé : 1,2 Ko par pod. Risque : une indirection de plus sur un membre rare ; vérifier que le générateur SimdJson accepte des propriétés non automatiques (il les lit et les écrit par leurs accesseurs, lecture).
