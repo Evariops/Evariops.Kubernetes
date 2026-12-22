@@ -81,8 +81,8 @@ public sealed class ConnectionTests(ApiServers servers)
             ReadRetries = 0,
         };
         using var api = KubernetesApi.Connect(options);
-        HttpRequestException exception = await Assert.ThrowsAsync<HttpRequestException>(
+        KubernetesTransportException exception = await Assert.ThrowsAsync<KubernetesTransportException>(
             async () => await api.GetAsync<V1Namespace>(null, "kube-system", TestContext.Current.CancellationToken));
-        Assert.IsType<AuthenticationException>(exception.InnerException);
+        Assert.IsType<AuthenticationException>(Assert.IsType<HttpRequestException>(exception.InnerException).InnerException);
     }
 }

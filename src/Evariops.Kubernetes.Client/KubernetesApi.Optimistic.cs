@@ -151,7 +151,7 @@ public sealed partial class KubernetesApi
 }
 
 /// <summary>An optimistic update gave up: every attempt met a write that came first.</summary>
-public sealed class KubernetesConflictException : Exception
+public sealed class KubernetesConflictException : KubernetesException
 {
     /// <summary>An empty exception.</summary>
     public KubernetesConflictException()

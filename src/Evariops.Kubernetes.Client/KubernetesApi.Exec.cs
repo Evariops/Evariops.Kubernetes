@@ -59,7 +59,7 @@ public sealed partial class KubernetesApi
     /// The API server refused the request (404 for a pod that does not exist, 400 for one not running) or the command
     /// could not start (no such executable, no such container).
     /// </exception>
-    /// <exception cref="IOException">The connection ended before the command's status came.</exception>
+    /// <exception cref="KubernetesTransportException">The connection ended before the command's status came.</exception>
     public async Task<int> ExecStreamAsync(string ns, string pod, IReadOnlyList<string> command, ExecOptions options,
         CancellationToken cancellationToken = default)
     {
@@ -137,7 +137,7 @@ public sealed partial class KubernetesApi
 
         if (status is null)
         {
-            throw new IOException($"EXEC {what}: the connection ended before the command's status.");
+            throw new KubernetesTransportException($"EXEC {what}: the connection ended before the command's status.");
         }
         if (status.Status == "Success")
         {

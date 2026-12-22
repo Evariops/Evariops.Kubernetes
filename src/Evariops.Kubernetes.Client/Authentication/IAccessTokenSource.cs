@@ -13,10 +13,12 @@ public interface IAccessTokenSource
     ValueTask<AccessToken> GetTokenAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Tells the source that the API server refused its last token (401): the next call fetches a fresh one rather than
-    /// answering from its cache.
+    /// Tells the source that the API server refused a token (401): the next call fetches a fresh one rather than answer
+    /// from its cache, unless the cache already holds another. Several requests sent with one token are all refused, and
+    /// the last refusal must not throw away the token the first one had renewed.
     /// </summary>
-    void Invalidate();
+    /// <param name="refused">The token refused.</param>
+    void Invalidate(AccessToken refused);
 }
 
 /// <summary>A bearer token, and when the source should be asked for another one.</summary>

@@ -226,6 +226,27 @@ public sealed class KubeconfigTests : IDisposable
         Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
     }
 
+    private static Kubeconfig OfUser(string user)
+        => Kubeconfig.Parse($"clusters: [{{name: c, cluster: {{server: \"https://a\"}}}}]\nusers: [{{name: u, user: {user}}}]\ncontexts: [{{name: x, context: {{cluster: c, user: u}}}}]\n");
+
+    [Fact]
+    public void An_impersonated_user_is_read()
+    {
+        Impersonation impersonation = OfUser("{token: admin-token, as: read-only, as-uid: \"42\", as-groups: [viewers], as-user-extra: {scopes: [view]}}").ToOptions("x").Impersonate!;
+        Assert.Equal("read-only", impersonation.User);
+        Assert.Equal("42", impersonation.Uid);
+        Assert.Equal(["viewers"], impersonation.Groups!);
+        Assert.Equal(["view"], impersonation.Extra!["scopes"]);
+        Assert.Null(OfUser("{token: t}").ToOptions("x").Impersonate);
+    }
+
+    [Fact]
+    public void An_impersonation_the_client_cannot_do_is_refused_not_dropped()
+    {
+        Assert.Throws<NotSupportedException>(() => OfUser("{token: t, as: jane, as-groups: [a, b]}").ToOptions("x"));
+        Assert.Contains("without 'as'", Assert.Throws<InvalidOperationException>(() => OfUser("{token: t, as-groups: [a]}").ToOptions("x")).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_certificate_without_its_key_is_refused()
     {

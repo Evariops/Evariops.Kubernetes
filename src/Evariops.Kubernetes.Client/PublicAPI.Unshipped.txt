@@ -1,7 +1,4 @@
 #nullable enable
-const Evariops.Kubernetes.Diagnostics.KubernetesTelemetry.Name = "Evariops.Kubernetes" -> string!
-const Evariops.Kubernetes.KubernetesApi.DefaultOptimisticAttempts = 5 -> int
-const Evariops.Kubernetes.KubernetesApiOptions.ServiceAccountDirectory = "/var/run/secrets/kubernetes.io/serviceaccount" -> string!
 Evariops.Kubernetes.Authentication.AccessToken
 Evariops.Kubernetes.Authentication.AccessToken.AccessToken() -> void
 Evariops.Kubernetes.Authentication.AccessToken.AccessToken(string! Value, System.DateTimeOffset? ExpiresAt) -> void
@@ -14,7 +11,7 @@ Evariops.Kubernetes.Authentication.AccessToken.Value.init -> void
 Evariops.Kubernetes.Authentication.ExecCredentialSource
 Evariops.Kubernetes.Authentication.ExecCredentialSource.ExecCredentialSource(Evariops.Kubernetes.Authentication.ExecPlugin! plugin, Evariops.Kubernetes.KubernetesApiOptions? cluster = null, System.TimeProvider? time = null) -> void
 Evariops.Kubernetes.Authentication.ExecCredentialSource.GetTokenAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Authentication.AccessToken>
-Evariops.Kubernetes.Authentication.ExecCredentialSource.Invalidate() -> void
+Evariops.Kubernetes.Authentication.ExecCredentialSource.Invalidate(Evariops.Kubernetes.Authentication.AccessToken refused) -> void
 Evariops.Kubernetes.Authentication.ExecCredentialSource.Plugin.get -> Evariops.Kubernetes.Authentication.ExecPlugin!
 Evariops.Kubernetes.Authentication.ExecInteractiveMode
 Evariops.Kubernetes.Authentication.ExecInteractiveMode.Always = 2 -> Evariops.Kubernetes.Authentication.ExecInteractiveMode
@@ -37,14 +34,16 @@ Evariops.Kubernetes.Authentication.ExecPlugin.InteractiveMode.get -> Evariops.Ku
 Evariops.Kubernetes.Authentication.ExecPlugin.InteractiveMode.init -> void
 Evariops.Kubernetes.Authentication.ExecPlugin.ProvideClusterInfo.get -> bool
 Evariops.Kubernetes.Authentication.ExecPlugin.ProvideClusterInfo.init -> void
+Evariops.Kubernetes.Authentication.ExecPlugin.Timeout.get -> System.TimeSpan
+Evariops.Kubernetes.Authentication.ExecPlugin.Timeout.init -> void
 Evariops.Kubernetes.Authentication.FileTokenSource
 Evariops.Kubernetes.Authentication.FileTokenSource.FileTokenSource(string! path, System.TimeProvider? time = null, System.TimeSpan? interval = null) -> void
 Evariops.Kubernetes.Authentication.FileTokenSource.GetTokenAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Authentication.AccessToken>
-Evariops.Kubernetes.Authentication.FileTokenSource.Invalidate() -> void
+Evariops.Kubernetes.Authentication.FileTokenSource.Invalidate(Evariops.Kubernetes.Authentication.AccessToken refused) -> void
 Evariops.Kubernetes.Authentication.FileTokenSource.Path.get -> string!
 Evariops.Kubernetes.Authentication.IAccessTokenSource
 Evariops.Kubernetes.Authentication.IAccessTokenSource.GetTokenAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Authentication.AccessToken>
-Evariops.Kubernetes.Authentication.IAccessTokenSource.Invalidate() -> void
+Evariops.Kubernetes.Authentication.IAccessTokenSource.Invalidate(Evariops.Kubernetes.Authentication.AccessToken refused) -> void
 Evariops.Kubernetes.Authentication.Impersonation
 Evariops.Kubernetes.Authentication.Impersonation.<Clone>$() -> Evariops.Kubernetes.Authentication.Impersonation!
 Evariops.Kubernetes.Authentication.Impersonation.Deconstruct(out string! User, out System.Collections.Generic.IReadOnlyList<string!>? Groups, out System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>? Extra) -> void
@@ -54,11 +53,13 @@ Evariops.Kubernetes.Authentication.Impersonation.Extra.init -> void
 Evariops.Kubernetes.Authentication.Impersonation.Groups.get -> System.Collections.Generic.IReadOnlyList<string!>?
 Evariops.Kubernetes.Authentication.Impersonation.Groups.init -> void
 Evariops.Kubernetes.Authentication.Impersonation.Impersonation(string! User, System.Collections.Generic.IReadOnlyList<string!>? Groups = null, System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>? Extra = null) -> void
+Evariops.Kubernetes.Authentication.Impersonation.Uid.get -> string?
+Evariops.Kubernetes.Authentication.Impersonation.Uid.init -> void
 Evariops.Kubernetes.Authentication.Impersonation.User.get -> string!
 Evariops.Kubernetes.Authentication.Impersonation.User.init -> void
 Evariops.Kubernetes.Authentication.StaticTokenSource
 Evariops.Kubernetes.Authentication.StaticTokenSource.GetTokenAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Authentication.AccessToken>
-Evariops.Kubernetes.Authentication.StaticTokenSource.Invalidate() -> void
+Evariops.Kubernetes.Authentication.StaticTokenSource.Invalidate(Evariops.Kubernetes.Authentication.AccessToken refused) -> void
 Evariops.Kubernetes.Authentication.StaticTokenSource.StaticTokenSource(string! token) -> void
 Evariops.Kubernetes.ClientRateLimit
 Evariops.Kubernetes.ClientRateLimit.<Clone>$() -> Evariops.Kubernetes.ClientRateLimit!
@@ -234,13 +235,9 @@ Evariops.Kubernetes.InformerOptions.PageSize.get -> int
 Evariops.Kubernetes.InformerOptions.PageSize.init -> void
 Evariops.Kubernetes.InformerOptions.WarnAfterFailures.get -> int
 Evariops.Kubernetes.InformerOptions.WarnAfterFailures.init -> void
-Evariops.Kubernetes.Internal.KubernetesSerializationException
-Evariops.Kubernetes.Internal.KubernetesSerializationException.KubernetesSerializationException() -> void
-Evariops.Kubernetes.Internal.KubernetesSerializationException.KubernetesSerializationException(string! message) -> void
-Evariops.Kubernetes.Internal.KubernetesSerializationException.KubernetesSerializationException(string! message, System.Exception! innerException) -> void
 Evariops.Kubernetes.JsonPatchBuilder
-Evariops.Kubernetes.JsonPatchBuilder.Add(string! path, string? value) -> Evariops.Kubernetes.JsonPatchBuilder!
 Evariops.Kubernetes.JsonPatchBuilder.Add(string! path, System.Collections.Generic.IReadOnlyList<string!>! values) -> Evariops.Kubernetes.JsonPatchBuilder!
+Evariops.Kubernetes.JsonPatchBuilder.Add(string! path, string? value) -> Evariops.Kubernetes.JsonPatchBuilder!
 Evariops.Kubernetes.JsonPatchBuilder.Add<T>(string! path, T value) -> Evariops.Kubernetes.JsonPatchBuilder!
 Evariops.Kubernetes.JsonPatchBuilder.Build() -> Evariops.Kubernetes.KubernetesPatch
 Evariops.Kubernetes.JsonPatchBuilder.Dispose() -> void
@@ -249,8 +246,8 @@ Evariops.Kubernetes.JsonPatchBuilder.JsonPatchBuilder() -> void
 Evariops.Kubernetes.JsonPatchBuilder.Remove(string! path) -> Evariops.Kubernetes.JsonPatchBuilder!
 Evariops.Kubernetes.JsonPatchBuilder.Replace(string! path, string? value) -> Evariops.Kubernetes.JsonPatchBuilder!
 Evariops.Kubernetes.JsonPatchBuilder.Replace<T>(string! path, T value) -> Evariops.Kubernetes.JsonPatchBuilder!
-Evariops.Kubernetes.JsonPatchBuilder.Test(string! path, string? value) -> Evariops.Kubernetes.JsonPatchBuilder!
 Evariops.Kubernetes.JsonPatchBuilder.Test(string! path, System.Collections.Generic.IReadOnlyList<string!>! values) -> Evariops.Kubernetes.JsonPatchBuilder!
+Evariops.Kubernetes.JsonPatchBuilder.Test(string! path, string? value) -> Evariops.Kubernetes.JsonPatchBuilder!
 Evariops.Kubernetes.JsonPatchBuilder.Test<T>(string! path, T value) -> Evariops.Kubernetes.JsonPatchBuilder!
 Evariops.Kubernetes.JsonPointer
 Evariops.Kubernetes.Kubeconfig
@@ -304,6 +301,7 @@ Evariops.Kubernetes.KubernetesApi.ReplaceSubresourceAsync<T>(T! resource, string
 Evariops.Kubernetes.KubernetesApi.ScaleAsync<T>(string? ns, string! name, int replicas, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Evariops.Kubernetes.Models.V1Scale!>
 Evariops.Kubernetes.KubernetesApi.SendAsync(System.Net.Http.HttpMethod! method, string! path, System.Net.Http.HttpContent? content = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
 Evariops.Kubernetes.KubernetesApi.WatchAsync<T>(string? ns = null, Evariops.Kubernetes.WatchOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Evariops.Kubernetes.WatchEvent<T!>>!
+Evariops.Kubernetes.KubernetesApi.WithRateLimit(Evariops.Kubernetes.ClientRateLimit? limit) -> Evariops.Kubernetes.KubernetesApi!
 Evariops.Kubernetes.KubernetesApiException
 Evariops.Kubernetes.KubernetesApiException.IsAlreadyExists.get -> bool
 Evariops.Kubernetes.KubernetesApiException.IsConflict.get -> bool
@@ -322,12 +320,14 @@ Evariops.Kubernetes.KubernetesApiException.Reason.get -> string?
 Evariops.Kubernetes.KubernetesApiException.Status.get -> Evariops.Kubernetes.Models.V1Status?
 Evariops.Kubernetes.KubernetesApiException.StatusCode.get -> System.Net.HttpStatusCode
 Evariops.Kubernetes.KubernetesApiOptions
+Evariops.Kubernetes.KubernetesApiOptions.<Clone>$() -> Evariops.Kubernetes.KubernetesApiOptions!
 Evariops.Kubernetes.KubernetesApiOptions.CertificateAuthorities.get -> System.Security.Cryptography.X509Certificates.X509Certificate2Collection!
 Evariops.Kubernetes.KubernetesApiOptions.CertificateAuthorities.init -> void
 Evariops.Kubernetes.KubernetesApiOptions.ClientCertificate.get -> System.Security.Cryptography.X509Certificates.X509Certificate2?
 Evariops.Kubernetes.KubernetesApiOptions.ClientCertificate.init -> void
 Evariops.Kubernetes.KubernetesApiOptions.ConnectionLifetime.get -> System.TimeSpan
 Evariops.Kubernetes.KubernetesApiOptions.ConnectionLifetime.init -> void
+Evariops.Kubernetes.KubernetesApiOptions.Equals(Evariops.Kubernetes.KubernetesApiOptions? other) -> bool
 Evariops.Kubernetes.KubernetesApiOptions.FieldManager.get -> string?
 Evariops.Kubernetes.KubernetesApiOptions.FieldManager.init -> void
 Evariops.Kubernetes.KubernetesApiOptions.Handler.get -> System.Net.Http.HttpMessageHandler?
@@ -368,6 +368,10 @@ Evariops.Kubernetes.KubernetesConflictException.Attempts.get -> int
 Evariops.Kubernetes.KubernetesConflictException.KubernetesConflictException() -> void
 Evariops.Kubernetes.KubernetesConflictException.KubernetesConflictException(string! message) -> void
 Evariops.Kubernetes.KubernetesConflictException.KubernetesConflictException(string! message, System.Exception! innerException) -> void
+Evariops.Kubernetes.KubernetesException
+Evariops.Kubernetes.KubernetesException.KubernetesException() -> void
+Evariops.Kubernetes.KubernetesException.KubernetesException(string! message) -> void
+Evariops.Kubernetes.KubernetesException.KubernetesException(string! message, System.Exception! innerException) -> void
 Evariops.Kubernetes.KubernetesList<T>
 Evariops.Kubernetes.KubernetesList<T>.ApiVersion.get -> string?
 Evariops.Kubernetes.KubernetesList<T>.ApiVersion.set -> void
@@ -401,7 +405,18 @@ Evariops.Kubernetes.KubernetesResourceAttribute.Subresources.get -> Evariops.Kub
 Evariops.Kubernetes.KubernetesResourceAttribute.Subresources.set -> void
 Evariops.Kubernetes.KubernetesResourceAttribute.Version.get -> string!
 Evariops.Kubernetes.KubernetesResourceAttribute.Version.set -> void
+Evariops.Kubernetes.KubernetesSerializationException
+Evariops.Kubernetes.KubernetesSerializationException.KubernetesSerializationException() -> void
+Evariops.Kubernetes.KubernetesSerializationException.KubernetesSerializationException(string! message) -> void
+Evariops.Kubernetes.KubernetesSerializationException.KubernetesSerializationException(string! message, System.Exception! innerException) -> void
+Evariops.Kubernetes.KubernetesTransportException
+Evariops.Kubernetes.KubernetesTransportException.IsTimeout.get -> bool
+Evariops.Kubernetes.KubernetesTransportException.KubernetesTransportException() -> void
+Evariops.Kubernetes.KubernetesTransportException.KubernetesTransportException(string! message) -> void
+Evariops.Kubernetes.KubernetesTransportException.KubernetesTransportException(string! message, System.Exception! innerException) -> void
 Evariops.Kubernetes.ListOptions
+Evariops.Kubernetes.ListOptions.<Clone>$() -> Evariops.Kubernetes.ListOptions!
+Evariops.Kubernetes.ListOptions.Equals(Evariops.Kubernetes.ListOptions? other) -> bool
 Evariops.Kubernetes.ListOptions.FieldSelector.get -> string?
 Evariops.Kubernetes.ListOptions.FieldSelector.init -> void
 Evariops.Kubernetes.ListOptions.FromCache.get -> bool
@@ -522,9 +537,9 @@ Evariops.Kubernetes.Models.Eventsv1Event.DeprecatedLastTimestamp.get -> Evariops
 Evariops.Kubernetes.Models.Eventsv1Event.DeprecatedLastTimestamp.set -> void
 Evariops.Kubernetes.Models.Eventsv1Event.DeprecatedSource.get -> Evariops.Kubernetes.Models.V1EventSource?
 Evariops.Kubernetes.Models.Eventsv1Event.DeprecatedSource.set -> void
-Evariops.Kubernetes.Models.Eventsv1Event.Eventsv1Event() -> void
 Evariops.Kubernetes.Models.Eventsv1Event.EventTime.get -> Evariops.Kubernetes.Models.MicroTime?
 Evariops.Kubernetes.Models.Eventsv1Event.EventTime.set -> void
+Evariops.Kubernetes.Models.Eventsv1Event.Eventsv1Event() -> void
 Evariops.Kubernetes.Models.Eventsv1Event.Kind.get -> string?
 Evariops.Kubernetes.Models.Eventsv1Event.Kind.set -> void
 Evariops.Kubernetes.Models.Eventsv1Event.Metadata.get -> Evariops.Kubernetes.Models.V1ObjectMeta?
@@ -604,6 +619,16 @@ Evariops.Kubernetes.Models.Storagev1TokenRequest.Audience.set -> void
 Evariops.Kubernetes.Models.Storagev1TokenRequest.ExpirationSeconds.get -> long?
 Evariops.Kubernetes.Models.Storagev1TokenRequest.ExpirationSeconds.set -> void
 Evariops.Kubernetes.Models.Storagev1TokenRequest.Storagev1TokenRequest() -> void
+Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource
+Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.FsType.get -> string?
+Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.FsType.set -> void
+Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.Partition.get -> int?
+Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.Partition.set -> void
+Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.ReadOnly.get -> bool?
+Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.ReadOnly.set -> void
+Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.V1AWSElasticBlockStoreVolumeSource() -> void
+Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.VolumeID.get -> string?
+Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.VolumeID.set -> void
 Evariops.Kubernetes.Models.V1Affinity
 Evariops.Kubernetes.Models.V1Affinity.NodeAffinity.get -> Evariops.Kubernetes.Models.V1NodeAffinity?
 Evariops.Kubernetes.Models.V1Affinity.NodeAffinity.set -> void
@@ -638,16 +663,6 @@ Evariops.Kubernetes.Models.V1AuthorizationOptions
 Evariops.Kubernetes.Models.V1AuthorizationOptions.HandledDecisionTypes.get -> System.Collections.Generic.List<string!>?
 Evariops.Kubernetes.Models.V1AuthorizationOptions.HandledDecisionTypes.set -> void
 Evariops.Kubernetes.Models.V1AuthorizationOptions.V1AuthorizationOptions() -> void
-Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource
-Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.FsType.get -> string?
-Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.FsType.set -> void
-Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.Partition.get -> int?
-Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.Partition.set -> void
-Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.ReadOnly.get -> bool?
-Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.ReadOnly.set -> void
-Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.V1AWSElasticBlockStoreVolumeSource() -> void
-Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.VolumeID.get -> string?
-Evariops.Kubernetes.Models.V1AWSElasticBlockStoreVolumeSource.VolumeID.set -> void
 Evariops.Kubernetes.Models.V1AzureDiskVolumeSource
 Evariops.Kubernetes.Models.V1AzureDiskVolumeSource.CachingMode.get -> string?
 Evariops.Kubernetes.Models.V1AzureDiskVolumeSource.CachingMode.set -> void
@@ -680,6 +695,74 @@ Evariops.Kubernetes.Models.V1AzureFileVolumeSource.SecretName.set -> void
 Evariops.Kubernetes.Models.V1AzureFileVolumeSource.ShareName.get -> string?
 Evariops.Kubernetes.Models.V1AzureFileVolumeSource.ShareName.set -> void
 Evariops.Kubernetes.Models.V1AzureFileVolumeSource.V1AzureFileVolumeSource() -> void
+Evariops.Kubernetes.Models.V1CSIDriver
+Evariops.Kubernetes.Models.V1CSIDriver.ApiVersion.get -> string?
+Evariops.Kubernetes.Models.V1CSIDriver.ApiVersion.set -> void
+Evariops.Kubernetes.Models.V1CSIDriver.Kind.get -> string?
+Evariops.Kubernetes.Models.V1CSIDriver.Kind.set -> void
+Evariops.Kubernetes.Models.V1CSIDriver.Metadata.get -> Evariops.Kubernetes.Models.V1ObjectMeta?
+Evariops.Kubernetes.Models.V1CSIDriver.Metadata.set -> void
+Evariops.Kubernetes.Models.V1CSIDriver.Spec.get -> Evariops.Kubernetes.Models.V1CSIDriverSpec?
+Evariops.Kubernetes.Models.V1CSIDriver.Spec.set -> void
+Evariops.Kubernetes.Models.V1CSIDriver.V1CSIDriver() -> void
+Evariops.Kubernetes.Models.V1CSIDriverSpec
+Evariops.Kubernetes.Models.V1CSIDriverSpec.AttachRequired.get -> bool?
+Evariops.Kubernetes.Models.V1CSIDriverSpec.AttachRequired.set -> void
+Evariops.Kubernetes.Models.V1CSIDriverSpec.FsGroupPolicy.get -> string?
+Evariops.Kubernetes.Models.V1CSIDriverSpec.FsGroupPolicy.set -> void
+Evariops.Kubernetes.Models.V1CSIDriverSpec.NodeAllocatableUpdatePeriodSeconds.get -> long?
+Evariops.Kubernetes.Models.V1CSIDriverSpec.NodeAllocatableUpdatePeriodSeconds.set -> void
+Evariops.Kubernetes.Models.V1CSIDriverSpec.PodInfoOnMount.get -> bool?
+Evariops.Kubernetes.Models.V1CSIDriverSpec.PodInfoOnMount.set -> void
+Evariops.Kubernetes.Models.V1CSIDriverSpec.PreventPodSchedulingIfMissing.get -> bool?
+Evariops.Kubernetes.Models.V1CSIDriverSpec.PreventPodSchedulingIfMissing.set -> void
+Evariops.Kubernetes.Models.V1CSIDriverSpec.RequiresRepublish.get -> bool?
+Evariops.Kubernetes.Models.V1CSIDriverSpec.RequiresRepublish.set -> void
+Evariops.Kubernetes.Models.V1CSIDriverSpec.SeLinuxMount.get -> bool?
+Evariops.Kubernetes.Models.V1CSIDriverSpec.SeLinuxMount.set -> void
+Evariops.Kubernetes.Models.V1CSIDriverSpec.ServiceAccountTokenInSecrets.get -> bool?
+Evariops.Kubernetes.Models.V1CSIDriverSpec.ServiceAccountTokenInSecrets.set -> void
+Evariops.Kubernetes.Models.V1CSIDriverSpec.StorageCapacity.get -> bool?
+Evariops.Kubernetes.Models.V1CSIDriverSpec.StorageCapacity.set -> void
+Evariops.Kubernetes.Models.V1CSIDriverSpec.TokenRequests.get -> System.Collections.Generic.List<Evariops.Kubernetes.Models.Storagev1TokenRequest!>?
+Evariops.Kubernetes.Models.V1CSIDriverSpec.TokenRequests.set -> void
+Evariops.Kubernetes.Models.V1CSIDriverSpec.V1CSIDriverSpec() -> void
+Evariops.Kubernetes.Models.V1CSIDriverSpec.VolumeLifecycleModes.get -> System.Collections.Generic.List<string!>?
+Evariops.Kubernetes.Models.V1CSIDriverSpec.VolumeLifecycleModes.set -> void
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.ControllerExpandSecretRef.get -> Evariops.Kubernetes.Models.V1SecretReference?
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.ControllerExpandSecretRef.set -> void
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.ControllerPublishSecretRef.get -> Evariops.Kubernetes.Models.V1SecretReference?
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.ControllerPublishSecretRef.set -> void
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.Driver.get -> string?
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.Driver.set -> void
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.FsType.get -> string?
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.FsType.set -> void
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.NodeExpandSecretRef.get -> Evariops.Kubernetes.Models.V1SecretReference?
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.NodeExpandSecretRef.set -> void
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.NodePublishSecretRef.get -> Evariops.Kubernetes.Models.V1SecretReference?
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.NodePublishSecretRef.set -> void
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.NodeStageSecretRef.get -> Evariops.Kubernetes.Models.V1SecretReference?
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.NodeStageSecretRef.set -> void
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.ReadOnly.get -> bool?
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.ReadOnly.set -> void
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.V1CSIPersistentVolumeSource() -> void
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.VolumeAttributes.get -> System.Collections.Generic.Dictionary<string!, string!>?
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.VolumeAttributes.set -> void
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.VolumeHandle.get -> string?
+Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.VolumeHandle.set -> void
+Evariops.Kubernetes.Models.V1CSIVolumeSource
+Evariops.Kubernetes.Models.V1CSIVolumeSource.Driver.get -> string?
+Evariops.Kubernetes.Models.V1CSIVolumeSource.Driver.set -> void
+Evariops.Kubernetes.Models.V1CSIVolumeSource.FsType.get -> string?
+Evariops.Kubernetes.Models.V1CSIVolumeSource.FsType.set -> void
+Evariops.Kubernetes.Models.V1CSIVolumeSource.NodePublishSecretRef.get -> Evariops.Kubernetes.Models.V1LocalObjectReference?
+Evariops.Kubernetes.Models.V1CSIVolumeSource.NodePublishSecretRef.set -> void
+Evariops.Kubernetes.Models.V1CSIVolumeSource.ReadOnly.get -> bool?
+Evariops.Kubernetes.Models.V1CSIVolumeSource.ReadOnly.set -> void
+Evariops.Kubernetes.Models.V1CSIVolumeSource.V1CSIVolumeSource() -> void
+Evariops.Kubernetes.Models.V1CSIVolumeSource.VolumeAttributes.get -> System.Collections.Generic.Dictionary<string!, string!>?
+Evariops.Kubernetes.Models.V1CSIVolumeSource.VolumeAttributes.set -> void
 Evariops.Kubernetes.Models.V1Capabilities
 Evariops.Kubernetes.Models.V1Capabilities.Add.get -> System.Collections.Generic.List<string!>?
 Evariops.Kubernetes.Models.V1Capabilities.Add.set -> void
@@ -1106,74 +1189,6 @@ Evariops.Kubernetes.Models.V1ControllerRevision.Metadata.set -> void
 Evariops.Kubernetes.Models.V1ControllerRevision.Revision.get -> long?
 Evariops.Kubernetes.Models.V1ControllerRevision.Revision.set -> void
 Evariops.Kubernetes.Models.V1ControllerRevision.V1ControllerRevision() -> void
-Evariops.Kubernetes.Models.V1CSIDriver
-Evariops.Kubernetes.Models.V1CSIDriver.ApiVersion.get -> string?
-Evariops.Kubernetes.Models.V1CSIDriver.ApiVersion.set -> void
-Evariops.Kubernetes.Models.V1CSIDriver.Kind.get -> string?
-Evariops.Kubernetes.Models.V1CSIDriver.Kind.set -> void
-Evariops.Kubernetes.Models.V1CSIDriver.Metadata.get -> Evariops.Kubernetes.Models.V1ObjectMeta?
-Evariops.Kubernetes.Models.V1CSIDriver.Metadata.set -> void
-Evariops.Kubernetes.Models.V1CSIDriver.Spec.get -> Evariops.Kubernetes.Models.V1CSIDriverSpec?
-Evariops.Kubernetes.Models.V1CSIDriver.Spec.set -> void
-Evariops.Kubernetes.Models.V1CSIDriver.V1CSIDriver() -> void
-Evariops.Kubernetes.Models.V1CSIDriverSpec
-Evariops.Kubernetes.Models.V1CSIDriverSpec.AttachRequired.get -> bool?
-Evariops.Kubernetes.Models.V1CSIDriverSpec.AttachRequired.set -> void
-Evariops.Kubernetes.Models.V1CSIDriverSpec.FsGroupPolicy.get -> string?
-Evariops.Kubernetes.Models.V1CSIDriverSpec.FsGroupPolicy.set -> void
-Evariops.Kubernetes.Models.V1CSIDriverSpec.NodeAllocatableUpdatePeriodSeconds.get -> long?
-Evariops.Kubernetes.Models.V1CSIDriverSpec.NodeAllocatableUpdatePeriodSeconds.set -> void
-Evariops.Kubernetes.Models.V1CSIDriverSpec.PodInfoOnMount.get -> bool?
-Evariops.Kubernetes.Models.V1CSIDriverSpec.PodInfoOnMount.set -> void
-Evariops.Kubernetes.Models.V1CSIDriverSpec.PreventPodSchedulingIfMissing.get -> bool?
-Evariops.Kubernetes.Models.V1CSIDriverSpec.PreventPodSchedulingIfMissing.set -> void
-Evariops.Kubernetes.Models.V1CSIDriverSpec.RequiresRepublish.get -> bool?
-Evariops.Kubernetes.Models.V1CSIDriverSpec.RequiresRepublish.set -> void
-Evariops.Kubernetes.Models.V1CSIDriverSpec.SeLinuxMount.get -> bool?
-Evariops.Kubernetes.Models.V1CSIDriverSpec.SeLinuxMount.set -> void
-Evariops.Kubernetes.Models.V1CSIDriverSpec.ServiceAccountTokenInSecrets.get -> bool?
-Evariops.Kubernetes.Models.V1CSIDriverSpec.ServiceAccountTokenInSecrets.set -> void
-Evariops.Kubernetes.Models.V1CSIDriverSpec.StorageCapacity.get -> bool?
-Evariops.Kubernetes.Models.V1CSIDriverSpec.StorageCapacity.set -> void
-Evariops.Kubernetes.Models.V1CSIDriverSpec.TokenRequests.get -> System.Collections.Generic.List<Evariops.Kubernetes.Models.Storagev1TokenRequest!>?
-Evariops.Kubernetes.Models.V1CSIDriverSpec.TokenRequests.set -> void
-Evariops.Kubernetes.Models.V1CSIDriverSpec.V1CSIDriverSpec() -> void
-Evariops.Kubernetes.Models.V1CSIDriverSpec.VolumeLifecycleModes.get -> System.Collections.Generic.List<string!>?
-Evariops.Kubernetes.Models.V1CSIDriverSpec.VolumeLifecycleModes.set -> void
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.ControllerExpandSecretRef.get -> Evariops.Kubernetes.Models.V1SecretReference?
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.ControllerExpandSecretRef.set -> void
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.ControllerPublishSecretRef.get -> Evariops.Kubernetes.Models.V1SecretReference?
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.ControllerPublishSecretRef.set -> void
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.Driver.get -> string?
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.Driver.set -> void
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.FsType.get -> string?
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.FsType.set -> void
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.NodeExpandSecretRef.get -> Evariops.Kubernetes.Models.V1SecretReference?
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.NodeExpandSecretRef.set -> void
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.NodePublishSecretRef.get -> Evariops.Kubernetes.Models.V1SecretReference?
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.NodePublishSecretRef.set -> void
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.NodeStageSecretRef.get -> Evariops.Kubernetes.Models.V1SecretReference?
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.NodeStageSecretRef.set -> void
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.ReadOnly.get -> bool?
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.ReadOnly.set -> void
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.V1CSIPersistentVolumeSource() -> void
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.VolumeAttributes.get -> System.Collections.Generic.Dictionary<string!, string!>?
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.VolumeAttributes.set -> void
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.VolumeHandle.get -> string?
-Evariops.Kubernetes.Models.V1CSIPersistentVolumeSource.VolumeHandle.set -> void
-Evariops.Kubernetes.Models.V1CSIVolumeSource
-Evariops.Kubernetes.Models.V1CSIVolumeSource.Driver.get -> string?
-Evariops.Kubernetes.Models.V1CSIVolumeSource.Driver.set -> void
-Evariops.Kubernetes.Models.V1CSIVolumeSource.FsType.get -> string?
-Evariops.Kubernetes.Models.V1CSIVolumeSource.FsType.set -> void
-Evariops.Kubernetes.Models.V1CSIVolumeSource.NodePublishSecretRef.get -> Evariops.Kubernetes.Models.V1LocalObjectReference?
-Evariops.Kubernetes.Models.V1CSIVolumeSource.NodePublishSecretRef.set -> void
-Evariops.Kubernetes.Models.V1CSIVolumeSource.ReadOnly.get -> bool?
-Evariops.Kubernetes.Models.V1CSIVolumeSource.ReadOnly.set -> void
-Evariops.Kubernetes.Models.V1CSIVolumeSource.V1CSIVolumeSource() -> void
-Evariops.Kubernetes.Models.V1CSIVolumeSource.VolumeAttributes.get -> System.Collections.Generic.Dictionary<string!, string!>?
-Evariops.Kubernetes.Models.V1CSIVolumeSource.VolumeAttributes.set -> void
 Evariops.Kubernetes.Models.V1CustomResourceColumnDefinition
 Evariops.Kubernetes.Models.V1CustomResourceColumnDefinition.Description.get -> string?
 Evariops.Kubernetes.Models.V1CustomResourceColumnDefinition.Description.set -> void
@@ -1278,12 +1293,6 @@ Evariops.Kubernetes.Models.V1CustomResourceDefinitionVersion.Storage.set -> void
 Evariops.Kubernetes.Models.V1CustomResourceDefinitionVersion.Subresources.get -> Evariops.Kubernetes.Models.V1CustomResourceSubresources?
 Evariops.Kubernetes.Models.V1CustomResourceDefinitionVersion.Subresources.set -> void
 Evariops.Kubernetes.Models.V1CustomResourceDefinitionVersion.V1CustomResourceDefinitionVersion() -> void
-Evariops.Kubernetes.Models.V1CustomResourceSubresources
-Evariops.Kubernetes.Models.V1CustomResourceSubresources.Scale.get -> Evariops.Kubernetes.Models.V1CustomResourceSubresourceScale?
-Evariops.Kubernetes.Models.V1CustomResourceSubresources.Scale.set -> void
-Evariops.Kubernetes.Models.V1CustomResourceSubresources.Status.get -> Evariops.Kubernetes.Models.V1CustomResourceSubresourceStatus?
-Evariops.Kubernetes.Models.V1CustomResourceSubresources.Status.set -> void
-Evariops.Kubernetes.Models.V1CustomResourceSubresources.V1CustomResourceSubresources() -> void
 Evariops.Kubernetes.Models.V1CustomResourceSubresourceScale
 Evariops.Kubernetes.Models.V1CustomResourceSubresourceScale.LabelSelectorPath.get -> string?
 Evariops.Kubernetes.Models.V1CustomResourceSubresourceScale.LabelSelectorPath.set -> void
@@ -1294,6 +1303,12 @@ Evariops.Kubernetes.Models.V1CustomResourceSubresourceScale.StatusReplicasPath.s
 Evariops.Kubernetes.Models.V1CustomResourceSubresourceScale.V1CustomResourceSubresourceScale() -> void
 Evariops.Kubernetes.Models.V1CustomResourceSubresourceStatus
 Evariops.Kubernetes.Models.V1CustomResourceSubresourceStatus.V1CustomResourceSubresourceStatus() -> void
+Evariops.Kubernetes.Models.V1CustomResourceSubresources
+Evariops.Kubernetes.Models.V1CustomResourceSubresources.Scale.get -> Evariops.Kubernetes.Models.V1CustomResourceSubresourceScale?
+Evariops.Kubernetes.Models.V1CustomResourceSubresources.Scale.set -> void
+Evariops.Kubernetes.Models.V1CustomResourceSubresources.Status.get -> Evariops.Kubernetes.Models.V1CustomResourceSubresourceStatus?
+Evariops.Kubernetes.Models.V1CustomResourceSubresources.Status.set -> void
+Evariops.Kubernetes.Models.V1CustomResourceSubresources.V1CustomResourceSubresources() -> void
 Evariops.Kubernetes.Models.V1CustomResourceValidation
 Evariops.Kubernetes.Models.V1CustomResourceValidation.OpenAPIV3Schema.get -> Evariops.Kubernetes.Models.V1JSONSchemaProps?
 Evariops.Kubernetes.Models.V1CustomResourceValidation.OpenAPIV3Schema.set -> void
@@ -1708,6 +1723,14 @@ Evariops.Kubernetes.Models.V1GCEPersistentDiskVolumeSource.PdName.set -> void
 Evariops.Kubernetes.Models.V1GCEPersistentDiskVolumeSource.ReadOnly.get -> bool?
 Evariops.Kubernetes.Models.V1GCEPersistentDiskVolumeSource.ReadOnly.set -> void
 Evariops.Kubernetes.Models.V1GCEPersistentDiskVolumeSource.V1GCEPersistentDiskVolumeSource() -> void
+Evariops.Kubernetes.Models.V1GRPCAction
+Evariops.Kubernetes.Models.V1GRPCAction.Mode.get -> string?
+Evariops.Kubernetes.Models.V1GRPCAction.Mode.set -> void
+Evariops.Kubernetes.Models.V1GRPCAction.Port.get -> int?
+Evariops.Kubernetes.Models.V1GRPCAction.Port.set -> void
+Evariops.Kubernetes.Models.V1GRPCAction.Service.get -> string?
+Evariops.Kubernetes.Models.V1GRPCAction.Service.set -> void
+Evariops.Kubernetes.Models.V1GRPCAction.V1GRPCAction() -> void
 Evariops.Kubernetes.Models.V1GitRepoVolumeSource
 Evariops.Kubernetes.Models.V1GitRepoVolumeSource.Directory.get -> string?
 Evariops.Kubernetes.Models.V1GitRepoVolumeSource.Directory.set -> void
@@ -1734,30 +1757,6 @@ Evariops.Kubernetes.Models.V1GlusterfsVolumeSource.Path.set -> void
 Evariops.Kubernetes.Models.V1GlusterfsVolumeSource.ReadOnly.get -> bool?
 Evariops.Kubernetes.Models.V1GlusterfsVolumeSource.ReadOnly.set -> void
 Evariops.Kubernetes.Models.V1GlusterfsVolumeSource.V1GlusterfsVolumeSource() -> void
-Evariops.Kubernetes.Models.V1GRPCAction
-Evariops.Kubernetes.Models.V1GRPCAction.Mode.get -> string?
-Evariops.Kubernetes.Models.V1GRPCAction.Mode.set -> void
-Evariops.Kubernetes.Models.V1GRPCAction.Port.get -> int?
-Evariops.Kubernetes.Models.V1GRPCAction.Port.set -> void
-Evariops.Kubernetes.Models.V1GRPCAction.Service.get -> string?
-Evariops.Kubernetes.Models.V1GRPCAction.Service.set -> void
-Evariops.Kubernetes.Models.V1GRPCAction.V1GRPCAction() -> void
-Evariops.Kubernetes.Models.V1HostAlias
-Evariops.Kubernetes.Models.V1HostAlias.Hostnames.get -> System.Collections.Generic.List<string!>?
-Evariops.Kubernetes.Models.V1HostAlias.Hostnames.set -> void
-Evariops.Kubernetes.Models.V1HostAlias.Ip.get -> string?
-Evariops.Kubernetes.Models.V1HostAlias.Ip.set -> void
-Evariops.Kubernetes.Models.V1HostAlias.V1HostAlias() -> void
-Evariops.Kubernetes.Models.V1HostIP
-Evariops.Kubernetes.Models.V1HostIP.Ip.get -> string?
-Evariops.Kubernetes.Models.V1HostIP.Ip.set -> void
-Evariops.Kubernetes.Models.V1HostIP.V1HostIP() -> void
-Evariops.Kubernetes.Models.V1HostPathVolumeSource
-Evariops.Kubernetes.Models.V1HostPathVolumeSource.Path.get -> string?
-Evariops.Kubernetes.Models.V1HostPathVolumeSource.Path.set -> void
-Evariops.Kubernetes.Models.V1HostPathVolumeSource.Type.get -> string?
-Evariops.Kubernetes.Models.V1HostPathVolumeSource.Type.set -> void
-Evariops.Kubernetes.Models.V1HostPathVolumeSource.V1HostPathVolumeSource() -> void
 Evariops.Kubernetes.Models.V1HTTPGetAction
 Evariops.Kubernetes.Models.V1HTTPGetAction.Host.get -> string?
 Evariops.Kubernetes.Models.V1HTTPGetAction.Host.set -> void
@@ -1790,6 +1789,76 @@ Evariops.Kubernetes.Models.V1HTTPIngressRuleValue
 Evariops.Kubernetes.Models.V1HTTPIngressRuleValue.Paths.get -> System.Collections.Generic.List<Evariops.Kubernetes.Models.V1HTTPIngressPath!>?
 Evariops.Kubernetes.Models.V1HTTPIngressRuleValue.Paths.set -> void
 Evariops.Kubernetes.Models.V1HTTPIngressRuleValue.V1HTTPIngressRuleValue() -> void
+Evariops.Kubernetes.Models.V1HostAlias
+Evariops.Kubernetes.Models.V1HostAlias.Hostnames.get -> System.Collections.Generic.List<string!>?
+Evariops.Kubernetes.Models.V1HostAlias.Hostnames.set -> void
+Evariops.Kubernetes.Models.V1HostAlias.Ip.get -> string?
+Evariops.Kubernetes.Models.V1HostAlias.Ip.set -> void
+Evariops.Kubernetes.Models.V1HostAlias.V1HostAlias() -> void
+Evariops.Kubernetes.Models.V1HostIP
+Evariops.Kubernetes.Models.V1HostIP.Ip.get -> string?
+Evariops.Kubernetes.Models.V1HostIP.Ip.set -> void
+Evariops.Kubernetes.Models.V1HostIP.V1HostIP() -> void
+Evariops.Kubernetes.Models.V1HostPathVolumeSource
+Evariops.Kubernetes.Models.V1HostPathVolumeSource.Path.get -> string?
+Evariops.Kubernetes.Models.V1HostPathVolumeSource.Path.set -> void
+Evariops.Kubernetes.Models.V1HostPathVolumeSource.Type.get -> string?
+Evariops.Kubernetes.Models.V1HostPathVolumeSource.Type.set -> void
+Evariops.Kubernetes.Models.V1HostPathVolumeSource.V1HostPathVolumeSource() -> void
+Evariops.Kubernetes.Models.V1IPBlock
+Evariops.Kubernetes.Models.V1IPBlock.Cidr.get -> string?
+Evariops.Kubernetes.Models.V1IPBlock.Cidr.set -> void
+Evariops.Kubernetes.Models.V1IPBlock.Except.get -> System.Collections.Generic.List<string!>?
+Evariops.Kubernetes.Models.V1IPBlock.Except.set -> void
+Evariops.Kubernetes.Models.V1IPBlock.V1IPBlock() -> void
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.ChapAuthDiscovery.get -> bool?
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.ChapAuthDiscovery.set -> void
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.ChapAuthSession.get -> bool?
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.ChapAuthSession.set -> void
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.FsType.get -> string?
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.FsType.set -> void
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.InitiatorName.get -> string?
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.InitiatorName.set -> void
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.Iqn.get -> string?
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.Iqn.set -> void
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.IscsiInterface.get -> string?
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.IscsiInterface.set -> void
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.Lun.get -> int?
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.Lun.set -> void
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.Portals.get -> System.Collections.Generic.List<string!>?
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.Portals.set -> void
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.ReadOnly.get -> bool?
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.ReadOnly.set -> void
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.SecretRef.get -> Evariops.Kubernetes.Models.V1SecretReference?
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.SecretRef.set -> void
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.TargetPortal.get -> string?
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.TargetPortal.set -> void
+Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.V1ISCSIPersistentVolumeSource() -> void
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.ChapAuthDiscovery.get -> bool?
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.ChapAuthDiscovery.set -> void
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.ChapAuthSession.get -> bool?
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.ChapAuthSession.set -> void
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.FsType.get -> string?
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.FsType.set -> void
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.InitiatorName.get -> string?
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.InitiatorName.set -> void
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.Iqn.get -> string?
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.Iqn.set -> void
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.IscsiInterface.get -> string?
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.IscsiInterface.set -> void
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.Lun.get -> int?
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.Lun.set -> void
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.Portals.get -> System.Collections.Generic.List<string!>?
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.Portals.set -> void
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.ReadOnly.get -> bool?
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.ReadOnly.set -> void
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.SecretRef.get -> Evariops.Kubernetes.Models.V1LocalObjectReference?
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.SecretRef.set -> void
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.TargetPortal.get -> string?
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.TargetPortal.set -> void
+Evariops.Kubernetes.Models.V1ISCSIVolumeSource.V1ISCSIVolumeSource() -> void
 Evariops.Kubernetes.Models.V1ImageVolumeSource
 Evariops.Kubernetes.Models.V1ImageVolumeSource.PullPolicy.get -> string?
 Evariops.Kubernetes.Models.V1ImageVolumeSource.PullPolicy.set -> void
@@ -1870,60 +1939,6 @@ Evariops.Kubernetes.Models.V1IngressTLS.Hosts.set -> void
 Evariops.Kubernetes.Models.V1IngressTLS.SecretName.get -> string?
 Evariops.Kubernetes.Models.V1IngressTLS.SecretName.set -> void
 Evariops.Kubernetes.Models.V1IngressTLS.V1IngressTLS() -> void
-Evariops.Kubernetes.Models.V1IPBlock
-Evariops.Kubernetes.Models.V1IPBlock.Cidr.get -> string?
-Evariops.Kubernetes.Models.V1IPBlock.Cidr.set -> void
-Evariops.Kubernetes.Models.V1IPBlock.Except.get -> System.Collections.Generic.List<string!>?
-Evariops.Kubernetes.Models.V1IPBlock.Except.set -> void
-Evariops.Kubernetes.Models.V1IPBlock.V1IPBlock() -> void
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.ChapAuthDiscovery.get -> bool?
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.ChapAuthDiscovery.set -> void
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.ChapAuthSession.get -> bool?
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.ChapAuthSession.set -> void
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.FsType.get -> string?
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.FsType.set -> void
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.InitiatorName.get -> string?
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.InitiatorName.set -> void
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.Iqn.get -> string?
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.Iqn.set -> void
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.IscsiInterface.get -> string?
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.IscsiInterface.set -> void
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.Lun.get -> int?
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.Lun.set -> void
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.Portals.get -> System.Collections.Generic.List<string!>?
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.Portals.set -> void
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.ReadOnly.get -> bool?
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.ReadOnly.set -> void
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.SecretRef.get -> Evariops.Kubernetes.Models.V1SecretReference?
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.SecretRef.set -> void
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.TargetPortal.get -> string?
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.TargetPortal.set -> void
-Evariops.Kubernetes.Models.V1ISCSIPersistentVolumeSource.V1ISCSIPersistentVolumeSource() -> void
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.ChapAuthDiscovery.get -> bool?
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.ChapAuthDiscovery.set -> void
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.ChapAuthSession.get -> bool?
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.ChapAuthSession.set -> void
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.FsType.get -> string?
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.FsType.set -> void
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.InitiatorName.get -> string?
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.InitiatorName.set -> void
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.Iqn.get -> string?
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.Iqn.set -> void
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.IscsiInterface.get -> string?
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.IscsiInterface.set -> void
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.Lun.get -> int?
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.Lun.set -> void
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.Portals.get -> System.Collections.Generic.List<string!>?
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.Portals.set -> void
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.ReadOnly.get -> bool?
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.ReadOnly.set -> void
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.SecretRef.get -> Evariops.Kubernetes.Models.V1LocalObjectReference?
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.SecretRef.set -> void
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.TargetPortal.get -> string?
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.TargetPortal.set -> void
-Evariops.Kubernetes.Models.V1ISCSIVolumeSource.V1ISCSIVolumeSource() -> void
 Evariops.Kubernetes.Models.V1JSONSchemaProps
 Evariops.Kubernetes.Models.V1JSONSchemaProps.AdditionalItems.get -> Evariops.Kubernetes.Models.RawJson?
 Evariops.Kubernetes.Models.V1JSONSchemaProps.AdditionalItems.set -> void
@@ -1957,22 +1972,22 @@ Evariops.Kubernetes.Models.V1JSONSchemaProps.Id.get -> string?
 Evariops.Kubernetes.Models.V1JSONSchemaProps.Id.set -> void
 Evariops.Kubernetes.Models.V1JSONSchemaProps.Items.get -> Evariops.Kubernetes.Models.RawJson?
 Evariops.Kubernetes.Models.V1JSONSchemaProps.Items.set -> void
-Evariops.Kubernetes.Models.V1JSONSchemaProps.Maximum.get -> double?
-Evariops.Kubernetes.Models.V1JSONSchemaProps.Maximum.set -> void
 Evariops.Kubernetes.Models.V1JSONSchemaProps.MaxItems.get -> long?
 Evariops.Kubernetes.Models.V1JSONSchemaProps.MaxItems.set -> void
 Evariops.Kubernetes.Models.V1JSONSchemaProps.MaxLength.get -> long?
 Evariops.Kubernetes.Models.V1JSONSchemaProps.MaxLength.set -> void
 Evariops.Kubernetes.Models.V1JSONSchemaProps.MaxProperties.get -> long?
 Evariops.Kubernetes.Models.V1JSONSchemaProps.MaxProperties.set -> void
-Evariops.Kubernetes.Models.V1JSONSchemaProps.Minimum.get -> double?
-Evariops.Kubernetes.Models.V1JSONSchemaProps.Minimum.set -> void
+Evariops.Kubernetes.Models.V1JSONSchemaProps.Maximum.get -> double?
+Evariops.Kubernetes.Models.V1JSONSchemaProps.Maximum.set -> void
 Evariops.Kubernetes.Models.V1JSONSchemaProps.MinItems.get -> long?
 Evariops.Kubernetes.Models.V1JSONSchemaProps.MinItems.set -> void
 Evariops.Kubernetes.Models.V1JSONSchemaProps.MinLength.get -> long?
 Evariops.Kubernetes.Models.V1JSONSchemaProps.MinLength.set -> void
 Evariops.Kubernetes.Models.V1JSONSchemaProps.MinProperties.get -> long?
 Evariops.Kubernetes.Models.V1JSONSchemaProps.MinProperties.set -> void
+Evariops.Kubernetes.Models.V1JSONSchemaProps.Minimum.get -> double?
+Evariops.Kubernetes.Models.V1JSONSchemaProps.Minimum.set -> void
 Evariops.Kubernetes.Models.V1JSONSchemaProps.MultipleOf.get -> double?
 Evariops.Kubernetes.Models.V1JSONSchemaProps.MultipleOf.set -> void
 Evariops.Kubernetes.Models.V1JSONSchemaProps.Not.get -> Evariops.Kubernetes.Models.V1JSONSchemaProps?
@@ -2208,6 +2223,14 @@ Evariops.Kubernetes.Models.V1MutatingWebhookConfiguration.Metadata.set -> void
 Evariops.Kubernetes.Models.V1MutatingWebhookConfiguration.V1MutatingWebhookConfiguration() -> void
 Evariops.Kubernetes.Models.V1MutatingWebhookConfiguration.Webhooks.get -> System.Collections.Generic.List<Evariops.Kubernetes.Models.V1MutatingWebhook!>?
 Evariops.Kubernetes.Models.V1MutatingWebhookConfiguration.Webhooks.set -> void
+Evariops.Kubernetes.Models.V1NFSVolumeSource
+Evariops.Kubernetes.Models.V1NFSVolumeSource.Path.get -> string?
+Evariops.Kubernetes.Models.V1NFSVolumeSource.Path.set -> void
+Evariops.Kubernetes.Models.V1NFSVolumeSource.ReadOnly.get -> bool?
+Evariops.Kubernetes.Models.V1NFSVolumeSource.ReadOnly.set -> void
+Evariops.Kubernetes.Models.V1NFSVolumeSource.Server.get -> string?
+Evariops.Kubernetes.Models.V1NFSVolumeSource.Server.set -> void
+Evariops.Kubernetes.Models.V1NFSVolumeSource.V1NFSVolumeSource() -> void
 Evariops.Kubernetes.Models.V1NamedConditionsAwareDecision
 Evariops.Kubernetes.Models.V1NamedConditionsAwareDecision.AuthorizerName.get -> string?
 Evariops.Kubernetes.Models.V1NamedConditionsAwareDecision.AuthorizerName.set -> void
@@ -2310,14 +2333,6 @@ Evariops.Kubernetes.Models.V1NetworkPolicySpec.PodSelector.set -> void
 Evariops.Kubernetes.Models.V1NetworkPolicySpec.PolicyTypes.get -> System.Collections.Generic.List<string!>?
 Evariops.Kubernetes.Models.V1NetworkPolicySpec.PolicyTypes.set -> void
 Evariops.Kubernetes.Models.V1NetworkPolicySpec.V1NetworkPolicySpec() -> void
-Evariops.Kubernetes.Models.V1NFSVolumeSource
-Evariops.Kubernetes.Models.V1NFSVolumeSource.Path.get -> string?
-Evariops.Kubernetes.Models.V1NFSVolumeSource.Path.set -> void
-Evariops.Kubernetes.Models.V1NFSVolumeSource.ReadOnly.get -> bool?
-Evariops.Kubernetes.Models.V1NFSVolumeSource.ReadOnly.set -> void
-Evariops.Kubernetes.Models.V1NFSVolumeSource.Server.get -> string?
-Evariops.Kubernetes.Models.V1NFSVolumeSource.Server.set -> void
-Evariops.Kubernetes.Models.V1NFSVolumeSource.V1NFSVolumeSource() -> void
 Evariops.Kubernetes.Models.V1Node
 Evariops.Kubernetes.Models.V1Node.ApiVersion.get -> string?
 Evariops.Kubernetes.Models.V1Node.ApiVersion.set -> void
@@ -2475,10 +2490,10 @@ Evariops.Kubernetes.Models.V1NodeSystemInfo.ContainerRuntimeVersion.get -> strin
 Evariops.Kubernetes.Models.V1NodeSystemInfo.ContainerRuntimeVersion.set -> void
 Evariops.Kubernetes.Models.V1NodeSystemInfo.KernelVersion.get -> string?
 Evariops.Kubernetes.Models.V1NodeSystemInfo.KernelVersion.set -> void
-Evariops.Kubernetes.Models.V1NodeSystemInfo.KubeletVersion.get -> string?
-Evariops.Kubernetes.Models.V1NodeSystemInfo.KubeletVersion.set -> void
 Evariops.Kubernetes.Models.V1NodeSystemInfo.KubeProxyVersion.get -> string?
 Evariops.Kubernetes.Models.V1NodeSystemInfo.KubeProxyVersion.set -> void
+Evariops.Kubernetes.Models.V1NodeSystemInfo.KubeletVersion.get -> string?
+Evariops.Kubernetes.Models.V1NodeSystemInfo.KubeletVersion.set -> void
 Evariops.Kubernetes.Models.V1NodeSystemInfo.MachineID.get -> string?
 Evariops.Kubernetes.Models.V1NodeSystemInfo.MachineID.set -> void
 Evariops.Kubernetes.Models.V1NodeSystemInfo.OperatingSystem.get -> string?
@@ -2661,10 +2676,10 @@ Evariops.Kubernetes.Models.V1PersistentVolumeClaimSpec.VolumeName.set -> void
 Evariops.Kubernetes.Models.V1PersistentVolumeClaimStatus
 Evariops.Kubernetes.Models.V1PersistentVolumeClaimStatus.AccessModes.get -> System.Collections.Generic.List<string!>?
 Evariops.Kubernetes.Models.V1PersistentVolumeClaimStatus.AccessModes.set -> void
-Evariops.Kubernetes.Models.V1PersistentVolumeClaimStatus.AllocatedResources.get -> System.Collections.Generic.Dictionary<string!, Evariops.Kubernetes.Models.ResourceQuantity>?
-Evariops.Kubernetes.Models.V1PersistentVolumeClaimStatus.AllocatedResources.set -> void
 Evariops.Kubernetes.Models.V1PersistentVolumeClaimStatus.AllocatedResourceStatuses.get -> System.Collections.Generic.Dictionary<string!, string!>?
 Evariops.Kubernetes.Models.V1PersistentVolumeClaimStatus.AllocatedResourceStatuses.set -> void
+Evariops.Kubernetes.Models.V1PersistentVolumeClaimStatus.AllocatedResources.get -> System.Collections.Generic.Dictionary<string!, Evariops.Kubernetes.Models.ResourceQuantity>?
+Evariops.Kubernetes.Models.V1PersistentVolumeClaimStatus.AllocatedResources.set -> void
 Evariops.Kubernetes.Models.V1PersistentVolumeClaimStatus.Capacity.get -> System.Collections.Generic.Dictionary<string!, Evariops.Kubernetes.Models.ResourceQuantity>?
 Evariops.Kubernetes.Models.V1PersistentVolumeClaimStatus.Capacity.set -> void
 Evariops.Kubernetes.Models.V1PersistentVolumeClaimStatus.Conditions.get -> System.Collections.Generic.List<Evariops.Kubernetes.Models.V1PersistentVolumeClaimCondition!>?
@@ -2795,10 +2810,10 @@ Evariops.Kubernetes.Models.V1PodAffinityTerm.MatchLabelKeys.get -> System.Collec
 Evariops.Kubernetes.Models.V1PodAffinityTerm.MatchLabelKeys.set -> void
 Evariops.Kubernetes.Models.V1PodAffinityTerm.MismatchLabelKeys.get -> System.Collections.Generic.List<string!>?
 Evariops.Kubernetes.Models.V1PodAffinityTerm.MismatchLabelKeys.set -> void
-Evariops.Kubernetes.Models.V1PodAffinityTerm.Namespaces.get -> System.Collections.Generic.List<string!>?
-Evariops.Kubernetes.Models.V1PodAffinityTerm.Namespaces.set -> void
 Evariops.Kubernetes.Models.V1PodAffinityTerm.NamespaceSelector.get -> Evariops.Kubernetes.Models.V1LabelSelector?
 Evariops.Kubernetes.Models.V1PodAffinityTerm.NamespaceSelector.set -> void
+Evariops.Kubernetes.Models.V1PodAffinityTerm.Namespaces.get -> System.Collections.Generic.List<string!>?
+Evariops.Kubernetes.Models.V1PodAffinityTerm.Namespaces.set -> void
 Evariops.Kubernetes.Models.V1PodAffinityTerm.TopologyKey.get -> string?
 Evariops.Kubernetes.Models.V1PodAffinityTerm.TopologyKey.set -> void
 Evariops.Kubernetes.Models.V1PodAffinityTerm.V1PodAffinityTerm() -> void
@@ -2842,6 +2857,20 @@ Evariops.Kubernetes.Models.V1PodCondition.Status.set -> void
 Evariops.Kubernetes.Models.V1PodCondition.Type.get -> string?
 Evariops.Kubernetes.Models.V1PodCondition.Type.set -> void
 Evariops.Kubernetes.Models.V1PodCondition.V1PodCondition() -> void
+Evariops.Kubernetes.Models.V1PodDNSConfig
+Evariops.Kubernetes.Models.V1PodDNSConfig.Nameservers.get -> System.Collections.Generic.List<string!>?
+Evariops.Kubernetes.Models.V1PodDNSConfig.Nameservers.set -> void
+Evariops.Kubernetes.Models.V1PodDNSConfig.Options.get -> System.Collections.Generic.List<Evariops.Kubernetes.Models.V1PodDNSConfigOption!>?
+Evariops.Kubernetes.Models.V1PodDNSConfig.Options.set -> void
+Evariops.Kubernetes.Models.V1PodDNSConfig.Searches.get -> System.Collections.Generic.List<string!>?
+Evariops.Kubernetes.Models.V1PodDNSConfig.Searches.set -> void
+Evariops.Kubernetes.Models.V1PodDNSConfig.V1PodDNSConfig() -> void
+Evariops.Kubernetes.Models.V1PodDNSConfigOption
+Evariops.Kubernetes.Models.V1PodDNSConfigOption.Name.get -> string?
+Evariops.Kubernetes.Models.V1PodDNSConfigOption.Name.set -> void
+Evariops.Kubernetes.Models.V1PodDNSConfigOption.V1PodDNSConfigOption() -> void
+Evariops.Kubernetes.Models.V1PodDNSConfigOption.Value.get -> string?
+Evariops.Kubernetes.Models.V1PodDNSConfigOption.Value.set -> void
 Evariops.Kubernetes.Models.V1PodDisruptionBudget
 Evariops.Kubernetes.Models.V1PodDisruptionBudget.ApiVersion.get -> string?
 Evariops.Kubernetes.Models.V1PodDisruptionBudget.ApiVersion.set -> void
@@ -2880,20 +2909,6 @@ Evariops.Kubernetes.Models.V1PodDisruptionBudgetStatus.ExpectedPods.set -> void
 Evariops.Kubernetes.Models.V1PodDisruptionBudgetStatus.ObservedGeneration.get -> long?
 Evariops.Kubernetes.Models.V1PodDisruptionBudgetStatus.ObservedGeneration.set -> void
 Evariops.Kubernetes.Models.V1PodDisruptionBudgetStatus.V1PodDisruptionBudgetStatus() -> void
-Evariops.Kubernetes.Models.V1PodDNSConfig
-Evariops.Kubernetes.Models.V1PodDNSConfig.Nameservers.get -> System.Collections.Generic.List<string!>?
-Evariops.Kubernetes.Models.V1PodDNSConfig.Nameservers.set -> void
-Evariops.Kubernetes.Models.V1PodDNSConfig.Options.get -> System.Collections.Generic.List<Evariops.Kubernetes.Models.V1PodDNSConfigOption!>?
-Evariops.Kubernetes.Models.V1PodDNSConfig.Options.set -> void
-Evariops.Kubernetes.Models.V1PodDNSConfig.Searches.get -> System.Collections.Generic.List<string!>?
-Evariops.Kubernetes.Models.V1PodDNSConfig.Searches.set -> void
-Evariops.Kubernetes.Models.V1PodDNSConfig.V1PodDNSConfig() -> void
-Evariops.Kubernetes.Models.V1PodDNSConfigOption
-Evariops.Kubernetes.Models.V1PodDNSConfigOption.Name.get -> string?
-Evariops.Kubernetes.Models.V1PodDNSConfigOption.Name.set -> void
-Evariops.Kubernetes.Models.V1PodDNSConfigOption.V1PodDNSConfigOption() -> void
-Evariops.Kubernetes.Models.V1PodDNSConfigOption.Value.get -> string?
-Evariops.Kubernetes.Models.V1PodDNSConfigOption.Value.set -> void
 Evariops.Kubernetes.Models.V1PodExtendedResourceClaimStatus
 Evariops.Kubernetes.Models.V1PodExtendedResourceClaimStatus.RequestMappings.get -> System.Collections.Generic.List<Evariops.Kubernetes.Models.V1ContainerExtendedResourceRequest!>?
 Evariops.Kubernetes.Models.V1PodExtendedResourceClaimStatus.RequestMappings.set -> void
@@ -2947,12 +2962,12 @@ Evariops.Kubernetes.Models.V1PodSecurityContext.RunAsNonRoot.get -> bool?
 Evariops.Kubernetes.Models.V1PodSecurityContext.RunAsNonRoot.set -> void
 Evariops.Kubernetes.Models.V1PodSecurityContext.RunAsUser.get -> long?
 Evariops.Kubernetes.Models.V1PodSecurityContext.RunAsUser.set -> void
-Evariops.Kubernetes.Models.V1PodSecurityContext.SeccompProfile.get -> Evariops.Kubernetes.Models.V1SeccompProfile?
-Evariops.Kubernetes.Models.V1PodSecurityContext.SeccompProfile.set -> void
 Evariops.Kubernetes.Models.V1PodSecurityContext.SeLinuxChangePolicy.get -> string?
 Evariops.Kubernetes.Models.V1PodSecurityContext.SeLinuxChangePolicy.set -> void
 Evariops.Kubernetes.Models.V1PodSecurityContext.SeLinuxOptions.get -> Evariops.Kubernetes.Models.V1SELinuxOptions?
 Evariops.Kubernetes.Models.V1PodSecurityContext.SeLinuxOptions.set -> void
+Evariops.Kubernetes.Models.V1PodSecurityContext.SeccompProfile.get -> Evariops.Kubernetes.Models.V1SeccompProfile?
+Evariops.Kubernetes.Models.V1PodSecurityContext.SeccompProfile.set -> void
 Evariops.Kubernetes.Models.V1PodSecurityContext.SupplementalGroups.get -> System.Collections.Generic.List<long>?
 Evariops.Kubernetes.Models.V1PodSecurityContext.SupplementalGroups.set -> void
 Evariops.Kubernetes.Models.V1PodSecurityContext.SupplementalGroupsPolicy.get -> string?
@@ -2985,16 +3000,16 @@ Evariops.Kubernetes.Models.V1PodSpec.HostAliases.get -> System.Collections.Gener
 Evariops.Kubernetes.Models.V1PodSpec.HostAliases.set -> void
 Evariops.Kubernetes.Models.V1PodSpec.HostIPC.get -> bool?
 Evariops.Kubernetes.Models.V1PodSpec.HostIPC.set -> void
-Evariops.Kubernetes.Models.V1PodSpec.Hostname.get -> string?
-Evariops.Kubernetes.Models.V1PodSpec.Hostname.set -> void
-Evariops.Kubernetes.Models.V1PodSpec.HostnameOverride.get -> string?
-Evariops.Kubernetes.Models.V1PodSpec.HostnameOverride.set -> void
 Evariops.Kubernetes.Models.V1PodSpec.HostNetwork.get -> bool?
 Evariops.Kubernetes.Models.V1PodSpec.HostNetwork.set -> void
 Evariops.Kubernetes.Models.V1PodSpec.HostPID.get -> bool?
 Evariops.Kubernetes.Models.V1PodSpec.HostPID.set -> void
 Evariops.Kubernetes.Models.V1PodSpec.HostUsers.get -> bool?
 Evariops.Kubernetes.Models.V1PodSpec.HostUsers.set -> void
+Evariops.Kubernetes.Models.V1PodSpec.Hostname.get -> string?
+Evariops.Kubernetes.Models.V1PodSpec.Hostname.set -> void
+Evariops.Kubernetes.Models.V1PodSpec.HostnameOverride.get -> string?
+Evariops.Kubernetes.Models.V1PodSpec.HostnameOverride.set -> void
 Evariops.Kubernetes.Models.V1PodSpec.ImagePullSecrets.get -> System.Collections.Generic.List<Evariops.Kubernetes.Models.V1LocalObjectReference!>?
 Evariops.Kubernetes.Models.V1PodSpec.ImagePullSecrets.set -> void
 Evariops.Kubernetes.Models.V1PodSpec.InitContainers.get -> System.Collections.Generic.List<Evariops.Kubernetes.Models.V1Container!>?
@@ -3342,6 +3357,16 @@ Evariops.Kubernetes.Models.V1RuleWithOperations.Resources.set -> void
 Evariops.Kubernetes.Models.V1RuleWithOperations.Scope.get -> string?
 Evariops.Kubernetes.Models.V1RuleWithOperations.Scope.set -> void
 Evariops.Kubernetes.Models.V1RuleWithOperations.V1RuleWithOperations() -> void
+Evariops.Kubernetes.Models.V1SELinuxOptions
+Evariops.Kubernetes.Models.V1SELinuxOptions.Level.get -> string?
+Evariops.Kubernetes.Models.V1SELinuxOptions.Level.set -> void
+Evariops.Kubernetes.Models.V1SELinuxOptions.Role.get -> string?
+Evariops.Kubernetes.Models.V1SELinuxOptions.Role.set -> void
+Evariops.Kubernetes.Models.V1SELinuxOptions.Type.get -> string?
+Evariops.Kubernetes.Models.V1SELinuxOptions.Type.set -> void
+Evariops.Kubernetes.Models.V1SELinuxOptions.User.get -> string?
+Evariops.Kubernetes.Models.V1SELinuxOptions.User.set -> void
+Evariops.Kubernetes.Models.V1SELinuxOptions.V1SELinuxOptions() -> void
 Evariops.Kubernetes.Models.V1Scale
 Evariops.Kubernetes.Models.V1Scale.ApiVersion.get -> string?
 Evariops.Kubernetes.Models.V1Scale.ApiVersion.set -> void
@@ -3493,10 +3518,10 @@ Evariops.Kubernetes.Models.V1SecurityContext.RunAsNonRoot.get -> bool?
 Evariops.Kubernetes.Models.V1SecurityContext.RunAsNonRoot.set -> void
 Evariops.Kubernetes.Models.V1SecurityContext.RunAsUser.get -> long?
 Evariops.Kubernetes.Models.V1SecurityContext.RunAsUser.set -> void
-Evariops.Kubernetes.Models.V1SecurityContext.SeccompProfile.get -> Evariops.Kubernetes.Models.V1SeccompProfile?
-Evariops.Kubernetes.Models.V1SecurityContext.SeccompProfile.set -> void
 Evariops.Kubernetes.Models.V1SecurityContext.SeLinuxOptions.get -> Evariops.Kubernetes.Models.V1SELinuxOptions?
 Evariops.Kubernetes.Models.V1SecurityContext.SeLinuxOptions.set -> void
+Evariops.Kubernetes.Models.V1SecurityContext.SeccompProfile.get -> Evariops.Kubernetes.Models.V1SeccompProfile?
+Evariops.Kubernetes.Models.V1SecurityContext.SeccompProfile.set -> void
 Evariops.Kubernetes.Models.V1SecurityContext.V1SecurityContext() -> void
 Evariops.Kubernetes.Models.V1SecurityContext.WindowsOptions.get -> Evariops.Kubernetes.Models.V1WindowsSecurityContextOptions?
 Evariops.Kubernetes.Models.V1SecurityContext.WindowsOptions.set -> void
@@ -3530,16 +3555,6 @@ Evariops.Kubernetes.Models.V1SelfSubjectReviewStatus
 Evariops.Kubernetes.Models.V1SelfSubjectReviewStatus.UserInfo.get -> Evariops.Kubernetes.Models.V1UserInfo?
 Evariops.Kubernetes.Models.V1SelfSubjectReviewStatus.UserInfo.set -> void
 Evariops.Kubernetes.Models.V1SelfSubjectReviewStatus.V1SelfSubjectReviewStatus() -> void
-Evariops.Kubernetes.Models.V1SELinuxOptions
-Evariops.Kubernetes.Models.V1SELinuxOptions.Level.get -> string?
-Evariops.Kubernetes.Models.V1SELinuxOptions.Level.set -> void
-Evariops.Kubernetes.Models.V1SELinuxOptions.Role.get -> string?
-Evariops.Kubernetes.Models.V1SELinuxOptions.Role.set -> void
-Evariops.Kubernetes.Models.V1SELinuxOptions.Type.get -> string?
-Evariops.Kubernetes.Models.V1SELinuxOptions.Type.set -> void
-Evariops.Kubernetes.Models.V1SELinuxOptions.User.get -> string?
-Evariops.Kubernetes.Models.V1SELinuxOptions.User.set -> void
-Evariops.Kubernetes.Models.V1SELinuxOptions.V1SELinuxOptions() -> void
 Evariops.Kubernetes.Models.V1Service
 Evariops.Kubernetes.Models.V1Service.ApiVersion.get -> string?
 Evariops.Kubernetes.Models.V1Service.ApiVersion.set -> void
@@ -3731,10 +3746,10 @@ Evariops.Kubernetes.Models.V1StatefulSetStatus.ReadyReplicas.get -> int?
 Evariops.Kubernetes.Models.V1StatefulSetStatus.ReadyReplicas.set -> void
 Evariops.Kubernetes.Models.V1StatefulSetStatus.Replicas.get -> int?
 Evariops.Kubernetes.Models.V1StatefulSetStatus.Replicas.set -> void
-Evariops.Kubernetes.Models.V1StatefulSetStatus.UpdatedReplicas.get -> int?
-Evariops.Kubernetes.Models.V1StatefulSetStatus.UpdatedReplicas.set -> void
 Evariops.Kubernetes.Models.V1StatefulSetStatus.UpdateRevision.get -> string?
 Evariops.Kubernetes.Models.V1StatefulSetStatus.UpdateRevision.set -> void
+Evariops.Kubernetes.Models.V1StatefulSetStatus.UpdatedReplicas.get -> int?
+Evariops.Kubernetes.Models.V1StatefulSetStatus.UpdatedReplicas.set -> void
 Evariops.Kubernetes.Models.V1StatefulSetStatus.V1StatefulSetStatus() -> void
 Evariops.Kubernetes.Models.V1StatefulSetUpdateStrategy
 Evariops.Kubernetes.Models.V1StatefulSetUpdateStrategy.RollingUpdate.get -> Evariops.Kubernetes.Models.V1RollingUpdateStatefulSetStrategy?
@@ -3783,10 +3798,10 @@ Evariops.Kubernetes.Models.V1StatusDetails.Uid.get -> string?
 Evariops.Kubernetes.Models.V1StatusDetails.Uid.set -> void
 Evariops.Kubernetes.Models.V1StatusDetails.V1StatusDetails() -> void
 Evariops.Kubernetes.Models.V1StorageClass
-Evariops.Kubernetes.Models.V1StorageClass.AllowedTopologies.get -> System.Collections.Generic.List<Evariops.Kubernetes.Models.V1TopologySelectorTerm!>?
-Evariops.Kubernetes.Models.V1StorageClass.AllowedTopologies.set -> void
 Evariops.Kubernetes.Models.V1StorageClass.AllowVolumeExpansion.get -> bool?
 Evariops.Kubernetes.Models.V1StorageClass.AllowVolumeExpansion.set -> void
+Evariops.Kubernetes.Models.V1StorageClass.AllowedTopologies.get -> System.Collections.Generic.List<Evariops.Kubernetes.Models.V1TopologySelectorTerm!>?
+Evariops.Kubernetes.Models.V1StorageClass.AllowedTopologies.set -> void
 Evariops.Kubernetes.Models.V1StorageClass.ApiVersion.get -> string?
 Evariops.Kubernetes.Models.V1StorageClass.ApiVersion.set -> void
 Evariops.Kubernetes.Models.V1StorageClass.Kind.get -> string?
@@ -3874,6 +3889,12 @@ Evariops.Kubernetes.Models.V1Sysctl.Name.set -> void
 Evariops.Kubernetes.Models.V1Sysctl.V1Sysctl() -> void
 Evariops.Kubernetes.Models.V1Sysctl.Value.get -> string?
 Evariops.Kubernetes.Models.V1Sysctl.Value.set -> void
+Evariops.Kubernetes.Models.V1TCPSocketAction
+Evariops.Kubernetes.Models.V1TCPSocketAction.Host.get -> string?
+Evariops.Kubernetes.Models.V1TCPSocketAction.Host.set -> void
+Evariops.Kubernetes.Models.V1TCPSocketAction.Port.get -> Evariops.Kubernetes.Models.IntOrString?
+Evariops.Kubernetes.Models.V1TCPSocketAction.Port.set -> void
+Evariops.Kubernetes.Models.V1TCPSocketAction.V1TCPSocketAction() -> void
 Evariops.Kubernetes.Models.V1Taint
 Evariops.Kubernetes.Models.V1Taint.Effect.get -> string?
 Evariops.Kubernetes.Models.V1Taint.Effect.set -> void
@@ -3884,12 +3905,6 @@ Evariops.Kubernetes.Models.V1Taint.TimeAdded.set -> void
 Evariops.Kubernetes.Models.V1Taint.V1Taint() -> void
 Evariops.Kubernetes.Models.V1Taint.Value.get -> string?
 Evariops.Kubernetes.Models.V1Taint.Value.set -> void
-Evariops.Kubernetes.Models.V1TCPSocketAction
-Evariops.Kubernetes.Models.V1TCPSocketAction.Host.get -> string?
-Evariops.Kubernetes.Models.V1TCPSocketAction.Host.set -> void
-Evariops.Kubernetes.Models.V1TCPSocketAction.Port.get -> Evariops.Kubernetes.Models.IntOrString?
-Evariops.Kubernetes.Models.V1TCPSocketAction.Port.set -> void
-Evariops.Kubernetes.Models.V1TCPSocketAction.V1TCPSocketAction() -> void
 Evariops.Kubernetes.Models.V1Toleration
 Evariops.Kubernetes.Models.V1Toleration.Effect.get -> string?
 Evariops.Kubernetes.Models.V1Toleration.Effect.set -> void
@@ -4179,10 +4194,10 @@ Evariops.Kubernetes.Models.V1VolumeAttachmentSpec.Source.get -> Evariops.Kuberne
 Evariops.Kubernetes.Models.V1VolumeAttachmentSpec.Source.set -> void
 Evariops.Kubernetes.Models.V1VolumeAttachmentSpec.V1VolumeAttachmentSpec() -> void
 Evariops.Kubernetes.Models.V1VolumeAttachmentStatus
-Evariops.Kubernetes.Models.V1VolumeAttachmentStatus.Attached.get -> bool?
-Evariops.Kubernetes.Models.V1VolumeAttachmentStatus.Attached.set -> void
 Evariops.Kubernetes.Models.V1VolumeAttachmentStatus.AttachError.get -> Evariops.Kubernetes.Models.V1VolumeError?
 Evariops.Kubernetes.Models.V1VolumeAttachmentStatus.AttachError.set -> void
+Evariops.Kubernetes.Models.V1VolumeAttachmentStatus.Attached.get -> bool?
+Evariops.Kubernetes.Models.V1VolumeAttachmentStatus.Attached.set -> void
 Evariops.Kubernetes.Models.V1VolumeAttachmentStatus.AttachmentMetadata.get -> System.Collections.Generic.Dictionary<string!, string!>?
 Evariops.Kubernetes.Models.V1VolumeAttachmentStatus.AttachmentMetadata.set -> void
 Evariops.Kubernetes.Models.V1VolumeAttachmentStatus.DetachError.get -> Evariops.Kubernetes.Models.V1VolumeError?
@@ -4477,7 +4492,11 @@ Evariops.Kubernetes.Yaml.YamlException
 Evariops.Kubernetes.Yaml.YamlException.YamlException() -> void
 Evariops.Kubernetes.Yaml.YamlException.YamlException(string! message) -> void
 Evariops.Kubernetes.Yaml.YamlException.YamlException(string! message, System.Exception! innerException) -> void
+const Evariops.Kubernetes.Diagnostics.KubernetesTelemetry.Name = "Evariops.Kubernetes" -> string!
+const Evariops.Kubernetes.KubernetesApi.DefaultOptimisticAttempts = 5 -> int
+const Evariops.Kubernetes.KubernetesApiOptions.ServiceAccountDirectory = "/var/run/secrets/kubernetes.io/serviceaccount" -> string!
 override Evariops.Kubernetes.Authentication.AccessToken.GetHashCode() -> int
+override Evariops.Kubernetes.Authentication.AccessToken.ToString() -> string!
 override Evariops.Kubernetes.Authentication.ExecPlugin.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Authentication.ExecPlugin.GetHashCode() -> int
 override Evariops.Kubernetes.Authentication.ExecPlugin.ToString() -> string!
@@ -4502,7 +4521,13 @@ override Evariops.Kubernetes.InformerOptions.ToString() -> string!
 override Evariops.Kubernetes.KubeconfigContext.Equals(object? obj) -> bool
 override Evariops.Kubernetes.KubeconfigContext.GetHashCode() -> int
 override Evariops.Kubernetes.KubeconfigContext.ToString() -> string!
+override Evariops.Kubernetes.KubernetesApiOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.KubernetesApiOptions.GetHashCode() -> int
+override Evariops.Kubernetes.KubernetesApiOptions.ToString() -> string!
 override Evariops.Kubernetes.KubernetesPatch.GetHashCode() -> int
+override Evariops.Kubernetes.ListOptions.Equals(object? obj) -> bool
+override Evariops.Kubernetes.ListOptions.GetHashCode() -> int
+override Evariops.Kubernetes.ListOptions.ToString() -> string!
 override Evariops.Kubernetes.Models.IntOrString.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Models.IntOrString.GetHashCode() -> int
 override Evariops.Kubernetes.Models.IntOrString.ToString() -> string!
@@ -4567,23 +4592,29 @@ static Evariops.Kubernetes.KubernetesApiOptions.FromEnvironment() -> Evariops.Ku
 static Evariops.Kubernetes.KubernetesApiOptions.FromKubeconfig(string? context = null) -> Evariops.Kubernetes.KubernetesApiOptions!
 static Evariops.Kubernetes.KubernetesApiOptions.InCluster() -> Evariops.Kubernetes.KubernetesApiOptions!
 static Evariops.Kubernetes.KubernetesApiOptions.InPod(string! directory, string! host, int port) -> Evariops.Kubernetes.KubernetesApiOptions!
+static Evariops.Kubernetes.KubernetesApiOptions.operator !=(Evariops.Kubernetes.KubernetesApiOptions? left, Evariops.Kubernetes.KubernetesApiOptions? right) -> bool
+static Evariops.Kubernetes.KubernetesApiOptions.operator ==(Evariops.Kubernetes.KubernetesApiOptions? left, Evariops.Kubernetes.KubernetesApiOptions? right) -> bool
 static Evariops.Kubernetes.KubernetesList<T>.TryReadJson(ref Evariops.Formats.SimdJson.SimdJsonReader reader, out Evariops.Kubernetes.KubernetesList<T!>? value) -> bool
 static Evariops.Kubernetes.KubernetesList<T>.WriteJson(ref Evariops.Formats.SimdJson.SimdJsonWriter writer, Evariops.Kubernetes.KubernetesList<T!>? value) -> void
 static Evariops.Kubernetes.KubernetesPatch.FromJson(Evariops.Kubernetes.PatchType type, string! json) -> Evariops.Kubernetes.KubernetesPatch
 static Evariops.Kubernetes.KubernetesPatch.operator !=(Evariops.Kubernetes.KubernetesPatch left, Evariops.Kubernetes.KubernetesPatch right) -> bool
 static Evariops.Kubernetes.KubernetesPatch.operator ==(Evariops.Kubernetes.KubernetesPatch left, Evariops.Kubernetes.KubernetesPatch right) -> bool
 static Evariops.Kubernetes.ListOptions.Default.get -> Evariops.Kubernetes.ListOptions!
+static Evariops.Kubernetes.ListOptions.operator !=(Evariops.Kubernetes.ListOptions? left, Evariops.Kubernetes.ListOptions? right) -> bool
+static Evariops.Kubernetes.ListOptions.operator ==(Evariops.Kubernetes.ListOptions? left, Evariops.Kubernetes.ListOptions? right) -> bool
 static Evariops.Kubernetes.MergePatch.Diff<T>(T original, T modified) -> Evariops.Kubernetes.KubernetesPatch?
 static Evariops.Kubernetes.MergePatch.DiffGuarded<T>(T! original, T! modified) -> Evariops.Kubernetes.KubernetesPatch?
 static Evariops.Kubernetes.Models.BuiltInResources.All.get -> System.Collections.Generic.IReadOnlyList<Evariops.Kubernetes.ResourceDescriptor!>!
 static Evariops.Kubernetes.Models.Corev1Event.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.Eventsv1Event.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
+static Evariops.Kubernetes.Models.IntOrString.TryReadJson(ref Evariops.Formats.SimdJson.SimdJsonReader reader, out Evariops.Kubernetes.Models.IntOrString value) -> bool
+static Evariops.Kubernetes.Models.IntOrString.WriteJson(ref Evariops.Formats.SimdJson.SimdJsonWriter writer, Evariops.Kubernetes.Models.IntOrString value) -> void
 static Evariops.Kubernetes.Models.IntOrString.implicit operator Evariops.Kubernetes.Models.IntOrString(int value) -> Evariops.Kubernetes.Models.IntOrString
 static Evariops.Kubernetes.Models.IntOrString.implicit operator Evariops.Kubernetes.Models.IntOrString(string! value) -> Evariops.Kubernetes.Models.IntOrString
 static Evariops.Kubernetes.Models.IntOrString.operator !=(Evariops.Kubernetes.Models.IntOrString left, Evariops.Kubernetes.Models.IntOrString right) -> bool
 static Evariops.Kubernetes.Models.IntOrString.operator ==(Evariops.Kubernetes.Models.IntOrString left, Evariops.Kubernetes.Models.IntOrString right) -> bool
-static Evariops.Kubernetes.Models.IntOrString.TryReadJson(ref Evariops.Formats.SimdJson.SimdJsonReader reader, out Evariops.Kubernetes.Models.IntOrString value) -> bool
-static Evariops.Kubernetes.Models.IntOrString.WriteJson(ref Evariops.Formats.SimdJson.SimdJsonWriter writer, Evariops.Kubernetes.Models.IntOrString value) -> void
+static Evariops.Kubernetes.Models.KubeTime.TryReadJson(ref Evariops.Formats.SimdJson.SimdJsonReader reader, out Evariops.Kubernetes.Models.KubeTime value) -> bool
+static Evariops.Kubernetes.Models.KubeTime.WriteJson(ref Evariops.Formats.SimdJson.SimdJsonWriter writer, Evariops.Kubernetes.Models.KubeTime value) -> void
 static Evariops.Kubernetes.Models.KubeTime.implicit operator Evariops.Kubernetes.Models.KubeTime(System.DateTimeOffset value) -> Evariops.Kubernetes.Models.KubeTime
 static Evariops.Kubernetes.Models.KubeTime.implicit operator System.DateTimeOffset(Evariops.Kubernetes.Models.KubeTime value) -> System.DateTimeOffset
 static Evariops.Kubernetes.Models.KubeTime.operator !=(Evariops.Kubernetes.Models.KubeTime left, Evariops.Kubernetes.Models.KubeTime right) -> bool
@@ -4592,8 +4623,8 @@ static Evariops.Kubernetes.Models.KubeTime.operator <=(Evariops.Kubernetes.Model
 static Evariops.Kubernetes.Models.KubeTime.operator ==(Evariops.Kubernetes.Models.KubeTime left, Evariops.Kubernetes.Models.KubeTime right) -> bool
 static Evariops.Kubernetes.Models.KubeTime.operator >(Evariops.Kubernetes.Models.KubeTime left, Evariops.Kubernetes.Models.KubeTime right) -> bool
 static Evariops.Kubernetes.Models.KubeTime.operator >=(Evariops.Kubernetes.Models.KubeTime left, Evariops.Kubernetes.Models.KubeTime right) -> bool
-static Evariops.Kubernetes.Models.KubeTime.TryReadJson(ref Evariops.Formats.SimdJson.SimdJsonReader reader, out Evariops.Kubernetes.Models.KubeTime value) -> bool
-static Evariops.Kubernetes.Models.KubeTime.WriteJson(ref Evariops.Formats.SimdJson.SimdJsonWriter writer, Evariops.Kubernetes.Models.KubeTime value) -> void
+static Evariops.Kubernetes.Models.MicroTime.TryReadJson(ref Evariops.Formats.SimdJson.SimdJsonReader reader, out Evariops.Kubernetes.Models.MicroTime value) -> bool
+static Evariops.Kubernetes.Models.MicroTime.WriteJson(ref Evariops.Formats.SimdJson.SimdJsonWriter writer, Evariops.Kubernetes.Models.MicroTime value) -> void
 static Evariops.Kubernetes.Models.MicroTime.implicit operator Evariops.Kubernetes.Models.MicroTime(System.DateTimeOffset value) -> Evariops.Kubernetes.Models.MicroTime
 static Evariops.Kubernetes.Models.MicroTime.implicit operator System.DateTimeOffset(Evariops.Kubernetes.Models.MicroTime value) -> System.DateTimeOffset
 static Evariops.Kubernetes.Models.MicroTime.operator !=(Evariops.Kubernetes.Models.MicroTime left, Evariops.Kubernetes.Models.MicroTime right) -> bool
@@ -4602,11 +4633,14 @@ static Evariops.Kubernetes.Models.MicroTime.operator <=(Evariops.Kubernetes.Mode
 static Evariops.Kubernetes.Models.MicroTime.operator ==(Evariops.Kubernetes.Models.MicroTime left, Evariops.Kubernetes.Models.MicroTime right) -> bool
 static Evariops.Kubernetes.Models.MicroTime.operator >(Evariops.Kubernetes.Models.MicroTime left, Evariops.Kubernetes.Models.MicroTime right) -> bool
 static Evariops.Kubernetes.Models.MicroTime.operator >=(Evariops.Kubernetes.Models.MicroTime left, Evariops.Kubernetes.Models.MicroTime right) -> bool
-static Evariops.Kubernetes.Models.MicroTime.TryReadJson(ref Evariops.Formats.SimdJson.SimdJsonReader reader, out Evariops.Kubernetes.Models.MicroTime value) -> bool
-static Evariops.Kubernetes.Models.MicroTime.WriteJson(ref Evariops.Formats.SimdJson.SimdJsonWriter writer, Evariops.Kubernetes.Models.MicroTime value) -> void
 static Evariops.Kubernetes.Models.RawJson.Parse(string! json) -> Evariops.Kubernetes.Models.RawJson!
 static Evariops.Kubernetes.Models.RawJson.TryReadJson(ref Evariops.Formats.SimdJson.SimdJsonReader reader, out Evariops.Kubernetes.Models.RawJson? value) -> bool
 static Evariops.Kubernetes.Models.RawJson.WriteJson(ref Evariops.Formats.SimdJson.SimdJsonWriter writer, Evariops.Kubernetes.Models.RawJson? value) -> void
+static Evariops.Kubernetes.Models.ResourceQuantity.Parse(string! text) -> Evariops.Kubernetes.Models.ResourceQuantity
+static Evariops.Kubernetes.Models.ResourceQuantity.TryParse(System.ReadOnlySpan<byte> utf8Text, out Evariops.Kubernetes.Models.ResourceQuantity value) -> bool
+static Evariops.Kubernetes.Models.ResourceQuantity.TryParse(System.ReadOnlySpan<char> text, out Evariops.Kubernetes.Models.ResourceQuantity value) -> bool
+static Evariops.Kubernetes.Models.ResourceQuantity.TryReadJson(ref Evariops.Formats.SimdJson.SimdJsonReader reader, out Evariops.Kubernetes.Models.ResourceQuantity value) -> bool
+static Evariops.Kubernetes.Models.ResourceQuantity.WriteJson(ref Evariops.Formats.SimdJson.SimdJsonWriter writer, Evariops.Kubernetes.Models.ResourceQuantity value) -> void
 static Evariops.Kubernetes.Models.ResourceQuantity.implicit operator Evariops.Kubernetes.Models.ResourceQuantity(string! text) -> Evariops.Kubernetes.Models.ResourceQuantity
 static Evariops.Kubernetes.Models.ResourceQuantity.operator !=(Evariops.Kubernetes.Models.ResourceQuantity left, Evariops.Kubernetes.Models.ResourceQuantity right) -> bool
 static Evariops.Kubernetes.Models.ResourceQuantity.operator <(Evariops.Kubernetes.Models.ResourceQuantity left, Evariops.Kubernetes.Models.ResourceQuantity right) -> bool
@@ -4614,17 +4648,12 @@ static Evariops.Kubernetes.Models.ResourceQuantity.operator <=(Evariops.Kubernet
 static Evariops.Kubernetes.Models.ResourceQuantity.operator ==(Evariops.Kubernetes.Models.ResourceQuantity left, Evariops.Kubernetes.Models.ResourceQuantity right) -> bool
 static Evariops.Kubernetes.Models.ResourceQuantity.operator >(Evariops.Kubernetes.Models.ResourceQuantity left, Evariops.Kubernetes.Models.ResourceQuantity right) -> bool
 static Evariops.Kubernetes.Models.ResourceQuantity.operator >=(Evariops.Kubernetes.Models.ResourceQuantity left, Evariops.Kubernetes.Models.ResourceQuantity right) -> bool
-static Evariops.Kubernetes.Models.ResourceQuantity.Parse(string! text) -> Evariops.Kubernetes.Models.ResourceQuantity
-static Evariops.Kubernetes.Models.ResourceQuantity.TryParse(System.ReadOnlySpan<byte> utf8Text, out Evariops.Kubernetes.Models.ResourceQuantity value) -> bool
-static Evariops.Kubernetes.Models.ResourceQuantity.TryParse(System.ReadOnlySpan<char> text, out Evariops.Kubernetes.Models.ResourceQuantity value) -> bool
-static Evariops.Kubernetes.Models.ResourceQuantity.TryReadJson(ref Evariops.Formats.SimdJson.SimdJsonReader reader, out Evariops.Kubernetes.Models.ResourceQuantity value) -> bool
-static Evariops.Kubernetes.Models.ResourceQuantity.WriteJson(ref Evariops.Formats.SimdJson.SimdJsonWriter writer, Evariops.Kubernetes.Models.ResourceQuantity value) -> void
+static Evariops.Kubernetes.Models.V1CSIDriver.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1CertificateSigningRequest.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1ClusterRole.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1ClusterRoleBinding.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1ConfigMap.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1ControllerRevision.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
-static Evariops.Kubernetes.Models.V1CSIDriver.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1CustomResourceDefinition.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1DaemonSet.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
 static Evariops.Kubernetes.Models.V1Deployment.Descriptor.get -> Evariops.Kubernetes.ResourceDescriptor!
@@ -4671,21 +4700,6 @@ static Evariops.Kubernetes.WriteOptions.operator ==(Evariops.Kubernetes.WriteOpt
 virtual Evariops.Kubernetes.ResourceChangeHandler<T>.Invoke(in Evariops.Kubernetes.ResourceChange<T!> change) -> void
 virtual Evariops.Kubernetes.ResourceIndexer<T>.Invoke(T! resource, System.Collections.Generic.List<string!>! keys) -> void
 ~override Evariops.Kubernetes.Authentication.AccessToken.Equals(object obj) -> bool
-override Evariops.Kubernetes.Authentication.AccessToken.ToString() -> string!
 ~override Evariops.Kubernetes.KubernetesPatch.Equals(object obj) -> bool
 ~override Evariops.Kubernetes.KubernetesPatch.ToString() -> string
 ~override Evariops.Kubernetes.ResourceKey.Equals(object obj) -> bool
-Evariops.Kubernetes.KubernetesApiOptions.<Clone>$() -> Evariops.Kubernetes.KubernetesApiOptions!
-Evariops.Kubernetes.KubernetesApiOptions.Equals(Evariops.Kubernetes.KubernetesApiOptions? other) -> bool
-override Evariops.Kubernetes.KubernetesApiOptions.Equals(object? obj) -> bool
-override Evariops.Kubernetes.KubernetesApiOptions.GetHashCode() -> int
-override Evariops.Kubernetes.KubernetesApiOptions.ToString() -> string!
-static Evariops.Kubernetes.KubernetesApiOptions.operator !=(Evariops.Kubernetes.KubernetesApiOptions? left, Evariops.Kubernetes.KubernetesApiOptions? right) -> bool
-static Evariops.Kubernetes.KubernetesApiOptions.operator ==(Evariops.Kubernetes.KubernetesApiOptions? left, Evariops.Kubernetes.KubernetesApiOptions? right) -> bool
-Evariops.Kubernetes.ListOptions.<Clone>$() -> Evariops.Kubernetes.ListOptions!
-Evariops.Kubernetes.ListOptions.Equals(Evariops.Kubernetes.ListOptions? other) -> bool
-override Evariops.Kubernetes.ListOptions.Equals(object? obj) -> bool
-override Evariops.Kubernetes.ListOptions.GetHashCode() -> int
-override Evariops.Kubernetes.ListOptions.ToString() -> string!
-static Evariops.Kubernetes.ListOptions.operator !=(Evariops.Kubernetes.ListOptions? left, Evariops.Kubernetes.ListOptions? right) -> bool
-static Evariops.Kubernetes.ListOptions.operator ==(Evariops.Kubernetes.ListOptions? left, Evariops.Kubernetes.ListOptions? right) -> bool

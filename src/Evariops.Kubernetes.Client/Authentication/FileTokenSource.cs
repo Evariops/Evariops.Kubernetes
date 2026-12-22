@@ -73,11 +73,11 @@ public sealed class FileTokenSource : IAccessTokenSource
     }
 
     /// <inheritdoc/>
-    public void Invalidate()
+    public void Invalidate(AccessToken refused)
     {
         lock (_lock)
         {
-            _invalidated = true;
+            _invalidated |= _token is { } held && held.Value == refused.Value;
         }
     }
 }

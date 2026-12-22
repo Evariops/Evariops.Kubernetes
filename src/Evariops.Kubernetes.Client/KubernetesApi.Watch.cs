@@ -23,6 +23,7 @@ public sealed partial class KubernetesApi
     /// <param name="cancellationToken">Stops the watch.</param>
     /// <returns>The events.</returns>
     /// <exception cref="KubernetesApiException">The API server refused the watch.</exception>
+    /// <exception cref="KubernetesTransportException">The connection was lost; the end the API server gives is no exception.</exception>
     public async IAsyncEnumerable<WatchEvent<T>> WatchAsync<T>(string? ns = null, WatchOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
         where T : class, IKubernetesResource<T>
@@ -64,7 +65,15 @@ public sealed partial class KubernetesApi
         {
             while (true)
             {
-                ReadResult result = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                ReadResult result;
+                try
+                {
+                    result = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is IOException or HttpRequestException && !cancellationToken.IsCancellationRequested)
+                {
+                    throw new KubernetesTransportException($"The watch of {descriptor} lost its connection: {exception.Message}", exception, timeout: false, whileReading: true);
+                }
                 ReadOnlySequence<byte> buffer = result.Buffer;
                 while (TryReadLine(ref buffer, out ReadOnlySequence<byte> line))
                 {

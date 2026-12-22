@@ -17,7 +17,7 @@ public sealed class StaticTokenSource : IAccessTokenSource
     public ValueTask<AccessToken> GetTokenAsync(CancellationToken cancellationToken) => new(_token);
 
     /// <inheritdoc/>
-    public void Invalidate()
+    public void Invalidate(AccessToken refused)
     {
     }
 }

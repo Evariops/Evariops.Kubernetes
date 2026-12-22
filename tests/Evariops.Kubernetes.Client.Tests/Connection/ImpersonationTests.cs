@@ -75,6 +75,34 @@ public sealed class ImpersonationTests
         => Assert.Throws<NotSupportedException>(() => Client(new Recorder(), new Impersonation("jane", Extra: new Dictionary<string, IReadOnlyList<string>> { ["scopes"] = ["a", "b"] })));
 
     [Fact]
+    public async Task The_uid_becomes_its_header()
+    {
+        var recorder = new Recorder();
+        using KubernetesApi api = Client(recorder, new Impersonation("jane") { Uid = "42" });
+        await api.GetAsync<V1ConfigMap>("default", "a", TestContext.Current.CancellationToken);
+        Assert.Contains(("Impersonate-Uid", "42"), recorder.Headers);
+    }
+
+    public static TheoryData<Impersonation> Injections => new()
+    {
+        new Impersonation("alice\r\nImpersonate-Group: system:masters"),
+        new Impersonation("alice\n"),
+        new Impersonation("alice", ["team\r\nImpersonate-Group: system:masters"]),
+        new Impersonation("alice", null, new Dictionary<string, IReadOnlyList<string>> { ["scopes"] = ["a\r\nImpersonate-Group: system:masters"] }),
+        new Impersonation("alice") { Uid = "1\0" },
+        new Impersonation("andr\u00e9"),
+    };
+
+    [Theory]
+    [MemberData(nameof(Injections), DisableDiscoveryEnumeration = true)]
+    public void A_name_that_would_write_headers_of_its_own_is_refused(Impersonation impersonation)
+    {
+        Assert.Throws<ArgumentException>(() => Client(new Recorder(), impersonation));
+        using KubernetesApi api = KubernetesApi.Connect(new KubernetesApiOptions { Server = new Uri("https://api.invalid"), Handler = new Recorder() });
+        Assert.Throws<ArgumentException>(() => api.Impersonating(impersonation));
+    }
+
+    [Fact]
     public void An_empty_user_is_refused()
         => Assert.Throws<ArgumentException>(() => Client(new Recorder(), new Impersonation("")));
 }

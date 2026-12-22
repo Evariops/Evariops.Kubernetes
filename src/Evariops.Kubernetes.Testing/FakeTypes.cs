@@ -27,6 +27,12 @@ public enum FakeFaultKind
 
     /// <summary>The request is answered with an error status (500, 401, 403, 429...), without effect.</summary>
     Status,
+
+    /// <summary>The request is applied, then its connection drops half-way through the body of the answer.</summary>
+    CutResponse,
+
+    /// <summary>The request is applied, then the body of the answer stops half-way, on a connection that stays open.</summary>
+    StallResponse,
 }
 
 /// <summary>A fault the fake API server applies once, to the next request it matches (PLAN L1.5).</summary>
@@ -69,6 +75,18 @@ public sealed class FakeFault
     /// <returns>The fault.</returns>
     public static FakeFault LoseResponse(string? method = null, string? resource = null) => new(FakeFaultKind.LoseResponse, method, resource);
 
+    /// <summary>The request takes effect, then its connection drops half-way through the answer.</summary>
+    /// <param name="method">The HTTP method; <see langword="null"/> for any.</param>
+    /// <param name="resource">The plural; <see langword="null"/> for any.</param>
+    /// <returns>The fault.</returns>
+    public static FakeFault CutResponse(string? method = null, string? resource = null) => new(FakeFaultKind.CutResponse, method, resource);
+
+    /// <summary>The request takes effect, then half of its answer comes, and nothing more.</summary>
+    /// <param name="method">The HTTP method; <see langword="null"/> for any.</param>
+    /// <param name="resource">The plural; <see langword="null"/> for any.</param>
+    /// <returns>The fault.</returns>
+    public static FakeFault StallResponse(string? method = null, string? resource = null) => new(FakeFaultKind.StallResponse, method, resource);
+
     /// <summary>The request never answers.</summary>
     /// <param name="method">The HTTP method; <see langword="null"/> for any.</param>
     /// <param name="resource">The plural; <see langword="null"/> for any.</param>
@@ -99,6 +117,54 @@ public sealed class FakeFault
     internal bool Matches(string method, string? resource)
         => (Method is null || string.Equals(Method, method, StringComparison.OrdinalIgnoreCase))
             && (Resource is null || Resource == resource);
+}
+
+/// <summary>Half of an answer's body, then a lost connection, or nothing more.</summary>
+internal sealed class HalfBody(byte[] body, bool stalls, TimeProvider time) : Stream
+{
+    private int _position;
+
+    public override bool CanRead => true;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => false;
+
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position { get => _position; set => throw new NotSupportedException(); }
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        int left = body.Length / 2 - _position;
+        if (left > 0)
+        {
+            int count = Math.Min(left, buffer.Length);
+            body.AsMemory(_position, count).CopyTo(buffer);
+            _position += count;
+            return count;
+        }
+        if (stalls)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, time, cancellationToken).ConfigureAwait(false);
+        }
+        throw new IOException("The fake API server dropped the connection half-way through its answer (injected fault).");
+    }
+
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override void Flush()
+    {
+    }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }
 
 internal readonly record struct StoreKey(string Resource, string? Namespace, string Name) : IComparable<StoreKey>

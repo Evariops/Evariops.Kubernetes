@@ -119,7 +119,7 @@ public sealed class WatchTests : IDisposable
         Task<bool> first = events.MoveNextAsync().AsTask();
         await WaitForWatches(1);
         _server.BreakWatches();
-        await Assert.ThrowsAsync<IOException>(() => first.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        await Assert.ThrowsAsync<KubernetesTransportException>(() => first.WaitAsync(TimeSpan.FromSeconds(10), Ct));
     }
 
     [Fact]

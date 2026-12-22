@@ -52,16 +52,19 @@ public sealed record KubernetesApiOptions
         }
         var authorities = new X509Certificate2Collection();
         string caFile = Path.Combine(directory, "ca.crt");
-        if (File.Exists(caFile))
+        if (!File.Exists(caFile))
         {
-            authorities.ImportFromPemFile(caFile);
+            // Without it the machine's store would be trusted instead, and the token sent to whoever it vouches for.
+            throw new InvalidOperationException($"No certificate authority at {caFile}: the service account volume mounts one beside its token.");
         }
+        authorities.ImportFromPemFile(caFile);
         string namespaceFile = Path.Combine(directory, "namespace");
         string authority = host.Contains(':', StringComparison.Ordinal) ? "[" + host + "]" : host;
         return new KubernetesApiOptions
         {
             Server = new Uri($"https://{authority}:{port.ToString(System.Globalization.CultureInfo.InvariantCulture)}"),
             CertificateAuthorities = authorities,
+            AuthorityFile = (caFile, authorities),
             Token = new FileTokenSource(tokenFile),
             Namespace = File.Exists(namespaceFile) ? File.ReadAllText(namespaceFile).Trim() : null,
         };
@@ -110,9 +113,14 @@ public sealed record KubernetesApiOptions
 
     /// <summary>
     /// The certificate authorities the API server's certificate must chain to. Only they are trusted, not the machine's
-    /// store. Empty means the machine's store.
+    /// store. Empty means the machine's store. In a pod (<see cref="InCluster"/>) they are read again when a connection
+    /// is refused for its certificate and the file has changed: a rotation of the cluster's authority needs no restart.
     /// </summary>
     public X509Certificate2Collection CertificateAuthorities { get; init; } = [];
+
+    // Where CertificateAuthorities was read from, to read it again: only while it is that very collection, which a
+    // `with` replaces.
+    internal (string Path, X509Certificate2Collection Read)? AuthorityFile { get; init; }
 
     /// <summary>The name to check the API server's certificate against, when it differs from the server's host.</summary>
     public string? TlsServerName { get; init; }
@@ -139,14 +147,18 @@ public sealed record KubernetesApiOptions
     public string? Namespace { get; init; }
 
     /// <summary>
-    /// How long a request may take before it is cancelled, watches and other streams excepted (PLAN invariant 1). A
-    /// call can give its own deadline through its cancellation token.
+    /// How long each attempt of a request may take, its body included, before it is given up as a <see
+    /// cref="KubernetesTransportException"/>; watches and other streams excepted (PLAN invariant 1). It is an upper
+    /// bound: a call shortens it through its cancellation token, and cannot lengthen it. 30 seconds by default, above
+    /// the 10 seconds an API server waits for an admission webhook.
     /// </summary>
-    public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(5);
+    public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// The client-side rate limit: a token bucket of <see cref="ClientRateLimit.Burst"/> requests refilled at
-    /// <see cref="ClientRateLimit.RequestsPerSecond"/>. Watches are not counted. <see langword="null"/> for none.
+    /// <see cref="ClientRateLimit.RequestsPerSecond"/>. Watches are not counted. <see langword="null"/> for none. The
+    /// whole process shares it, the requests an admission webhook makes included: <see
+    /// cref="KubernetesApi.WithRateLimit"/> gives what must not wait its own.
     /// </summary>
     public ClientRateLimit? RateLimit { get; init; } = new(20, 30);
 

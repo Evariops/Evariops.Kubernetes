@@ -3,8 +3,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Security;
-using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Evariops.Formats.SimdJson;
 using Evariops.Kubernetes.Authentication;
@@ -21,14 +19,15 @@ namespace Evariops.Kubernetes;
 /// <remarks>
 /// Every request has a deadline (<see cref="KubernetesApiOptions.RequestTimeout"/>), watches and log streams excepted.
 /// A 401 invalidates the token and tries once more. A 429 is retried after its <c>Retry-After</c>, whatever the verb,
-/// since the API server refused it before processing it. A network error or a 5xx is retried with backoff for reads
-/// only: a write whose response was lost has an unknown outcome, which only its caller can resolve.
+/// since the API server refused it before processing it. A network error, a body cut short or a 5xx is retried with
+/// backoff for reads only: a write whose response was lost has an unknown outcome, which only its caller can resolve.
+/// What fails for good is a <see cref="KubernetesException"/>, whatever failed.
 /// </remarks>
 public sealed partial class KubernetesApi : IDisposable
 {
     private const string Category = "Evariops.Kubernetes.Client";
 
-    private readonly HttpMessageInvoker _http;
+    private readonly Connections _connections;
     private readonly string _server;
     private readonly TokenBucket? _rateLimit;
     private readonly KubernetesLog _log;
@@ -36,7 +35,7 @@ public sealed partial class KubernetesApi : IDisposable
     private string? _authorizationToken;
     private AuthenticationHeaderValue? _authorization;
     private bool _disposed;
-    // An impersonating client uses the connections of the client it comes from, which closes them.
+    // A derived client uses the connections of the client it comes from, which closes them.
     private readonly bool _ownsConnections = true;
 
     /// <summary>A client for the API server the options describe.</summary>
@@ -47,23 +46,23 @@ public sealed partial class KubernetesApi : IDisposable
         options.Impersonate?.Validate();
         Options = options;
         _server = options.Server.ToString().TrimEnd('/');
-        _http = options.Handler is { } handler
-            ? new HttpMessageInvoker(handler, disposeHandler: false)
-            : new HttpMessageInvoker(CreateHandler(options), disposeHandler: true);
-        _rateLimit = options.RateLimit is { } limit ? new TokenBucket(limit.RequestsPerSecond, limit.Burst, options.TimeProvider) : null;
+        _connections = new Connections(options);
+        _rateLimit = BucketOf(options);
         _log = new KubernetesLog(options.Log, Category);
     }
 
-    private KubernetesApi(KubernetesApi parent, Impersonation impersonation)
+    private KubernetesApi(KubernetesApi parent, KubernetesApiOptions options, TokenBucket? rateLimit)
     {
-        impersonation.Validate();
-        Options = parent.Options with { Impersonate = impersonation };
+        Options = options;
         _server = parent._server;
-        _http = parent._http;
+        _connections = parent._connections;
         _ownsConnections = false;
-        _rateLimit = parent._rateLimit;
+        _rateLimit = rateLimit;
         _log = parent._log;
     }
+
+    private static TokenBucket? BucketOf(KubernetesApiOptions options)
+        => options.RateLimit is { } limit ? new TokenBucket(limit.RequestsPerSecond, limit.Burst, options.TimeProvider) : null;
 
     /// <summary>The options the client was built with.</summary>
     public KubernetesApiOptions Options { get; }
@@ -81,7 +80,30 @@ public sealed partial class KubernetesApi : IDisposable
     {
         ArgumentNullException.ThrowIfNull(impersonation);
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return new KubernetesApi(this, impersonation);
+        impersonation.Validate();
+        return new KubernetesApi(this, Options with { Impersonate = impersonation }, _rateLimit);
+    }
+
+    /// <summary>
+    /// A client with a rate limit of its own, or none, over this client's connections and credentials: for the requests
+    /// that must not wait behind the others, an admission webhook's, which the API server gives a few seconds. The
+    /// library's own leases and readiness checks have one already. Disposing it leaves the connections open; disposing
+    /// this client closes them under it.
+    /// </summary>
+    /// <param name="limit">The limit; <see langword="null"/> for none, the API server's own priority and fairness alone.</param>
+    /// <returns>The client.</returns>
+    public KubernetesApi WithRateLimit(ClientRateLimit? limit)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        KubernetesApiOptions options = Options with { RateLimit = limit };
+        return new KubernetesApi(this, options, BucketOf(options));
+    }
+
+    /// <summary>A client over the same connections, for the library's own use, with some options changed: a shorter deadline, no retry.</summary>
+    internal KubernetesApi With(Func<KubernetesApiOptions, KubernetesApiOptions> configure)
+    {
+        KubernetesApiOptions options = configure(Options);
+        return new KubernetesApi(this, options, options.RateLimit == Options.RateLimit ? _rateLimit : BucketOf(options));
     }
 
     /// <summary>A client for the API server the options describe.</summary>
@@ -111,72 +133,9 @@ public sealed partial class KubernetesApi : IDisposable
             StopInformers();
             if (_ownsConnections)
             {
-                _http.Dispose();
+                _connections.Dispose();
             }
         }
-    }
-
-    private static SocketsHttpHandler CreateHandler(KubernetesApiOptions options)
-    {
-        var handler = new SocketsHttpHandler
-        {
-            PooledConnectionLifetime = options.ConnectionLifetime,
-            KeepAlivePingDelay = options.KeepAlivePingDelay,
-            KeepAlivePingTimeout = options.KeepAlivePingTimeout,
-            KeepAlivePingPolicy = HttpKeepAlivePingPolicy.Always,
-            EnableMultipleHttp2Connections = true,
-            ConnectTimeout = TimeSpan.FromSeconds(10),
-            AutomaticDecompression = DecompressionMethods.None,
-            AllowAutoRedirect = false,
-            UseCookies = false,
-        };
-        if (options.Proxy is not null)
-        {
-            handler.Proxy = new WebProxy(options.Proxy);
-            handler.UseProxy = true;
-        }
-        var ssl = new SslClientAuthenticationOptions();
-        if (options.TlsServerName is not null)
-        {
-            ssl.TargetHost = options.TlsServerName;
-        }
-        if (options.ClientCertificate is not null)
-        {
-            ssl.ClientCertificates = [options.ClientCertificate];
-        }
-        if (options.InsecureSkipTlsVerify)
-        {
-            ssl.RemoteCertificateValidationCallback = static (_, _, _, _) => true;
-        }
-        else if (options.CertificateAuthorities.Count > 0)
-        {
-            X509Certificate2Collection authorities = options.CertificateAuthorities;
-            ssl.RemoteCertificateValidationCallback = (_, certificate, chain, errors) => IsTrusted(authorities, certificate, chain, errors);
-        }
-        handler.SslOptions = ssl;
-        return handler;
-    }
-
-    // Only the cluster's certificate authorities are trusted, not the machine's store; the name is checked as usual.
-    private static bool IsTrusted(X509Certificate2Collection authorities, X509Certificate? certificate, X509Chain? presented, SslPolicyErrors errors)
-    {
-        if (certificate is null || (errors & (SslPolicyErrors.RemoteCertificateNotAvailable | SslPolicyErrors.RemoteCertificateNameMismatch)) != 0)
-        {
-            return false;
-        }
-        using var chain = new X509Chain();
-        chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
-        chain.ChainPolicy.CustomTrustStore.AddRange(authorities);
-        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-        if (presented is not null)
-        {
-            foreach (X509ChainElement element in presented.ChainElements)
-            {
-                chain.ChainPolicy.ExtraStore.Add(element.Certificate);
-            }
-        }
-        X509Certificate2 leaf = certificate as X509Certificate2 ?? X509CertificateLoader.LoadCertificate(certificate.GetRawCertData());
-        return chain.Build(leaf);
     }
 
     internal enum RequestKind
@@ -193,29 +152,47 @@ public sealed partial class KubernetesApi : IDisposable
     internal sealed class Deadline : IDisposable
     {
         private readonly CancellationTokenSource _source;
-        private readonly CancellationTokenRegistration _caller;
+        private readonly CancellationTokenRegistration _registration;
+        private readonly CancellationToken _caller;
 
         public Deadline(TimeSpan timeout, TimeProvider time, CancellationToken caller)
         {
             _source = new CancellationTokenSource(timeout, time);
-            _caller = caller.UnsafeRegister(static state => ((CancellationTokenSource)state!).Cancel(), _source);
+            _caller = caller;
+            _registration = caller.UnsafeRegister(static state => ((CancellationTokenSource)state!).Cancel(), _source);
         }
 
         public CancellationToken Token => _source.Token;
 
+        /// <summary>Whether the time ran out, rather than the caller gave up.</summary>
+        public bool Passed => _source.IsCancellationRequested && !_caller.IsCancellationRequested;
+
         public void Dispose()
         {
-            _caller.Dispose();
+            _registration.Dispose();
             _source.Dispose();
         }
     }
 
     /// <summary>A response, and the deadline that also bounds the reading of its body.</summary>
-    internal readonly struct Response(HttpResponseMessage message, Deadline? deadline, CancellationToken token) : IDisposable
+    internal readonly struct Response(HttpResponseMessage message, Deadline? deadline, CancellationToken token, int attempt) : IDisposable
     {
         public HttpResponseMessage Message { get; } = message;
 
         public CancellationToken Token { get; } = token;
+
+        /// <summary>How many times the request had been tried before: what is left of its retries is for its body.</summary>
+        public int Attempt { get; } = attempt;
+
+        /// <summary>Whether the deadline passed, rather than the caller gave up.</summary>
+        public bool TimedOut => deadline?.Passed == true;
+
+        /// <summary>Ends the deadline; the message is the caller's from now on.</summary>
+        public HttpResponseMessage Detach()
+        {
+            deadline?.Dispose();
+            return Message;
+        }
 
         public HttpStatusCode StatusCode => Message.StatusCode;
 
@@ -228,13 +205,16 @@ public sealed partial class KubernetesApi : IDisposable
 
     /// <summary>
     /// Sends a request the client did not model: a subresource such as <c>nodes/{name}/proxy</c>, an aggregated API.
-    /// The client adds its credentials, rate limit and deadline; the caller reads and disposes the response.
+    /// The client adds its credentials, rate limit and deadline; the caller reads and disposes the response. The deadline
+    /// covers the answer up to its headers: the reading of the body is the caller's to bound.
     /// </summary>
     /// <param name="method">The method.</param>
     /// <param name="path">The path and query, from the root of the API server: <c>/api/v1/nodes/node-1/proxy/stats/summary</c>.</param>
     /// <param name="content">The body, if any.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The response, whatever its status.</returns>
+    /// <exception cref="ArgumentException">The path is not one: not from the root, or with a <c>..</c> in it.</exception>
+    /// <exception cref="KubernetesTransportException">No answer came.</exception>
     public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, HttpContent? content = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(method);
@@ -243,9 +223,18 @@ public sealed partial class KubernetesApi : IDisposable
         {
             throw new ArgumentException("The path starts at the root of the API server, with '/'.", nameof(path));
         }
+        RequestUri.CheckPath(path, nameof(path));
         RequestKind kind = method == HttpMethod.Get || method == HttpMethod.Head ? RequestKind.Read : RequestKind.Write;
         Response response = await SendAsync(method, _server + path, content, kind, method.Method, "raw", cancellationToken).ConfigureAwait(false);
-        return response.Message;
+        return response.Detach();
+    }
+
+    /// <summary>What the API server answers on its <c>/readyz</c>, which any identity may read: in one try, throttled or not.</summary>
+    internal async ValueTask<HttpStatusCode> ReadyzAsync(CancellationToken cancellationToken)
+    {
+        using Response response = await SendAsync(HttpMethod.Get, _server + "/readyz", null, RequestKind.Read, "GET", "raw", cancellationToken,
+            retryThrottled: false).ConfigureAwait(false);
+        return response.StatusCode;
     }
 
     /// <summary>
@@ -253,7 +242,8 @@ public sealed partial class KubernetesApi : IDisposable
     /// in metrics and in its span, <c>k8s patch widgets/status</c> (PLAN §4.6): bounded sets, never a name or a path.
     /// </summary>
     internal async ValueTask<Response> SendAsync(HttpMethod method, string uri, HttpContent? content, RequestKind kind, string verb,
-        string resource, CancellationToken cancellationToken, string? accept = null, WebSocketUpgrade? upgrade = null)
+        string resource, CancellationToken cancellationToken, string? accept = null, WebSocketUpgrade? upgrade = null, int attempt = 0,
+        bool retryThrottled = true)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         // One span for the call, retries included; HttpClient adds a span of its own under it for each attempt. No
@@ -270,7 +260,7 @@ public sealed partial class KubernetesApi : IDisposable
         }
         try
         {
-            Response response = await SendCoreAsync(method, uri, content, kind, resource, accept, upgrade, activity, cancellationToken).ConfigureAwait(false);
+            Response response = await SendCoreAsync(method, uri, content, kind, resource, accept, upgrade, activity, attempt, retryThrottled, cancellationToken).ConfigureAwait(false);
             activity?.SetTag("http.response.status_code", (int)response.StatusCode);
             if (activity is not null && (int)response.StatusCode >= 400)
             {
@@ -283,16 +273,16 @@ public sealed partial class KubernetesApi : IDisposable
         {
             // The type only: a message can carry what a span must not (invariant 10).
             activity.SetStatus(ActivityStatusCode.Error);
-            activity.SetTag("error.type", exception.GetType().FullName);
+            activity.SetTag("error.type", exception is KubernetesTransportException { IsTimeout: true } ? "timeout" : exception.GetType().FullName);
             throw;
         }
     }
 
     private async ValueTask<Response> SendCoreAsync(HttpMethod method, string uri, HttpContent? content, RequestKind kind, string resource,
-        string? accept, WebSocketUpgrade? upgrade, Activity? activity, CancellationToken cancellationToken)
+        string? accept, WebSocketUpgrade? upgrade, Activity? activity, int attempt, bool retryThrottled, CancellationToken cancellationToken)
     {
-        int attempt = 0;
         bool tokenRefreshed = false;
+        bool authoritiesRead = false;
         while (true)
         {
             if (attempt > 0)
@@ -313,6 +303,9 @@ public sealed partial class KubernetesApi : IDisposable
                 }
             }
 
+            // Ahead of the deadline: a credential plugin signs in at its own pace, and bounds itself.
+            AccessToken bearer = Options.Token is null ? default : await CredentialAsync(method, resource, cancellationToken).ConfigureAwait(false);
+
             Deadline? deadline = null;
             CancellationToken token = cancellationToken;
             if (kind != RequestKind.Stream && Options.RequestTimeout != Timeout.InfiniteTimeSpan)
@@ -332,12 +325,12 @@ public sealed partial class KubernetesApi : IDisposable
             HttpResponseMessage message;
             try
             {
-                await AuthorizeAsync(request, token).ConfigureAwait(false);
+                Authorize(request, bearer);
                 AddHeaders(request, accept);
                 upgrade?.AddHeaders(request.Headers);
-                message = await _http.SendAsync(request, token).ConfigureAwait(false);
+                message = await _connections.Current.SendAsync(request, token).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && deadline is not null)
+            catch (OperationCanceledException exception) when (deadline?.Passed == true)
             {
                 deadline.Dispose();
                 Record(method, resource, "timeout", started);
@@ -346,15 +339,28 @@ public sealed partial class KubernetesApi : IDisposable
                     await RetryDelayAsync(attempt++, null, method, resource, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
-                throw new TimeoutException($"{method} {resource} got no answer within {Options.RequestTimeout.TotalSeconds:0.###} s.");
+                throw new KubernetesTransportException($"{method} {resource} got no answer within {Options.RequestTimeout.TotalSeconds:0.###} s.",
+                    exception, timeout: true, whileReading: false);
             }
-            catch (HttpRequestException exception) when (kind == RequestKind.Read && attempt < Options.ReadRetries && !cancellationToken.IsCancellationRequested)
+            catch (Exception exception) when (exception is HttpRequestException or IOException && !cancellationToken.IsCancellationRequested)
             {
                 deadline?.Dispose();
                 Record(method, resource, "error", started);
-                _log.Debug($"{method} {resource} failed ({exception.Message}); trying again.");
-                await RetryDelayAsync(attempt++, null, method, resource, cancellationToken).ConfigureAwait(false);
-                continue;
+                if (!authoritiesRead && exception is HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError }
+                    && _connections.ReadAuthoritiesAgain(Options))
+                {
+                    // Refused before anything was sent, so a write goes again as well.
+                    authoritiesRead = true;
+                    _log.Information($"The API server's certificate was refused and {Options.AuthorityFile?.Path} has changed: connecting again with the authorities it holds now.");
+                    continue;
+                }
+                if (kind == RequestKind.Read && attempt < Options.ReadRetries)
+                {
+                    _log.Debug($"{method} {resource} failed ({exception.Message}); trying again.");
+                    await RetryDelayAsync(attempt++, null, method, resource, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+                throw new KubernetesTransportException($"{method} {resource} got no answer: {exception.Message}", exception, timeout: false, whileReading: false);
             }
             catch
             {
@@ -375,11 +381,11 @@ public sealed partial class KubernetesApi : IDisposable
                 _log.Debug($"{method} {resource}: 401, the token is fetched again.");
                 message.Dispose();
                 deadline?.Dispose();
-                source.Invalidate();
+                source.Invalidate(bearer);
                 tokenRefreshed = true;
                 continue;
             }
-            if (status == 429 && attempt < Options.ReadRetries + 2)
+            if (status == 429 && retryThrottled && attempt < Options.ReadRetries + 2)
             {
                 TimeSpan? retryAfter = message.Headers.RetryAfter?.Delta;
                 _log.Debug($"{method} {resource}: 429, trying again after {(retryAfter ?? TimeSpan.Zero).TotalMilliseconds:0} ms.");
@@ -396,7 +402,7 @@ public sealed partial class KubernetesApi : IDisposable
                 await RetryDelayAsync(attempt++, null, method, resource, cancellationToken).ConfigureAwait(false);
                 continue;
             }
-            return new Response(message, deadline, token);
+            return new Response(message, deadline, token, attempt);
         }
     }
 
@@ -422,13 +428,24 @@ public sealed partial class KubernetesApi : IDisposable
         }
     }
 
-    private async ValueTask AuthorizeAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private async ValueTask<AccessToken> CredentialAsync(HttpMethod method, string resource, CancellationToken cancellationToken)
     {
-        if (Options.Token is not { } source)
+        try
+        {
+            return await Options.Token!.GetTokenAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new KubernetesException($"{method} {resource} was not sent, for want of a credential: {exception.Message}", exception);
+        }
+    }
+
+    private void Authorize(HttpRequestMessage request, AccessToken token)
+    {
+        if (Options.Token is null)
         {
             return;
         }
-        AccessToken token = await source.GetTokenAsync(cancellationToken).ConfigureAwait(false);
         AuthenticationHeaderValue? header;
         lock (_authorizationLock)
         {
@@ -452,6 +469,10 @@ public sealed partial class KubernetesApi : IDisposable
         {
             headers.TryAddWithoutValidation("Impersonate-User", impersonation.User);
             // One group and one value per extra field at most, checked when the client was built (SP-18).
+            if (impersonation.Uid is { } uid)
+            {
+                headers.TryAddWithoutValidation("Impersonate-Uid", uid);
+            }
             if (impersonation.Groups is [string group])
             {
                 headers.TryAddWithoutValidation("Impersonate-Group", group);
@@ -466,6 +487,39 @@ public sealed partial class KubernetesApi : IDisposable
                     }
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Sends a read and takes its whole body, both under the request's retries: a body cut short, or that stalls past
+    /// the deadline, is an answer that did not come. <see langword="null"/> for a named object that does not exist.
+    /// </summary>
+    private async ValueTask<PooledBody?> FetchAsync(string uri, string verb, ResourceDescriptor descriptor, string? ns, string? name,
+        string? subresource, string? accept, CancellationToken cancellationToken)
+    {
+        string resource = descriptor.Label(subresource);
+        for (int attempt = 0; ; attempt++)
+        {
+            using Response response = await SendAsync(HttpMethod.Get, uri, null, RequestKind.Read, verb, resource, cancellationToken, accept,
+                attempt: attempt).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.NotFound && name is not null)
+            {
+                return null;
+            }
+            if (!response.Message.IsSuccessStatusCode)
+            {
+                throw await ErrorAsync(response, name is null ? "LIST" : "GET", Describe(descriptor, ns, name, subresource)).ConfigureAwait(false);
+            }
+            attempt = response.Attempt;
+            try
+            {
+                return await ReadBodyAsync(response, response.Token).ConfigureAwait(false);
+            }
+            catch (KubernetesTransportException exception) when (attempt < Options.ReadRetries)
+            {
+                _log.Debug($"GET {resource}: {exception.Message} Trying again.");
+            }
+            await RetryDelayAsync(attempt, null, HttpMethod.Get, resource, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -496,9 +550,19 @@ public sealed partial class KubernetesApi : IDisposable
             }
             return new PooledBody(buffer, count);
         }
-        catch
+        catch (Exception exception)
         {
             ArrayPool<byte>.Shared.Return(buffer);
+            // An answer cut short is a lost answer, and one that stalls past the deadline is late: neither is the
+            // cancellation, or the stream error, that it looks like down there.
+            if (exception is OperationCanceledException && response.TimedOut)
+            {
+                throw new KubernetesTransportException($"The answer began ({(int)response.StatusCode}) and did not end in time.", exception, timeout: true, whileReading: true);
+            }
+            if (exception is IOException or HttpRequestException && !cancellationToken.IsCancellationRequested)
+            {
+                throw new KubernetesTransportException($"The answer ({(int)response.StatusCode}) was cut short: {exception.Message}", exception, timeout: false, whileReading: true);
+            }
             throw;
         }
     }
@@ -527,7 +591,7 @@ public sealed partial class KubernetesApi : IDisposable
                 detail = Encoding.UTF8.GetString(body.Span[..Math.Min(body.Span.Length, 512)]);
             }
         }
-        catch (Exception exception) when (exception is IOException or HttpRequestException or OperationCanceledException)
+        catch (Exception exception) when (exception is KubernetesTransportException or OperationCanceledException)
         {
             detail = "(the body could not be read)";
         }

@@ -24,6 +24,7 @@ public sealed class InPodTests : IDisposable
     [Fact]
     public void An_ipv6_service_address_is_bracketed()
     {
+        _directory.Write("ca.crt", Pki.Create().CaPem);
         _directory.Write("token", "sa-token");
         KubernetesApiOptions options = KubernetesApiOptions.InPod(_directory.Path, "fd00:10:96::1", 443);
         Assert.Equal(new Uri("https://[fd00:10:96::1]:443"), options.Server);
@@ -35,6 +36,14 @@ public sealed class InPodTests : IDisposable
     {
         InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => KubernetesApiOptions.InPod(_directory.Path, "10.96.0.1", 443));
         Assert.Contains("automountServiceAccountToken", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_pod_without_a_certificate_authority_does_not_fall_back_to_the_machine_s_store()
+    {
+        _directory.Write("token", "sa-token");
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => KubernetesApiOptions.InPod(_directory.Path, "10.96.0.1", 443));
+        Assert.Contains("ca.crt", exception.Message, StringComparison.Ordinal);
     }
 }
 
@@ -65,6 +74,7 @@ public sealed class FromEnvironmentTests : IDisposable
     private void InAPod()
     {
         _directory.Write("sa/token", "sa-token");
+        _directory.Write("sa/ca.crt", Pki.Create().CaPem);
         _variables["KUBERNETES_SERVICE_HOST"] = "10.96.0.1";
         _variables["KUBERNETES_SERVICE_PORT"] = "6443";
     }

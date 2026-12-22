@@ -66,27 +66,3 @@ internal static class JsonCodec
     public static void Serialize<T>(T value, IBufferWriter<byte> output) where T : ISimdJsonSerializable<T>
         => (t_serializer ??= new SimdJsonSerializer()).Serialize(value, output);
 }
-
-/// <summary>A response of the API server that does not read as the type the client expected.</summary>
-public sealed class KubernetesSerializationException : Exception
-{
-    /// <summary>Creates the exception.</summary>
-    public KubernetesSerializationException()
-    {
-    }
-
-    /// <summary>Creates the exception.</summary>
-    /// <param name="message">What did not read.</param>
-    public KubernetesSerializationException(string message)
-        : base(message)
-    {
-    }
-
-    /// <summary>Creates the exception.</summary>
-    /// <param name="message">What did not read.</param>
-    /// <param name="innerException">The cause.</param>
-    public KubernetesSerializationException(string message, Exception innerException)
-        : base(message, innerException)
-    {
-    }
-}

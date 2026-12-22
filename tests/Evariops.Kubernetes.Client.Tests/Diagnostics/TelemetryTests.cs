@@ -103,10 +103,10 @@ public sealed class TelemetryTests : IDisposable
     {
         using KubernetesApi api = _server.CreateClient(o => o with { RequestTimeout = TimeSpan.FromSeconds(1), ReadRetries = 0 });
         _server.Inject(FakeFault.Hang("GET"));
-        await Assert.ThrowsAsync<TimeoutException>(async () => await api.GetAsync<V1Pod>("default", "p", Ct));
+        await Assert.ThrowsAsync<KubernetesTransportException>(async () => await api.GetAsync<V1Pod>("default", "p", Ct));
         Activity span = Assert.Single(_spans);
         Assert.Equal(ActivityStatusCode.Error, span.Status);
-        Assert.Equal(typeof(TimeoutException).FullName, span.GetTagItem("error.type"));
+        Assert.Equal("timeout", span.GetTagItem("error.type"));
     }
 
     [Fact]
