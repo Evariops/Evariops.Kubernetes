@@ -164,16 +164,16 @@
 ### OPE-8 — Un statut inchangé fait sérialiser puis analyser la ressource entière, spec comprise, pour hacher 330 octets
 - **Où** : `src/Evariops.Kubernetes/Operators/StatusWriter.cs:314-330` (`HashOf`), `:340-358` (`StatusHash`), `:380-455` (`Hash`, `Mix`)
 - **Gravité** : moyenne     **Chemin** : chaud (chaque passe d'un contrôleur qui publie son statut)
-- **Preuve** : mesuré, `V1Deployment`, statut de 330 B identique dans les trois cas (temps pris sur une machine chargée : seuls les ratios valent)
+- **Preuve** : mesuré, `V1Deployment`, statut de 330 B identique dans les trois cas (meilleur de cinq exécutions pour 1 et 3 conteneurs, de deux pour 8, sur une machine partagée : lire les ratios)
 
   | Conteneurs dans le spec | JSON | `WriteAsync` inchangé | Statut seul, haché par mots de 8 octets | |
   |--:|--:|--:|--:|--:|
-  | 1 | 1 739 B | 6,7 µs | 0,65 µs | 10× |
-  | 3 | 3 569 B | 14,7 µs | 0,63 µs | 23× |
-  | 8 | 8 Ko environ | 21,7 µs | 0,60 µs | 36× |
+  | 1 | 1 739 B | 4,7 µs | 0,41 µs | 11× |
+  | 3 | 3 569 B | 7,9 µs | 0,43 µs | 19× |
+  | 8 | 8 144 B | 16,3 µs | 0,40 µs | 41× |
 
-- **Coût actuel** : proportionnel au **spec**, qui n'entre pas dans le résultat : sérialisation (45 %), analyse (30 %), puis FNV-1a octet par octet (une multiplication dépendante de la précédente par octet : 1,6 µs pour 330 B,
-  là où 8 octets par tour en demandent 0,08).
+- **Coût actuel** : proportionnel au **spec**, qui n'entre pas dans le résultat : sérialisation (2,2 µs pour un conteneur), analyse (1,2 µs), puis FNV-1a octet par octet (une multiplication dépendante de la précédente par octet : environ 0,9 µs pour 330 B,
+  par différence, là où 8 octets par tour en demandent 0,08).
 - **Proposition** : que le générateur de ressources écrive le statut seul, et sauter l'analyse quand rien n'est exclu (le cas par défaut) : les deux côtés passent par le même sérialiseur, donc des octets égaux disent un statut égal.
   ```csharp
   // IKubernetesResource<T>, écrit par le générateur ; faux par défaut : la voie actuelle reste.
@@ -187,8 +187,14 @@
 ### OPE-9 — Un statut qui change fait sérialiser la ressource cinq fois et l'analyser cinq fois avant et après sa requête
 - **Où** : `src/Evariops.Kubernetes/Operators/StatusWriter.cs:138` (`HashOf(modified)`), `:170` (`HashOf(current)`), `:178-179` (`modified`, encore), `:190-192` (`current`, encore, puis `MergePatch.Diff` qui analyse les deux), `:200` (`HashOf(written)`)
 - **Gravité** : moyenne     **Chemin** : chaud (chaque statut écrit)
-- **Preuve** : lecture (le compte), mesure des étapes : pour 1 739 B de JSON, sérialiser 3,0 µs, analyser 2,0 µs, `StatusHash` 3,7 µs, `Diff` 5,2 µs ; soit de l'ordre de 31 µs de codec par écriture. Le gain de la réutilisation
-  seule (trois sérialisations, quatre analyses) n'a pas pu être chronométré proprement (machine saturée : 36,3 contre 35,5 µs, dans le bruit) ; le calcul par étapes donne environ un tiers.
+- **Preuve** : lecture (le compte) ; mesuré, travail de codec d'un statut changé, requête exclue (meilleur de cinq exécutions pour 1 et 3 conteneurs, de deux pour 8 ; une exécution isolée peut s'inverser sous la charge)
+
+  | Conteneurs | Aujourd'hui : 5 sérialisations, 5 analyses | Tampons gardés : 3 et 4 | |
+  |--:|--:|--:|--:|
+  | 1 | 22,9 µs | 16,5 µs | −28 % |
+  | 3 | 40,1 µs | 26,5 µs | −34 % |
+  | 8 | 83,7 µs | 54,3 µs | −35 % |
+
 - **Coût actuel** : `HashOf` jette le tampon que la suite reconstruit à l'identique. En mode fusion sans membre exclu, `HashOf(current) == hash` refait en outre ce que `MergePatch.Diff` conclut lui-même (il rend `null`, et les lignes 193-197 traitent ce cas).
 - **Proposition** : sérialiser `modified` une fois dans `after` (le hacher depuis ce tampon), `current` une fois dans `before`, et ne hacher `current` que si `_excluded` n'est pas vide ou en apply. Avec OPE-8 il ne reste que des documents de statut :
   le coût ne dépend plus du spec. Garantie intacte : le 409 relit et recompare comme aujourd'hui.
@@ -248,7 +254,7 @@
 ### OPE-14 — Router un enfant vers son parent alloue le groupe de l'`apiVersion`, deux fois par événement
 - **Où** : `src/Evariops.Kubernetes/Operators/Ownership.cs:113-117` (`GroupOf`, `apiVersion![..slash]`), appelé par `ControllerUid` (`:71`) depuis `OwnedResources.cs:150,152`
 - **Gravité** : moyenne     **Chemin** : chaud (chaque événement de chaque enfant suivi par `Owns<TChild>()`, avant tout filtre)
-- **Preuve** : mesuré : 32 B et 120 ns par appel pour `apps/v1` ; comparé sur place, **0 B et 12 ns**. `OnChange` l'appelle pour l'état d'avant et celui d'après : 64 B par événement, davantage pour un groupe long (`example.com` : 96 B).
+- **Preuve** : mesuré : 32 B et 120 ns par appel pour `apps/v1` ; comparé sur place, **0 B et 12 ns**. `OnChange` l'appelle pour l'état d'avant et celui d'après : 64 B par événement, davantage pour un groupe long (`example.com` : 96 B, calcul).
 - **Coût actuel** : contredit « Watch event MODIFIED dispatched : 0 B », budget mesuré sans enfant suivi. Seul le cas voulu alloue : l'enfant a bien un parent du bon `Kind`.
 - **Proposition** :
   ```csharp
@@ -299,7 +305,7 @@
 - **Où** : `src/Evariops.Kubernetes/Operators/Reconciler.cs:356` (`_progress.Mark`), `:401` (`AddAfter`, qui lit en `WorkQueue.cs:188`), `:502-505` (`Sweep`), `:448` (`GetUtcNow` du `Record`), `WorkQueue.cs:360,394` ; dans la boucle de `Sweep`, `:512` relit l'heure **par clé**
 - **Gravité** : basse     **Chemin** : chaud
 - **Preuve** : mesuré, avec une horloge qui compte : **6 lectures** par passe de `Reconciler` (5 `GetTimestamp`, 1 `GetUtcNow`), 5 pour `EntityRuntime`. Sur cette machine virtuelle une lecture coûte 60 à 70 ns, soit 390 ns sur les 1 060 ns d'une passe (réveil compris, sans délai).
-  Sur du métal, compter 20 à 25 ns.
+  Ailleurs elle est souvent moins chère : la part, pas le compte, dépend de la machine.
 - **Proposition** : une lecture à la fin de la passe, partagée : `long now = _time.GetTimestamp(); _progress.Mark(now); … Sweep(now);`, et `GetUtcNow` sorti de la boucle de `Sweep`. Deux lectures de moins sur six, sans rien changer au sens.
 
 ### OPE-19 — Donner sa place à un Event de plus parcourt toute la mémoire de l'enregistreur, sous son verrou, à chaque nouvel Event
@@ -385,7 +391,7 @@ et le minuteur unique, pour un plafond que rien n'atteint. Le gain utile est ail
 - **`ConcurrentDictionary` de `KeyState` à côté de la file** (`Reconciler`) : deux recherches de plus (environ 50 ns) ; fusionner lierait la file, publique, au type de verdict.
 - **Verrou par `KeyState`** : presque jamais disputé (une passe par clé) ; protège les sources qui réveillent pendant la passe.
 - **`Verdict` et `ActionResult` en structs et enregistrements** : `Verdict` fait 40 B et se copie quelques fois par passe : invisible à côté d'une lecture d'horloge.
-- **Le texte du verdict formaté à chaque transition seulement** (`Speak`) : vérifié, une clé stable n'écrit ni ne formate rien.
+- **Le texte du verdict formaté à chaque transition seulement** (`Speak`) : à la lecture, une clé stable n'écrit ni ne formate rien.
 - **`MergePatch.Diff` avant l'écriture d'un statut** : c'est lui qui évite la requête et le réveil de soi-même. Seules les sérialisations autour sont de trop (OPE-9).
 - **SHA-256 pour le nom d'un Event** : un hash plus rapide changerait les noms, donc couperait les séries en cours à la mise à jour.
 - **Regroupement des Events par clé de huit champs** : hash de 137 ns, une répétition coûte 303 ns et 0 B. Se limiter à l'uid gagnerait peu et confondrait deux raisons.
@@ -396,9 +402,9 @@ et le minuteur unique, pour un plafond que rien n'atteint. Le gain utile est ail
 
 ## Non vérifié
 
-- Le gain d'OPE-9 seul n'a pas pu être séparé du bruit ; celui d'OPE-16 est un calcul ; la seconde moitié d'OPE-17 et les lignes marquées *lecture* d'OPE-24 n'ont pas de prototype.
+- Le gain d'OPE-16 est un calcul ; la seconde moitié d'OPE-17 et les lignes marquées *lecture* d'OPE-24 n'ont pas de prototype.
 - Rien n'a été mesuré à l'exécution en Native AOT (seules les tailles l'ont été) ni sous arm64, ni avec .NET 10 : tout vient de .NET 11, CoreCLR, Linux x64.
-- Les prototypes passent les tests de la file, pas la suite complète du dépôt.
+- Le prototype de file passe le test de modèle du dépôt, pas la suite complète ; les autres prototypes n'ont que les vérifications citées dans leur constat.
 
 ## Couverture
 
