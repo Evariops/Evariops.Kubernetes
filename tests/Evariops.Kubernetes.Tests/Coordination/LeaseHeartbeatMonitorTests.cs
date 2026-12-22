@@ -52,16 +52,7 @@ public sealed class LeaseHeartbeatMonitorTests : IAsyncDisposable
     {
         Assert.True(await heartbeat.BeatAsync(Ct));
         DateTimeOffset renewed = _server.Get<V1Lease>(Ns, heartbeat.Options.LeaseName)!.Spec!.RenewTime!.Value.Value;
-        await UntilAsync(() => _monitor.RenewalOf(heartbeat.Options.LeaseName) == renewed);
-    }
-
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        for (int i = 0; i < 1000 && !condition(); i++)
-        {
-            await Task.Delay(5, Ct);
-        }
-        Assert.True(condition());
+        await Wait.Until(() => _monitor.RenewalOf(heartbeat.Options.LeaseName) == renewed);
     }
 
     private async Task StartAsync()
@@ -114,7 +105,7 @@ public sealed class LeaseHeartbeatMonitorTests : IAsyncDisposable
             _server.Inject(FakeFault.LoseRequest("GET", "leases"));
         }
         _server.BreakWatches();
-        await UntilAsync(() => !_monitor.IsWatching);
+        await Wait.Until(() => !_monitor.IsWatching);
         for (int i = 0; i < 60; i++)
         {
             _time.Advance(TimeSpan.FromSeconds(10));
@@ -156,7 +147,7 @@ public sealed class LeaseHeartbeatMonitorTests : IAsyncDisposable
 
         // A bookmark is enough.
         _server.SendBookmarks();
-        await UntilAsync(() => _monitor.SilenceOf("dying") == TimeSpan.FromSeconds(75));
+        await Wait.Until(() => _monitor.SilenceOf("dying") == TimeSpan.FromSeconds(75));
         Assert.NotNull(_monitor.LastObservedAt);
     }
 

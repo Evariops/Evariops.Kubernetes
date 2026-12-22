@@ -443,7 +443,7 @@ public sealed class LeaderElectorTests : IDisposable
         {
             int before = Updates();
             _time.Advance(TimeSpan.FromSeconds(2));
-            await Eventually(() => Updates() > before, "a renewal");
+            await Wait.Until(() => Updates() > before, "a renewal");
         }
         Assert.True(leader.IsLeader);
 
@@ -521,12 +521,12 @@ public sealed class LeaderElectorTests : IDisposable
 
         Task run = leader.RunAsync(stop.Token);
         // A previous container left the label: off before this process is a candidate.
-        await Eventually(() => !Labels().ContainsKey("example.com/leader"), "the stale label taken off");
+        await Wait.Until(() => !Labels().ContainsKey("example.com/leader"), "the stale label taken off");
         Assert.Equal("x", Labels()["app"]);
 
         _time.Advance(TimeSpan.FromSeconds(16));
         await leader.WaitForLeadershipAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        await Eventually(() => Labels().GetValueOrDefault("example.com/leader") == "true", "the label on");
+        await Wait.Until(() => Labels().GetValueOrDefault("example.com/leader") == "true", "the label on");
 
         await stop.CancelAsync();
         await run.WaitAsync(TimeSpan.FromSeconds(10), Ct);
@@ -558,14 +558,5 @@ public sealed class LeaderElectorTests : IDisposable
         V1Lease lease = Stored();
         Assert.Equal(new Dictionary<string, string> { ["app.kubernetes.io/managed-by"] = "garnet-operator" }, lease.Metadata!.Labels);
         Assert.Null(lease.Metadata.Annotations);
-    }
-
-    private static async Task Eventually(Func<bool> condition, string what)
-    {
-        for (int i = 0; i < 500 && !condition(); i++)
-        {
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-        }
-        Assert.True(condition(), what);
     }
 }

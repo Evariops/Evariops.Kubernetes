@@ -142,23 +142,9 @@ public sealed class OperatorHostTests : IAsyncDisposable
         return (response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
     }
 
-    private static async Task EventuallyAsync(Func<bool> condition)
-    {
-        for (int i = 0; i < 1000 && !condition(); i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        Assert.True(condition());
-    }
-
     private async Task EventuallyAsync(string path, HttpStatusCode expected)
     {
-        for (int i = 0; i < 500 && (await GetAsync(path)).Status != expected; i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        (HttpStatusCode status, string body) = await GetAsync(path);
-        Assert.True(status == expected, $"{path}: {status}\n{body}");
+        await Wait.Until(async () => (await GetAsync(path)).Status == expected, $"{path}: {expected}");
     }
 
     [Fact]
@@ -201,7 +187,7 @@ public sealed class OperatorHostTests : IAsyncDisposable
         await EventuallyAsync("/readyz", HttpStatusCode.OK);
         IServiceProvider services = _app!.Services;
         ThingController controller = services.GetRequiredService<ThingController>();
-        await EventuallyAsync(() => controller.Passes.Contains("east/a") && controller.Passes.Contains("west/b"));
+        await Wait.Until(() => controller.Passes.Contains("east/a") && controller.Passes.Contains("west/b"));
         Assert.DoesNotContain("north/c", controller.Passes);
         Assert.Equal(2, services.GetServices<EntityRuntime<Thing>>().Distinct().Count());
         ResourceInformer<V1ConfigMap>[] informers = [.. services.GetServices<ResourceInformer<V1ConfigMap>>()];
@@ -219,11 +205,11 @@ public sealed class OperatorHostTests : IAsyncDisposable
         _server.Seed(ThingOf("shop", "a"));
         await StartAsync(_ => { }, op => op.AddController<Thing, ThingController>());
         ThingController controller = _app!.Services.GetRequiredService<ThingController>();
-        await EventuallyAsync(() => controller.Passes.Count == 1);
+        await Wait.Until(() => controller.Passes.Count == 1);
 
         _app.Services.GetRequiredService<EntityRuntime<Thing>>().Enqueue(new ResourceKey("shop", "a"));
 
-        await EventuallyAsync(() => controller.Passes.Count == 2);
+        await Wait.Until(() => controller.Passes.Count == 2);
     }
 
     [Fact]
@@ -235,21 +221,27 @@ public sealed class OperatorHostTests : IAsyncDisposable
             .Owns<V1ConfigMap>(matters: static (in ResourceChange<V1ConfigMap> change) => change.Current?.Data?.ContainsKey("matters") != false));
         ThingController controller = _app!.Services.GetRequiredService<ThingController>();
         await EventuallyAsync("/readyz", HttpStatusCode.OK);
-        await EventuallyAsync(() => controller.Passes.Count == 1);
+        await Wait.Until(() => controller.Passes.Count == 1);
         using KubernetesApi api = _server.CreateClient();
         V1ConfigMap child = ConfigMapOf("shop", "child");
         child.Metadata!.OwnerReferences = [OwnerReferences.ControllerReferenceTo(parent)];
         child = await api.CreateAsync(child, cancellationToken: Ct);
-        await EventuallyAsync(() => controller.Passes.Count == 2);
+        await Wait.Until(() => controller.Passes.Count == 2);
 
         child.Data = new Dictionary<string, string> { ["idle"] = "1" };
         child = await api.ReplaceAsync(child, cancellationToken: Ct);
-        await Task.Delay(300, Ct);
+        // Told on the runtime's own watch, after the runtime.
+        await using (ResourceInformer<V1ConfigMap> informer = _app.Services.GetRequiredService<KubernetesApi>().Informer<V1ConfigMap>())
+        {
+            string? version = child.Metadata!.ResourceVersion;
+            await Wait.Until(() => informer.TryGet("shop", "child", out V1ConfigMap? told) && told.Metadata!.ResourceVersion == version);
+        }
+        Assert.Equal(0, _app.Services.GetRequiredService<EntityRuntime<Thing>>().Queue.Depth);
         Assert.Equal(2, controller.Passes.Count);
 
         child.Data = new Dictionary<string, string> { ["matters"] = "1" };
         await api.ReplaceAsync(child, cancellationToken: Ct);
-        await EventuallyAsync(() => controller.Passes.Count == 3);
+        await Wait.Until(() => controller.Passes.Count == 3);
     }
 
     // It stopped the whole operator, for a CRD the cluster may well not have.
@@ -259,7 +251,7 @@ public sealed class OperatorHostTests : IAsyncDisposable
         await StartAsync(_ => { }, op => op.AddInformer<Thing>(new InformerOptions { Optional = true }));
 
         await EventuallyAsync("/readyz", HttpStatusCode.OK);
-        await EventuallyAsync(() => GetAsync("/readyz").GetAwaiter().GetResult().Body.Contains("thing-informer: Degraded", StringComparison.Ordinal));
+        await Wait.Until(() => GetAsync("/readyz").GetAwaiter().GetResult().Body.Contains("thing-informer: Degraded", StringComparison.Ordinal));
         await Task.Delay(200, Ct);
         Assert.False(_app!.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested);
         Assert.Equal(HttpStatusCode.OK, (await GetAsync("/readyz")).Status);
@@ -290,11 +282,7 @@ public sealed class OperatorHostTests : IAsyncDisposable
         await sweeper.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
         await EventuallyAsync("/readyz", HttpStatusCode.ServiceUnavailable);
         CancellationToken stopping = _app.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
-        for (int i = 0; i < 500 && !stopping.IsCancellationRequested; i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        Assert.True(stopping.IsCancellationRequested);
+        await Wait.Until(() => stopping.IsCancellationRequested);
         Assert.Equal(3, _app.Services.GetRequiredService<OperatorState>().ExitCode);
         // What acted has stopped: the rest of the process has the host's own time to stop.
         await Task.Delay(400, Ct);
@@ -340,10 +328,7 @@ public sealed class OperatorHostTests : IAsyncDisposable
         Task<(HttpStatusCode Status, string Body)> asked = GetAsync("/long");
         Task<(HttpStatusCode Status, string Body)> deaf = GetAsync("/deaf");
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        for (int i = 0; i < 500 && state.LeaderRequests < 2; i++)
-        {
-            await Task.Delay(10, Ct);
-        }
+        await Wait.Until(() => state.LeaderRequests == 2);
 
         leadership.Revoke();
 
@@ -372,12 +357,12 @@ public sealed class OperatorHostTests : IAsyncDisposable
         Assert.Equal("pod-a", _server.Get<V1Lease>("ops", "things-leader")!.Spec!.HolderIdentity);
 
         Task stop = _app.StopAsync(Ct);
-        await Task.Delay(1000, Ct);
-        // It still works: the lease is renewed for it.
+        // It still works: the lease is renewed for it, more than once.
+        int Renewals() => _server.Writes.Count(w => w is { Resource: "leases", Verb: "update" });
+        int before = Renewals();
+        await Wait.Until(() => Renewals() >= before + 3, "renewed while the part stops");
         Assert.False(stop.IsCompleted);
-        V1LeaseSpec held = _server.Get<V1Lease>("ops", "things-leader")!.Spec!;
-        Assert.Equal("pod-a", held.HolderIdentity);
-        Assert.True(DateTimeOffset.UtcNow - held.RenewTime!.Value.Value < TimeSpan.FromMilliseconds(900), "renewed while the part stops");
+        Assert.Equal("pod-a", _server.Get<V1Lease>("ops", "things-leader")!.Spec!.HolderIdentity);
 
         stubborn.Release.SetResult();
         await stop.WaitAsync(TimeSpan.FromSeconds(10), Ct);
@@ -447,10 +432,7 @@ public sealed class OperatorHostTests : IAsyncDisposable
         // Not registered: served only once the installer has applied its generated CRD.
         await StartAsync(_ => { }, op => op.AddController<Thing, ThingController>(), o => o.InstallCrds(CustomResourceDefinitions.All()));
         using KubernetesApi api = _server.CreateClient();
-        for (int i = 0; i < 500 && _server.Writes.All(w => w.Resource != "customresourcedefinitions"); i++)
-        {
-            await Task.Delay(10, Ct);
-        }
+        await Wait.Until(() => _server.Writes.Any(w => w.Resource == "customresourcedefinitions"));
         await api.CreateAsync(new Thing { Metadata = new V1ObjectMeta { Name = "b", Namespace = "shop" } }, cancellationToken: Ct);
 
         Assert.Equal("b", await _app!.Services.GetRequiredService<ThingController>().Reconciled.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct));

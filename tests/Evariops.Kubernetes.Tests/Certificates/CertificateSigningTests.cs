@@ -258,10 +258,7 @@ public sealed class CertificateSigningTests : IDisposable
         using (var restarted = new CertificateRequester(_api, options))
         {
             Task run = restarted.RunAsync(stop.Token);
-            for (int i = 0; i < 200 && restarted.Current is null; i++)
-            {
-                await Task.Delay(10, Ct);
-            }
+            await Wait.Until(() => restarted.Current is not null);
             Assert.Equal("CN=agent-node-1", restarted.Current!.Subject);
             Assert.True(restarted.Current.HasPrivateKey);
         }

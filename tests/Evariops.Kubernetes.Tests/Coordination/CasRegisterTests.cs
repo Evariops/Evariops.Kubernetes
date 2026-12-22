@@ -380,20 +380,11 @@ public sealed class LeaseHeartbeatTests : IDisposable
         Assert.NotNull(monitor.RenewalOf("heartbeat-n1"));
 
         await n1.BeatAsync(Ct);
-        await Eventually(() => monitor.Vouches("heartbeat-n1", TimeSpan.FromMinutes(1)), "a renewal seen");
+        await Wait.Until(() => monitor.Vouches("heartbeat-n1", TimeSpan.FromMinutes(1)), "a renewal seen");
         Assert.False(monitor.Vouches("heartbeat-n1", TimeSpan.FromTicks(-1)));
         Assert.Equal(_server.Get<V1Lease>(Ns, "heartbeat-n1")!.Spec!.RenewTime!.Value.Value, monitor.RenewalOf("heartbeat-n1"));
 
         await _api.DeleteAsync<V1Lease>(Ns, "heartbeat-n1", cancellationToken: Ct);
-        await Eventually(() => monitor.SilenceOf("heartbeat-n1") is null && monitor.RenewalOf("heartbeat-n1") is null, "the lease forgotten");
-    }
-
-    private static async Task Eventually(Func<bool> condition, string what)
-    {
-        for (int i = 0; i < 500 && !condition(); i++)
-        {
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-        }
-        Assert.True(condition(), what);
+        await Wait.Until(() => monitor.SilenceOf("heartbeat-n1") is null && monitor.RenewalOf("heartbeat-n1") is null, "the lease forgotten");
     }
 }

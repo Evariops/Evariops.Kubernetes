@@ -8,15 +8,6 @@ public sealed class DrainTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static async Task WaitUntil(Func<bool> condition)
-    {
-        for (int i = 0; i < 500 && !condition(); i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        Assert.True(condition());
-    }
-
     [Fact]
     public async Task The_drain_waits_for_the_requests_in_flight_and_refuses_the_new_ones()
     {
@@ -27,7 +18,7 @@ public sealed class DrainTests
         Assert.False(coordinator.IsDraining);
 
         Task<DrainResult> drain = coordinator.DrainAsync(Ct);
-        await WaitUntil(() => coordinator.IsRefusing);
+        await Wait.Until(() => coordinator.IsRefusing);
         Assert.True(coordinator.IsDraining);
         using (DrainTicket late = coordinator.Enter())
         {
@@ -61,7 +52,7 @@ public sealed class DrainTests
         Assert.False(coordinator.Abandoned.IsCancellationRequested);
 
         time.Advance(TimeSpan.FromSeconds(0.1));
-        await WaitUntil(() => coordinator.IsRefusing);
+        await Wait.Until(() => coordinator.IsRefusing);
         Assert.True(coordinator.Abandoned.IsCancellationRequested);
         using (DrainTicket after = coordinator.Enter())
         {
@@ -81,7 +72,7 @@ public sealed class DrainTests
         DrainTicket stuck = coordinator.Enter();
 
         Task<DrainResult> drain = coordinator.DrainAsync(Ct);
-        await WaitUntil(() => time.ArmedTimers > 0);
+        await Wait.Until(() => time.ArmedTimers > 0);
         time.Advance(TimeSpan.FromSeconds(19));
         await Task.Delay(20, Ct);
         Assert.False(drain.IsCompleted);

@@ -383,21 +383,12 @@ public sealed class EntityRuntimeTests : IAsyncDisposable
         });
         await _admin.CreateAsync(Gadget.Of(Ns, "a"), cancellationToken: Ct);
         Task run = runtime.RunAsync(Ct);
-        await Task.Delay(100, Ct);
+        await Wait.Until(() => runtime.Queue.Depth == 1, "the queue of a follower is warm");
         Assert.Empty(controller.Calls);
 
         leadership.Grant();
-        await Eventually(() => controller.Calls.Count == 1, "reconciled once leading");
+        await Wait.Until(() => controller.Calls.Count == 1, "reconciled once leading");
         leadership.Revoke();
         await run.WaitAsync(TimeSpan.FromSeconds(10), Ct);
-    }
-
-    private static async Task Eventually(Func<bool> condition, string what)
-    {
-        for (int i = 0; i < 500 && !condition(); i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        Assert.True(condition(), what);
     }
 }

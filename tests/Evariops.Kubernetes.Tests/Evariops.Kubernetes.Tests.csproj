@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
   </ItemGroup>
 
   <ItemGroup>
@@ -21,6 +22,10 @@
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Evariops.Kubernetes.SourceGeneration\Evariops.Kubernetes.SourceGeneration.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Wait.cs" Link="Shared\Wait.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -327,11 +327,7 @@ public sealed class MountedSecretTests : IDisposable
 
         volume.Write(Entries(("password", "two")));
 
-        for (int i = 0; i < 500 && mounted.Current.GetString("password") != "two"; i++)
-        {
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-        }
-        Assert.Equal("two", mounted.Current.GetString("password"));
+        await Wait.Until(() => mounted.Current.GetString("password") == "two");
     }
 
     [Fact]

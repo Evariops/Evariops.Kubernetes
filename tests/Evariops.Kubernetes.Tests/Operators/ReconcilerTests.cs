@@ -235,7 +235,8 @@ public sealed class ReconcilerTests
     public async Task A_standby_keeps_its_keys_and_runs_them_when_it_leads()
     {
         var leadership = new FakeLeadership();
-        var pusher = new Pusher(new ReconcilerOptions { Leadership = leadership, DampingBurst = 0 });
+        var asked = new CountedLeadership(leadership);
+        var pusher = new Pusher(new ReconcilerOptions { Leadership = asked, DampingBurst = 0 });
         pusher.Wanted["a"] = 1;
         pusher.Wanted["b"] = 2;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
@@ -243,15 +244,12 @@ public sealed class ReconcilerTests
 
         pusher.Requeue("a", EdgeCause.Changed);
         pusher.Requeue("b", EdgeCause.Changed);
-        await Task.Delay(100, Ct);
+        await Wait.Until(() => asked.Waits > 0, "a worker waits for the leadership");
         Assert.Empty(pusher.Acted);
         Assert.Equal(2, pusher.Queue.Depth);
 
         leadership.Grant();
-        for (int i = 0; i < 200 && pusher.Acted.Count < 2; i++)
-        {
-            await Task.Delay(10, Ct);
-        }
+        await Wait.Until(() => pusher.Acted.Count == 2);
         Assert.Equal(["a", "b"], pusher.Acted.Order());
         await stop.CancelAsync();
         await run;
@@ -273,14 +271,14 @@ public sealed class ReconcilerTests
 
         leadership.Revoke();
 
-        await UntilAsync(() => pusher.Queue is { InFlight: 0, Depth: 1 });
+        await Wait.Until(() => pusher.Queue is { InFlight: 0, Depth: 1 });
         Assert.Equal(PassNote.LeadershipLost, Assert.Single(pusher.GetTrace("a")).Note);
         Assert.Empty(pusher.Acted);
 
         // The same reconciler under the next leadership: a fresh token, and the key it kept.
         pusher.Hanging = null;
         leadership.Grant();
-        await UntilAsync(() => !pusher.Published.IsEmpty);
+        await Wait.Until(() => !pusher.Published.IsEmpty);
         Assert.Equal(["a"], pusher.Acted);
         await stop.CancelAsync();
         await run;
@@ -305,10 +303,10 @@ public sealed class ReconcilerTests
         Task run = pusher.RunAsync(stop.Token);
         pusher.Requeue("a", EdgeCause.Changed);
         await hanging.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        await UntilAsync(() => pusher.GetTrace("a").Count > 0);
+        await Wait.Until(() => pusher.GetTrace("a").Count > 0);
         pusher.Hanging = null;
 
-        await UntilAsync(() => !pusher.Published.IsEmpty);
+        await Wait.Until(() => !pusher.Published.IsEmpty);
 
         VerdictTraceEntry<Push, Blocker> first = pusher.GetTrace("a")[0];
         Assert.Equal(PassNote.Failed, first.Note);
@@ -341,7 +339,7 @@ public sealed class ReconcilerTests
         Task run = pusher.RunAsync(stop.Token);
         Task electing = elector.RunAsync(stop.Token);
         pusher.Requeue("a", EdgeCause.Changed);
-        await UntilAsync(() => !pusher.Published.IsEmpty);
+        await Wait.Until(() => !pusher.Published.IsEmpty);
 
         await api.DeleteAsync<V1Lease>("ops", "tests", cancellationToken: Ct);
         await Assert.ThrowsAsync<LeadershipLostException>(() => electing.WaitAsync(TimeSpan.FromSeconds(10), Ct));
@@ -376,16 +374,6 @@ public sealed class ReconcilerTests
         {
             Interlocked.Increment(ref _waits);
             return inner.WaitForLeadershipAsync(cancellationToken);
-        }
-    }
-
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        long deadline = Environment.TickCount64 + 10_000;
-        while (!condition())
-        {
-            Assert.True(Environment.TickCount64 < deadline, "the condition never held");
-            await Task.Delay(5, Ct);
         }
     }
 

@@ -170,12 +170,5 @@ public sealed class WatchTests : IDisposable
         Assert.True(refused.IsInvalid);
     }
 
-    private async Task WaitForWatches(int count)
-    {
-        for (int i = 0; i < 500 && _server.ActiveWatches != count; i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        Assert.Equal(count, _server.ActiveWatches);
-    }
+    private Task WaitForWatches(int count) => Wait.Until(() => _server.ActiveWatches == count);
 }

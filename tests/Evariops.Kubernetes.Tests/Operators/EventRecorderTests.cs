@@ -44,15 +44,6 @@ public sealed partial class EventRecorderTests : IDisposable
 
     private int Writes(string verb) => _server.Writes.Count(w => w.Resource == "events" && w.Verb == verb);
 
-    private static async Task Eventually(Func<bool> condition, string what)
-    {
-        for (int i = 0; i < 500 && !condition(); i++)
-        {
-            await Task.Delay(10, Ct);
-        }
-        Assert.True(condition(), what);
-    }
-
     [GeneratedRegex("^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$")]
     private static partial Regex DnsSubdomain();
 
@@ -215,15 +206,15 @@ public sealed partial class EventRecorderTests : IDisposable
         Task run = recorder.RunAsync(stop.Token);
 
         recorder.Normal(gadget, "Scaled", "3 replicas");
-        await Eventually(() => Writes("create") == 1, "the Event created");
+        await Wait.Until(() => Writes("create") == 1, "the Event created");
         recorder.Normal(gadget, "Scaled", "3 replicas");
-        await Eventually(() => _time.ArmedTimers > 0, "the repeat deferred");
+        await Wait.Until(() => _time.ArmedTimers > 0, "the repeat deferred");
         _time.Advance(TimeSpan.FromSeconds(29));
         recorder.Normal(gadget, "Scaled", "3 replicas");
         Assert.Equal(0, Writes("patch"));
 
         _time.Advance(TimeSpan.FromSeconds(1));
-        await Eventually(() => Writes("patch") == 1, "the series written once its interval is over");
+        await Wait.Until(() => Writes("patch") == 1, "the series written once its interval is over");
         Assert.Equal(3, Assert.Single(await EventsAsync()).Series!.Count);
 
         recorder.Normal(gadget, "Scaled", "3 replicas");
@@ -245,12 +236,12 @@ public sealed partial class EventRecorderTests : IDisposable
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         Task run = recorder.RunAsync(stop.Token);
 
-        await Eventually(() => Writes("create") == 1 && _time.ArmedTimers > 0, "one written, the next waiting for a token");
+        await Wait.Until(() => Writes("create") == 1 && _time.ArmedTimers > 0, "one written, the next waiting for a token");
         Assert.Equal(1, Writes("create"));
         _time.Advance(TimeSpan.FromSeconds(1));
-        await Eventually(() => Writes("create") == 2 && _time.ArmedTimers > 0, "the second a second later");
+        await Wait.Until(() => Writes("create") == 2 && _time.ArmedTimers > 0, "the second a second later");
         _time.Advance(TimeSpan.FromSeconds(1));
-        await Eventually(() => Writes("create") == 3, "the third a second later");
+        await Wait.Until(() => Writes("create") == 3, "the third a second later");
 
         await stop.CancelAsync();
         await run;

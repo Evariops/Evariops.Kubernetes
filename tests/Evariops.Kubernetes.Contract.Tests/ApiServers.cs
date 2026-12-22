@@ -139,6 +139,9 @@ public sealed class RealServer : IAsyncDisposable
     /// <summary>Lets a frozen kube-apiserver go on (SIGCONT).</summary>
     public Task ThawAsync() => SignalAsync("CONT");
 
+    /// <summary>Ends the kube-apiserver at once (SIGKILL), its connections with it; <see cref="RestartApiServerAsync"/> starts it again.</summary>
+    public Task KillAsync() => SignalAsync("KILL");
+
     /// <summary>Stops the kube-apiserver and starts it again on the same etcd, then waits until it is ready.</summary>
     public Task RestartApiServerAsync() => RunAsync(Path.Combine(_root, "tools", "apiserver", "restart-apiserver.sh"), _work);
 
