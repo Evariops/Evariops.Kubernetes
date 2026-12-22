@@ -119,7 +119,8 @@ and `CustomResourceDefinitions.All()` (namespace `Evariops.Kubernetes.Generated`
 `<summary>` comments (set `GenerateDocumentationFile`) and the attributes of `Evariops.Kubernetes.Manifests`: `Length`,
 `Range`, `Pattern`, `CelRule`, `Immutable`, `ImmutablePresence`, `ListMap`, `PreserveUnknownFields`, `PrinterColumn`,
 `ShortNames`, `Categories`, `StorageVersion`, `DeprecatedVersion`, `ExcludeFromStatusHash`. A shape the generator cannot
-express is an error, never a guess. `[NotOwned]` marks a resource you read but whose CRD is someone else's (Argo CD's
+express is an error, never a guess. An initializer is the member's default in the schema, a `0` or a `false` too; an empty
+string is not. A resource without a status derives from `CustomResource<TSpec>`. `[NotOwned]` marks a resource you read but whose CRD is someone else's (Argo CD's
 `Application`, say): no CRD is generated for it.
 
 ## An operator, per entity

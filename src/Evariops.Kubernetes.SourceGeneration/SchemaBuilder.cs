@@ -127,6 +127,7 @@ internal sealed class SchemaBuilder
         {
             schema.Set("default", value);
         }
+        Nulls(property, schema);
         List<object> rules = CelRules(property);
         if (rules.Count > 0)
         {
@@ -135,6 +136,30 @@ internal sealed class SchemaBuilder
             schema.Set("x-kubernetes-validations", existing);
         }
         return schema;
+    }
+
+    /// <summary>
+    /// A member that may be null: left out of the JSON it is optional; written as <c>null</c>, on purpose, it is nullable
+    /// in the schema; without either word, the API server refuses the object.
+    /// </summary>
+    private void Nulls(IPropertySymbol property, JsonObject schema)
+    {
+        bool nullable = property.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            || (property.Type.IsReferenceType && property.NullableAnnotation == NullableAnnotation.Annotated);
+        // Without a type, the schema takes a null as it takes anything.
+        if (!nullable || (schema.Get("type") is null && schema.Get("x-kubernetes-int-or-string") is null))
+        {
+            return;
+        }
+        switch (IgnoreCondition(property))
+        {
+            case 0: // Never
+                schema.Set("nullable", true);
+                break;
+            case null when !IsRequired(property):
+                Report(Diagnostics.NullWritten, property, property.Name, Display(property.ContainingType));
+                break;
+        }
     }
 
     /// <summary>The schema of a type, where a member uses it.</summary>
@@ -264,6 +289,7 @@ internal sealed class SchemaBuilder
     {
         if (!WrittenAsNames(type, member))
         {
+            Report(Diagnostics.EnumAsNumber, member ?? (ISymbol)type, type.Name);
             return new JsonObject().Set("type", "integer").Set("format", "int32");
         }
         var names = new List<object>();
@@ -366,21 +392,24 @@ internal sealed class SchemaBuilder
     private static int Order(IPropertySymbol property)
         => Attribute(property, Serialization + "JsonPropertyOrderAttribute")?.ConstructorArguments.FirstOrDefault().Value is int order ? order : 0;
 
-    private static bool IgnoredAlways(IPropertySymbol property)
+    private static bool IgnoredAlways(IPropertySymbol property) => IgnoreCondition(property) == 1;
+
+    /// <summary>The JsonIgnoreCondition of a member, <c>Always</c> (1) when the attribute gives none; null without the attribute.</summary>
+    private static int? IgnoreCondition(IPropertySymbol property)
     {
         AttributeData? ignore = Attribute(property, Serialization + "JsonIgnoreAttribute");
         if (ignore is null)
         {
-            return false;
+            return null;
         }
         foreach (KeyValuePair<string, TypedConstant> argument in ignore.NamedArguments)
         {
             if (argument.Key == "Condition" && argument.Value.Value is int condition)
             {
-                return condition == 1; // JsonIgnoreCondition.Always
+                return condition;
             }
         }
-        return true;
+        return 1;
     }
 
     /// <summary>The member's JSON name: [JsonPropertyName], else the naming policy of its type, of its assembly, or its own.</summary>
@@ -494,7 +523,11 @@ internal sealed class SchemaBuilder
     private static PropertyDeclarationSyntax? Declaration(IPropertySymbol property)
         => property.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<PropertyDeclarationSyntax>().FirstOrDefault();
 
-    /// <summary>A constant initializer of a scalar, unless it is the type's own default, or a time.</summary>
+    /// <summary>
+    /// A constant initializer of a scalar, unless it is a time, or an empty string: that one is how a model avoids a null,
+    /// not a value it asks for. A zero or a <c>false</c> written out is one: it tells the member that has it from the one
+    /// that has none.
+    /// </summary>
     private object? DefaultValue(IPropertySymbol property, JsonObject schema)
     {
         if (schema.Get("type") is not ("string" or "integer" or "number" or "boolean") || schema.Get("format") is "date-time" or "date")
@@ -511,8 +544,7 @@ internal sealed class SchemaBuilder
             : property.Type;
         if (type.TypeKind == TypeKind.Enum)
         {
-            if (model.GetSymbolInfo(value).Symbol is IFieldSymbol { HasConstantValue: true } field
-                && !IsZero(field.ConstantValue))
+            if (model.GetSymbolInfo(value).Symbol is IFieldSymbol { HasConstantValue: true } field)
             {
                 return schema.Get("type") as string == "string" ? EnumName(field) : System.Convert.ToInt64(field.ConstantValue, CultureInfo.InvariantCulture);
             }
@@ -526,15 +558,12 @@ internal sealed class SchemaBuilder
         return constant.Value switch
         {
             string text => text.Length == 0 ? null : text,
-            bool flag => flag ? true : null,
+            bool flag => flag,
             char c => c == '\0' ? null : c.ToString(),
-            float or double or decimal => System.Convert.ToDouble(constant.Value, CultureInfo.InvariantCulture) is var d && d != 0 ? d : null,
-            _ => IsZero(constant.Value) ? null : System.Convert.ToInt64(constant.Value, CultureInfo.InvariantCulture),
+            float or double or decimal => System.Convert.ToDouble(constant.Value, CultureInfo.InvariantCulture),
+            _ => System.Convert.ToInt64(constant.Value, CultureInfo.InvariantCulture),
         };
     }
-
-    private static bool IsZero(object? value)
-        => value is not null && System.Convert.ToDecimal(value, CultureInfo.InvariantCulture) == 0;
 
     // ---- Facets and rules. ----
 

@@ -25,13 +25,17 @@ public sealed class CustomResourceAnalyzer : DiagnosticAnalyzer
     private static void Analyze(SymbolAnalysisContext context)
     {
         var type = (INamedTypeSymbol)context.Symbol;
-        if (type.BaseType is not { } baseType || !KubernetesResourceGenerator.IsCustomResource(baseType))
+        // The base with a status derives from the one without: it is no resource of its own.
+        if (type.BaseType is not { } baseType || !KubernetesResourceGenerator.IsCustomResource(baseType) || KubernetesResourceGenerator.IsCustomResource(type))
         {
             return;
         }
         Location location = type.Locations.Length > 0 ? type.Locations[0] : Location.None;
         Check(context, baseType.TypeArguments[0], "spec", type, location);
-        Check(context, baseType.TypeArguments[1], "status", type, location);
+        if (baseType.Arity == 2)
+        {
+            Check(context, baseType.TypeArguments[1], "status", type, location);
+        }
     }
 
     private static void Check(SymbolAnalysisContext context, ITypeSymbol argument, string role, INamedTypeSymbol resource, Location location)

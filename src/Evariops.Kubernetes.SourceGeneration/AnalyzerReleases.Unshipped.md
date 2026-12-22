@@ -12,6 +12,8 @@ EVKUBE104 | Evariops.Kubernetes.Schema | Error | A validation attribute does not
 EVKUBE105 | Evariops.Kubernetes.Schema | Warning | A type is kept without a schema
 EVKUBE106 | Evariops.Kubernetes.Schema | Error | The versions of a CRD disagree
 EVKUBE107 | Evariops.Kubernetes.Schema | Error | The naming policy is not supported
+EVKUBE108 | Evariops.Kubernetes.Schema | Warning | An enum is written as a number
+EVKUBE109 | Evariops.Kubernetes.Schema | Warning | A member without a value is written as null
 EVKUBE199 | Evariops.Kubernetes.Schema | Error | The CRD generator failed
 EVKUBE201 | Evariops.Kubernetes.Operators | Warning | Decide is not a function of its observation
 EVKUBE202 | Evariops.Kubernetes.Operators | Warning | A switch on an action or a blocker does not name each one

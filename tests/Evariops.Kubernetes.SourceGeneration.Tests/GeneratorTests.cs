@@ -43,6 +43,21 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void A_resource_without_a_status_has_no_status_subresource()
+    {
+        const string Declaration = "public sealed partial class Thing : CustomResource<Spec>;";
+        var (diagnostics, sources, output) = GeneratorHarness.Run(GeneratorHarness.Codecs, Resource("""Group = "a.example.com", Version = "v1", Plural = "things" """, Declaration));
+        Assert.Empty(diagnostics);
+        Assert.Empty(GeneratorHarness.Problems(output));
+        Assert.Contains("global::Evariops.Kubernetes.ResourceSubresources.None", Assert.Single(sources).SourceText.ToString(), StringComparison.Ordinal);
+
+        var (refused, none, _) = GeneratorHarness.Run(GeneratorHarness.Codecs,
+            Resource("""Group = "a.example.com", Version = "v1", Plural = "things", Subresources = ResourceSubresources.Status""", Declaration));
+        Assert.Equal(["EVKUBE004"], Ids(refused));
+        Assert.Empty(none);
+    }
+
+    [Fact]
     public void A_resource_in_the_global_namespace_compiles()
     {
         var (diagnostics, sources, output) = GeneratorHarness.Run(GeneratorHarness.Codecs, """

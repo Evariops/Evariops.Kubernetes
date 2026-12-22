@@ -17,7 +17,7 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor NotCustomResource = new(
         "EVKUBE002",
         "A Kubernetes resource derives from CustomResource<TSpec, TStatus>",
-        "The class '{0}' must derive from CustomResource<TSpec, TStatus>, whose codec the generated code calls",
+        "The class '{0}' must derive from CustomResource<TSpec, TStatus>, or from CustomResource<TSpec> without a status, whose codec the generated code calls",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor UnsupportedShape = new(

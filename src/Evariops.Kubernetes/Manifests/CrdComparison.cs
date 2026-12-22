@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using Evariops.Formats.SimdJson;
 using Evariops.Kubernetes.Internal;
 using Evariops.Kubernetes.Models;
@@ -69,9 +70,11 @@ public static class CrdComparison
 
     /// <summary>
     /// The changes from <paramref name="before"/> to <paramref name="after"/> that break what was valid under
-    /// <paramref name="before"/>: a served version gone, a member removed (its values would be pruned), a type changed, a
-    /// member newly required, an enum or a bound narrowed, a new pattern or rule, the names or the scope changed. A
-    /// change that only widens is not listed.
+    /// <paramref name="before"/>: a served version or a subresource gone, a member removed (its values would be pruned), a
+    /// type changed, a member newly required without a default, an enum or a bound narrowed, a new pattern, format or rule,
+    /// a default gone or changed (an object that leaves the member out then means something else), another way to merge a
+    /// list, the names or the scope changed. A change that only widens is not listed. <c>anyOf</c>, <c>oneOf</c>,
+    /// <c>allOf</c> and <c>not</c> are listed when they change, whichever way.
     /// </summary>
     /// <param name="before">The CRD in the cluster, or the last released.</param>
     /// <param name="after">The new one.</param>
@@ -108,6 +111,15 @@ public static class CrdComparison
                 changes.Add(new ManifestDifference(path, "served", next is null ? null : "not served", "a version clients use is no longer served"));
                 continue;
             }
+            if ((version.Subresources?.Status is null) != (next.Subresources?.Status is null))
+            {
+                changes.Add(new ManifestDifference(path + ".subresources.status", version.Subresources?.Status is null ? null : "served", next.Subresources?.Status is null ? null : "served",
+                    "the status is no longer written where its writers write it"));
+            }
+            if (version.Subresources?.Scale is not null && next.Subresources?.Scale is null)
+            {
+                changes.Add(new ManifestDifference(path + ".subresources.scale", "served", null, "the resource can no longer be scaled"));
+            }
             Schema(version.Schema?.OpenAPIV3Schema, next.Schema?.OpenAPIV3Schema, path + ".schema.openAPIV3Schema", changes);
         }
         return changes;
@@ -128,10 +140,41 @@ public static class CrdComparison
         {
             changes.Add(new ManifestDifference(path + ".x-kubernetes-preserve-unknown-fields", "true", "false", "unknown members are now pruned"));
         }
-        if (before.Type is { } type && after.Type != type)
+        if (before.Type != after.Type && !Widens(before, after))
         {
-            changes.Add(new ManifestDifference(path + ".type", type, after.Type, "the type changed"));
+            changes.Add(new ManifestDifference(path + ".type", before.Type, after.Type, before.Type is null ? "a type now limits the values" : "the type changed"));
             return;
+        }
+        if (before.Nullable == true && after.Nullable != true)
+        {
+            changes.Add(new ManifestDifference(path + ".nullable", "true", "false", "a null already stored is refused"));
+        }
+        if (after.Format is { } format && format != before.Format && (before.Format, format) is not ("int32", "int64") and not ("float", "double"))
+        {
+            changes.Add(new ManifestDifference(path + ".format", before.Format, format, "a new format may refuse values already stored"));
+        }
+        if (before.Default is { } given && !Same(given, after.Default))
+        {
+            changes.Add(new ManifestDifference(path + ".default", Shown(given.ToString()), after.Default is null ? null : Shown(after.Default.ToString()),
+                "an object that leaves the member out means something else"));
+        }
+        if ((before.XKubernetesListType ?? "atomic") != (after.XKubernetesListType ?? "atomic"))
+        {
+            changes.Add(new ManifestDifference(path + ".x-kubernetes-list-type", before.XKubernetesListType, after.XKubernetesListType,
+                after.XKubernetesListType is "map" or "set" ? "the list merges otherwise, and items already stored twice are refused" : "the list merges otherwise"));
+        }
+        else if (after.XKubernetesListType == "map" && !SameKeys(before.XKubernetesListMapKeys, after.XKubernetesListMapKeys))
+        {
+            changes.Add(new ManifestDifference(path + ".x-kubernetes-list-map-keys", string.Join(", ", before.XKubernetesListMapKeys ?? []),
+                string.Join(", ", after.XKubernetesListMapKeys ?? []), "the items of the list have another key"));
+        }
+        if ((before.XKubernetesMapType ?? "granular") != (after.XKubernetesMapType ?? "granular"))
+        {
+            changes.Add(new ManifestDifference(path + ".x-kubernetes-map-type", before.XKubernetesMapType, after.XKubernetesMapType, "the object merges otherwise"));
+        }
+        if (after.XKubernetesEmbeddedResource == true && before.XKubernetesEmbeddedResource != true)
+        {
+            changes.Add(new ManifestDifference(path + ".x-kubernetes-embedded-resource", null, "true", "the value must now be a resource, with its apiVersion and kind"));
         }
         Tighter(path + ".maximum", before.Maximum, after.Maximum, lower: true, changes);
         Tighter(path + ".minimum", before.Minimum, after.Minimum, lower: false, changes);
@@ -140,6 +183,31 @@ public static class CrdComparison
         Tighter(path + ".maxItems", before.MaxItems, after.MaxItems, lower: true, changes);
         Tighter(path + ".minItems", before.MinItems, after.MinItems, lower: false, changes);
         Tighter(path + ".maxProperties", before.MaxProperties, after.MaxProperties, lower: true, changes);
+        Tighter(path + ".minProperties", before.MinProperties, after.MinProperties, lower: false, changes);
+        if (after.ExclusiveMaximum == true && before.ExclusiveMaximum != true && after.Maximum is { } top && top == before.Maximum)
+        {
+            changes.Add(new ManifestDifference(path + ".exclusiveMaximum", null, "true", "the bound itself is now refused"));
+        }
+        if (after.ExclusiveMinimum == true && before.ExclusiveMinimum != true && after.Minimum is { } bottom && bottom == before.Minimum)
+        {
+            changes.Add(new ManifestDifference(path + ".exclusiveMinimum", null, "true", "the bound itself is now refused"));
+        }
+        if (after.MultipleOf is { } factor && !(before.MultipleOf is { } multiple && multiple % factor == 0))
+        {
+            changes.Add(new ManifestDifference(path + ".multipleOf", before.MultipleOf?.ToString(CultureInfo.InvariantCulture), factor.ToString(CultureInfo.InvariantCulture),
+                "values already stored may not be multiples"));
+        }
+        if (after.UniqueItems == true && before.UniqueItems != true)
+        {
+            changes.Add(new ManifestDifference(path + ".uniqueItems", null, "true", "items already stored twice are refused"));
+        }
+        if (after.XKubernetesIntOrString != true || before.XKubernetesIntOrString == true)
+        {
+            Alternatives(path + ".anyOf", before.AnyOf, after.AnyOf, changes);
+        }
+        Alternatives(path + ".oneOf", before.OneOf, after.OneOf, changes);
+        Alternatives(path + ".allOf", before.AllOf, after.AllOf, changes);
+        Alternatives(path + ".not", before.Not is null ? null : [before.Not], after.Not is null ? null : [after.Not], changes);
         if (after.Pattern is { } pattern && pattern != before.Pattern)
         {
             changes.Add(new ManifestDifference(path + ".pattern", before.Pattern, pattern, "a new pattern may refuse values already stored"));
@@ -160,7 +228,9 @@ public static class CrdComparison
         }
         foreach (string required in after.Required ?? [])
         {
-            if (before.Required?.Contains(required) != true)
+            // With a default, an object that leaves the member out is given it before it is checked.
+            if (before.Required?.Contains(required) != true
+                && !(after.Properties is { } members && members.TryGetValue(required, out V1JSONSchemaProps? member) && member.Default is not null))
             {
                 changes.Add(new ManifestDifference(path + ".required", null, required, "a member is newly required"));
             }
@@ -190,6 +260,10 @@ public static class CrdComparison
             Schema(property.Value, next, path + ".properties." + property.Key, changes);
         }
         Schema(before.Items is { } items ? Of(items) : null, after.Items is { } nextItems ? Of(nextItems) : null, path + ".items", changes);
+        if (before.AdditionalProperties is { } any && any.ToString() == "true" && after.AdditionalProperties?.ToString() != "true" && after.XKubernetesPreserveUnknownFields != true)
+        {
+            changes.Add(new ManifestDifference(path + ".additionalProperties", "true", after.AdditionalProperties is null ? null : "a schema", "the values of the map are now checked, or pruned"));
+        }
         Schema(before.AdditionalProperties is { } map ? Of(map) : null, after.AdditionalProperties is { } nextMap ? Of(nextMap) : null, path + ".additionalProperties", changes);
     }
 
@@ -203,6 +277,38 @@ public static class CrdComparison
         catch (SimdJsonException)
         {
             return null;
+        }
+    }
+
+    /// <summary>Whether another type accepts all the first one did.</summary>
+    private static bool Widens(V1JSONSchemaProps before, V1JSONSchemaProps after)
+        => after.Type is null
+            ? after.XKubernetesPreserveUnknownFields == true || (after.XKubernetesIntOrString == true && before.Type is "integer" or "string")
+            : before.Type == "integer" && after.Type == "number";
+
+    private static bool Same(RawJson before, RawJson? after) => after is not null && CompareJson(before.Utf8.Span, after.Utf8.Span).Count == 0;
+
+    private static bool SameKeys(List<string>? before, List<string>? after)
+    {
+        before ??= [];
+        after ??= [];
+        return before.Count == after.Count && before.TrueForAll(after.Contains);
+    }
+
+    private static void Alternatives(string path, List<V1JSONSchemaProps>? before, List<V1JSONSchemaProps>? after, List<ManifestDifference> changes)
+    {
+        if (after is null)
+        {
+            return; // no limit any more
+        }
+        bool same = before is not null && before.Count == after.Count;
+        for (int i = 0; same && i < after.Count; i++)
+        {
+            same = CompareJson(Json(before![i]), Json(after[i]), new ManifestComparisonOptions { IgnoreDescriptions = true }).Count == 0;
+        }
+        if (!same)
+        {
+            changes.Add(new ManifestDifference(path, before is null ? null : $"{before.Count} schemas", $"{after.Count} schemas", "it changed, and may refuse values already stored"));
         }
     }
 
@@ -257,7 +363,7 @@ public static class CrdComparison
                 }
                 else if (property.Value.ValueKind != SimdJsonValueKind.Null)
                 {
-                    differences.Add(new ManifestDifference(child, Text(property.Value), null));
+                    differences.Add(new ManifestDifference(child, Shown(Text(property.Value)), null));
                 }
             }
             foreach (SimdJsonProperty property in actual.EnumerateObject())
@@ -266,7 +372,7 @@ public static class CrdComparison
                 if (!Skipped(child, property.Name, options) && property.Value.ValueKind != SimdJsonValueKind.Null
                     && (!expected.TryGetProperty(property.Name, out SimdJsonElement mine) || mine.ValueKind == SimdJsonValueKind.Null))
                 {
-                    differences.Add(new ManifestDifference(child, null, Text(property.Value)));
+                    differences.Add(new ManifestDifference(child, null, Shown(Text(property.Value))));
                 }
             }
             return;
@@ -290,7 +396,7 @@ public static class CrdComparison
         }
         if (!SameScalar(expected, actual))
         {
-            differences.Add(new ManifestDifference(path, Text(expected), Text(actual)));
+            differences.Add(new ManifestDifference(path, Shown(Text(expected)), Shown(Text(actual))));
         }
     }
 
@@ -331,14 +437,14 @@ public static class CrdComparison
         {
             if (!theirs.Contains(item))
             {
-                differences.Add(new ManifestDifference(path, item, null));
+                differences.Add(new ManifestDifference(path, Shown(item), null));
             }
         }
         foreach (string item in theirs)
         {
             if (!mine.Contains(item))
             {
-                differences.Add(new ManifestDifference(path, null, item));
+                differences.Add(new ManifestDifference(path, null, Shown(item)));
             }
         }
     }
@@ -350,11 +456,11 @@ public static class CrdComparison
             string id = KeyText(item, key);
             if (Find(actual, key, id) is { } match)
             {
-                Diff(item, match, $"{path}[{id}]", options, differences);
+                Diff(item, match, $"{path}[{Shown(id)}]", options, differences);
             }
             else
             {
-                differences.Add(new ManifestDifference($"{path}[{id}]", Text(item), null));
+                differences.Add(new ManifestDifference($"{path}[{Shown(id)}]", Shown(Text(item)), null));
             }
         }
         foreach (SimdJsonElement item in actual.EnumerateArray())
@@ -362,7 +468,7 @@ public static class CrdComparison
             string id = KeyText(item, key);
             if (Find(expected, key, id) is null)
             {
-                differences.Add(new ManifestDifference($"{path}[{id}]", null, Text(item)));
+                differences.Add(new ManifestDifference($"{path}[{Shown(id)}]", null, Shown(Text(item))));
             }
         }
     }
@@ -398,13 +504,13 @@ public static class CrdComparison
             }
             else
             {
-                differences.Add(new ManifestDifference($"{path}[{i}]", null, Text(item)));
+                differences.Add(new ManifestDifference($"{path}[{i}]", null, Shown(Text(item))));
             }
             i++;
         }
         for (; i < mine.Count; i++)
         {
-            differences.Add(new ManifestDifference($"{path}[{i}]", Text(mine[i]), null));
+            differences.Add(new ManifestDifference($"{path}[{i}]", Shown(Text(mine[i])), null));
         }
     }
 
@@ -417,14 +523,16 @@ public static class CrdComparison
         return expected.ValueKind == actual.ValueKind && Text(expected) == Text(actual);
     }
 
+    /// <summary>A value for a human: its beginning, when it is long. Never what a comparison reads.</summary>
+    private static string Shown(string text) => text.Length > 200 ? string.Concat(text.AsSpan(0, 200), "…") : text;
+
     private static string Text(SimdJsonElement value)
     {
         var buffer = new ArrayBufferWriter<byte>(64);
         var writer = new SimdJsonWriter(buffer);
         value.WriteTo(ref writer);
         writer.Flush();
-        string text = System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
-        return text.Length > 200 ? string.Concat(text.AsSpan(0, 200), "…") : text;
+        return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
     private static string Child(string path, string name) => path.Length == 0 ? name : path + "." + name;

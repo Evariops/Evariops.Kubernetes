@@ -66,6 +66,80 @@ public sealed class DriftTests : IDisposable
             c => c.Why!.Contains("pruned", StringComparison.Ordinal));
     }
 
+    // Cut at 200 characters before they were compared, two rules that differed after them were the same.
+    [Fact]
+    public void Long_values_are_compared_whole_and_shown_cut()
+    {
+        string rule = string.Join(" && ", Enumerable.Range(0, 40).Select(i => $"self.field{i:00} >= 0"));
+        static string Spec(string rule, string pattern) => """{"type":"object","properties":{"a":{"type":"string","pattern":"PATTERN"}},"x-kubernetes-validations":[{"rule":"RULE"}]}"""
+            .Replace("RULE", rule, StringComparison.Ordinal).Replace("PATTERN", pattern, StringComparison.Ordinal);
+        string pattern = "^(" + string.Join("|", Enumerable.Range(0, 60).Select(i => $"value{i:00}")) + ")$";
+
+        IReadOnlyList<ManifestDifference> differences = CrdComparison.Compare(
+            Crd(Spec(rule + " && self.last >= 0", pattern)), Crd(Spec(rule + " && self.last >= 1", pattern.Replace("value59", "other59", StringComparison.Ordinal))));
+
+        Assert.Equal(3, differences.Count); // the pattern, the rule gone, the rule new
+        Assert.All(differences, d => Assert.InRange((d.Expected ?? d.Actual)!.Length, 1, 201));
+    }
+
+    [Theory]
+    [InlineData("""{"type":"integer","default":3}""", """{"type":"integer"}""", "default")]
+    [InlineData("""{"type":"integer","default":3}""", """{"type":"integer","default":4}""", "default")]
+    [InlineData("""{"type":"string","nullable":true}""", """{"type":"string"}""", "nullable")]
+    [InlineData("""{"type":"string"}""", """{"type":"string","format":"date-time"}""", "format")]
+    [InlineData("""{"type":"integer","maximum":3}""", """{"type":"integer","maximum":3,"exclusiveMaximum":true}""", "exclusiveMaximum")]
+    [InlineData("""{"type":"integer","minimum":3}""", """{"type":"integer","minimum":3,"exclusiveMinimum":true}""", "exclusiveMinimum")]
+    [InlineData("""{"type":"integer","multipleOf":2}""", """{"type":"integer","multipleOf":4}""", "multipleOf")]
+    [InlineData("""{"type":"object","additionalProperties":{"type":"string"}}""", """{"type":"object","additionalProperties":{"type":"string"},"minProperties":1}""", "minProperties")]
+    [InlineData("""{"type":"array","items":{"type":"string"}}""", """{"type":"array","items":{"type":"string"},"x-kubernetes-list-type":"set"}""", "x-kubernetes-list-type")]
+    [InlineData("""{"type":"array","items":{"type":"object"},"x-kubernetes-list-type":"map","x-kubernetes-list-map-keys":["a"]}""",
+        """{"type":"array","items":{"type":"object"},"x-kubernetes-list-type":"map","x-kubernetes-list-map-keys":["b"]}""", "x-kubernetes-list-map-keys")]
+    [InlineData("""{"type":"string"}""", """{"type":"string","oneOf":[{"minLength":1}]}""", "oneOf")]
+    [InlineData("""{"type":"string"}""", """{"type":"string","not":{"minLength":9}}""", "not")]
+    [InlineData("""{"type":"string","anyOf":[{"minLength":1}]}""", """{"type":"string","anyOf":[{"minLength":2}]}""", "anyOf")]
+    [InlineData("""{"x-kubernetes-preserve-unknown-fields":true}""", """{"type":"string","x-kubernetes-preserve-unknown-fields":true}""", "type")]
+    public void What_used_to_pass_unsaid_is_breaking(string before, string after, string member)
+    {
+        static V1CustomResourceDefinition With(string member) => Crd("""{"type":"object","properties":{"a":MEMBER}}""".Replace("MEMBER", member, StringComparison.Ordinal));
+
+        ManifestDifference change = Assert.Single(CrdComparison.Breaking(With(before), With(after)));
+        Assert.EndsWith(".properties.a." + member, change.Path, StringComparison.Ordinal);
+        Assert.Empty(CrdComparison.Breaking(With(before), With(before)));
+    }
+
+    [Theory]
+    [InlineData("""{"type":"integer","format":"int32"}""", """{"type":"integer","format":"int64"}""")]
+    [InlineData("""{"type":"integer"}""", """{"type":"number"}""")]
+    [InlineData("""{"type":"string"}""", """{"anyOf":[{"type":"integer"},{"type":"string"}],"x-kubernetes-int-or-string":true}""")]
+    [InlineData("""{"type":"integer","multipleOf":4}""", """{"type":"integer","multipleOf":2}""")]
+    [InlineData("""{"type":"string","oneOf":[{"minLength":1}]}""", """{"type":"string"}""")]
+    [InlineData("""{"type":"string"}""", """{"type":"string","nullable":true}""")]
+    public void What_widens_is_not_breaking(string before, string after)
+    {
+        static V1CustomResourceDefinition With(string member) => Crd("""{"type":"object","properties":{"a":MEMBER}}""".Replace("MEMBER", member, StringComparison.Ordinal));
+
+        Assert.Empty(CrdComparison.Breaking(With(before), With(after)));
+    }
+
+    [Fact]
+    public void A_member_newly_required_with_a_default_is_not_breaking()
+    {
+        V1CustomResourceDefinition before = Crd("""{"type":"object","properties":{"a":{"type":"integer","default":1}}}""");
+        V1CustomResourceDefinition after = Crd("""{"type":"object","required":["a"],"properties":{"a":{"type":"integer","default":1}}}""");
+
+        Assert.Empty(CrdComparison.Breaking(before, after));
+    }
+
+    [Fact]
+    public void A_subresource_gone_is_breaking()
+    {
+        V1CustomResourceDefinition before = Crd("""{"type":"object"}""");
+        before.Spec!.Versions![0].Subresources = new V1CustomResourceSubresources { Status = new V1CustomResourceSubresourceStatus() };
+
+        ManifestDifference change = Assert.Single(CrdComparison.Breaking(before, Crd("""{"type":"object"}""")));
+        Assert.EndsWith(".subresources.status", change.Path, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_version_no_longer_served_is_breaking()
     {

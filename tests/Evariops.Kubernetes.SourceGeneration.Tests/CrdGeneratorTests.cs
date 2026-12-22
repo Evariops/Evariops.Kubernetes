@@ -247,6 +247,101 @@ public sealed class CrdGeneratorTests
         Assert.Equal("FieldValueInvalid", spec.GetProperty("x-kubernetes-validations")[2].GetProperty("reason").GetString());
     }
 
+    // Lost, an explicit zero made the API server store nothing, and the controller read a value nobody had asked for.
+    [Fact]
+    public void An_initializer_is_a_default_even_when_it_is_zero_and_an_empty_string_is_not()
+    {
+        var (diagnostics, sources, _, _) = Run(Resource("""
+            [JsonConverter(typeof(JsonStringEnumConverter<Mode>))]
+            public enum Mode { Fast, Slow }
+
+            public sealed class P
+            {
+                [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Backup { get; set; } = false;
+                [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Spare { get; set; } = 0;
+                public double Ratio { get; set; } = 0.0;
+                public Mode Mode { get; set; } = Mode.Fast;
+                public string Name { get; set; } = "";
+                public int Bare { get; set; }
+            }
+            """));
+
+        Assert.Empty(diagnostics);
+        JsonElement p = Spec(Crd(sources, "Thing")).GetProperty("properties");
+        Assert.False(p.GetProperty("Backup").GetProperty("default").GetBoolean());
+        Assert.Equal(0, p.GetProperty("Spare").GetProperty("default").GetInt32());
+        Assert.Equal(0, p.GetProperty("Ratio").GetProperty("default").GetDouble());
+        Assert.Equal("Fast", p.GetProperty("Mode").GetProperty("default").GetString());
+        Assert.False(p.GetProperty("Name").TryGetProperty("default", out _));
+        Assert.False(p.GetProperty("Bare").TryGetProperty("default", out _));
+    }
+
+    [Fact]
+    public void An_enum_written_as_a_number_is_said()
+    {
+        var (diagnostics, _, _, _) = Run(Resource("""
+            public enum Level { Low, High }
+            [JsonConverter(typeof(JsonStringEnumConverter<Mode>))] public enum Mode { Fast, Slow }
+            public sealed class P
+            {
+                public Level Level { get; set; }
+                public Mode Mode { get; set; }
+                [JsonConverter(typeof(JsonStringEnumConverter<Level>))] public Level Named { get; set; }
+            }
+            """));
+
+        Diagnostic diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(("EVKUBE108", DiagnosticSeverity.Warning), (diagnostic.Id, diagnostic.Severity));
+        Assert.Contains("Level", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    // The API server refuses a null its schema does not allow: every apply of a resource with an unset member failed.
+    [Fact]
+    public void A_member_written_as_null_is_said_and_one_that_means_it_is_nullable()
+    {
+        var (diagnostics, sources, _, _) = Run(Resource("""
+            public sealed class P
+            {
+                public string? Bare { get; set; }
+                public int? Number { get; set; }
+                [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? LeftOut { get; set; }
+                [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int? LeftOutToo { get; set; }
+                [JsonIgnore(Condition = JsonIgnoreCondition.Never)] public string? Meant { get; set; }
+                public RawJson? Free { get; set; }
+                public string Text { get; set; } = "";
+            }
+            """));
+
+        Assert.All(diagnostics, d => Assert.Equal(("EVKUBE109", DiagnosticSeverity.Warning), (d.Id, d.Severity)));
+        Assert.Equal(["Bare", "Number"], diagnostics.Select(d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture).Split('\'')[1]));
+        JsonElement p = Spec(Crd(sources, "Thing")).GetProperty("properties");
+        Assert.True(p.GetProperty("Meant").GetProperty("nullable").GetBoolean());
+        Assert.False(p.GetProperty("LeftOut").TryGetProperty("nullable", out _));
+    }
+
+    [Fact]
+    public void A_resource_without_a_status_has_neither_its_schema_nor_its_subresource()
+    {
+        const string Source = """
+            namespace Shapes;
+
+            [KubernetesResource(Group = "shapes.example.com", Version = "v1", Plural = "things")]
+            public sealed partial class Thing : CustomResource<P>;
+
+            public sealed class P { public int N { get; set; } }
+            """;
+        var (diagnostics, sources, _, _) = Run(Source);
+
+        Assert.Empty(diagnostics);
+        JsonElement version = Crd(sources, "Thing").GetProperty("spec").GetProperty("versions")[0];
+        Assert.False(version.TryGetProperty("subresources", out _));
+        Assert.Equal(["apiVersion", "kind", "metadata", "spec"],
+            version.GetProperty("schema").GetProperty("openAPIV3Schema").GetProperty("properties").EnumerateObject().Select(p => p.Name));
+
+        var (_, refused, _, _) = Run(Source.Replace("Plural = \"things\")", "Plural = \"things\", Subresources = ResourceSubresources.Status)", StringComparison.Ordinal));
+        Assert.DoesNotContain(refused, s => s.HintName.Contains("Thing", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("[Pattern(\"^a$\")] public int N { get; set; }", "EVKUBE104")]
     [InlineData("[Range(0, 1)] public string? N { get; set; }", "EVKUBE104")]

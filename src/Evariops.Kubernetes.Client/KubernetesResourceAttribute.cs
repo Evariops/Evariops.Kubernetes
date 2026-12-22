@@ -1,7 +1,8 @@
 namespace Evariops.Kubernetes;
 
 /// <summary>
-/// Makes a <c>partial</c> class that derives from <see cref="CustomResource{TSpec, TStatus}"/> a Kubernetes resource:
+/// Makes a <c>partial</c> class that derives from <see cref="CustomResource{TSpec, TStatus}"/>, or from
+/// <see cref="CustomResource{TSpec}"/> when it has no status, a Kubernetes resource:
 /// the generator of Evariops.Kubernetes.Client writes its <see cref="ResourceDescriptor"/> and its codec, and the class
 /// can then be read, listed, written and watched like any built-in resource (PLAN §3.4, L1.4).
 /// </summary>
@@ -23,6 +24,6 @@ public sealed class KubernetesResourceAttribute : Attribute
     /// <summary>Namespaced, the default, or cluster-wide.</summary>
     public ResourceScope Scope { get; set; } = ResourceScope.Namespaced;
 
-    /// <summary>The subresources the CRD declares; <see cref="ResourceSubresources.Status"/> by default.</summary>
+    /// <summary>The subresources the CRD declares; <see cref="ResourceSubresources.Status"/> by default, for a resource that has one.</summary>
     public ResourceSubresources Subresources { get; set; } = ResourceSubresources.Status;
 }

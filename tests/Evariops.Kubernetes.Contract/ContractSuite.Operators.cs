@@ -314,6 +314,30 @@ public static partial class ContractSuite
         Check.Equal("spk", stored.Spec.Names!.ShortNames?.Single(), "the short name");
     }
 
+    private static async Task NoStatusCase(ContractContext c)
+    {
+        var installer = new CrdInstaller(c.Api, [Cog.CustomResourceDefinition()], new CrdInstallerOptions { FieldManager = "contract-operator", Force = true });
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(c.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        await installer.RunAsync(timeout.Token);
+        var cog = new Cog { Metadata = new V1ObjectMeta { Name = "c1", Namespace = c.Namespace }, Spec = new CogSpec { Spare = 2 } };
+        await c.Api.ApplyAsync(cog, "contract-operator", cancellationToken: c.CancellationToken);
+        Cog stored = (await c.Api.GetAsync<Cog>(c.Namespace, "c1", c.CancellationToken))!;
+        Check.Equal(2, stored.Spec!.Spare, "the spec read back");
+        Cog changed = (await c.Api.OptimisticUpdateAsync<Cog>(c.Namespace, "c1", x => x.Spec!.Spare = 3, cancellationToken: c.CancellationToken))!;
+        Check.Equal(3, changed.Spec!.Spare, "an optimistic update");
+        if (!c.IsReal)
+        {
+            return;
+        }
+        using HttpResponseMessage response = await c.Api.SendAsync(HttpMethod.Post, $"/apis/contract.evariops.io/v1/namespaces/{c.Namespace}/cogs",
+            new StringContent("""{"apiVersion":"contract.evariops.io/v1","kind":"Cog","metadata":{"name":"c2"},"spec":{}}""", System.Text.Encoding.UTF8, "application/json"),
+            c.CancellationToken);
+        string body = await response.Content.ReadAsStringAsync(c.CancellationToken);
+        Check.True(response.IsSuccessStatusCode, $"a cog with its defaults ({body})");
+        Check.True(body.Contains("\"spare\":0", StringComparison.Ordinal) && body.Contains("\"greased\":false", StringComparison.Ordinal), $"its zero defaults stored ({body})");
+    }
+
     private static async Task GeneratedManifestsCase(ContractContext c)
     {
         string name = "op-" + c.Namespace;
