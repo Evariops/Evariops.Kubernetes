@@ -8,8 +8,9 @@
 > plus que ses allocations : un manifeste comparé à lui-même peut être déclaré en dérive, et une rupture de schéma peut passer inaperçue.
 
 **Méthode.** Hôte maison sur le Roslyn du SDK 11.0.100, `trackIncrementalGeneratorSteps: true`, 5 CRD synthétiques de 70 membres sauf mention
-contraire. Les octets sont déterministes. Les temps portent leur condition de mesure ; ceux marqués « hors verrou » ont été pris sur une machine
-partagée et chargée, sans `bench.lock` : ce sont des ordres de grandeur.
+contraire. Les octets sont déterministes. Les temps sont du temps processeur du fil (sauf la sonde d'exécution, en temps réel), sous `bench.lock` ;
+la machine restait chargée par ailleurs, et ils varient jusqu'à ×4 d'un passage à l'autre à code égal. Seuls les écarts nettement plus grands, ou
+retrouvés à chaque passage, sont retenus. Les optimisations ont été essayées sur des copies ; rien n'a été changé dans `src/`.
 
 ## Constats
 
@@ -33,8 +34,10 @@ partagée et chargée, sans `bench.lock` : ce sont des ordres de grandeur.
 - **Où** : `src/Evariops.Kubernetes/Manifests/CrdComparison.cs:410-415`, utilisé par `Alternatives` (`307`), donc par `Breaking`
 - **Gravité** : moyenne     **Chemin** : froid
 - **Preuve** : mesuré (sonde). `properties.description` passe de `string` à `integer` : 1 différence par défaut, **0** avec
-  `IgnoreDescriptions = true`. Le retrait du membre donne 0 aussi. Dans `Breaking`, seul le contenu de `anyOf`/`oneOf`/`allOf`/`not` est concerné (lecture).
-- **Coût actuel** : une rupture de compatibilité non signalée pour un champ `description`, nom courant dans un `spec`.
+  `IgnoreDescriptions = true`. Le retrait du membre donne 0 aussi. `Breaking`, un
+  `minLength` porté de 1 à 9 dans un `anyOf` : 1 rupture si le membre s'appelle `title2`, **0** s'il s'appelle `description`. Seul le contenu de
+  `anyOf`/`oneOf`/`allOf`/`not` est concerné ; le reste de `Breaking` compare le modèle typé.
+- **Coût actuel** : une rupture de compatibilité non signalée pour un champ `description`, nom courant.
 - **Proposition** : ne sauter que la documentation, qui est une chaîne ; le schéma d'une propriété est un objet.
   ```csharp
   if (options.IgnoreDescriptions && name == "description" && value.ValueKind == SimdJsonValueKind.String) return true;
@@ -63,7 +66,8 @@ partagée et chargée, sans `bench.lock` : ce sont des ordres de grandeur.
   | 1 CRD dont le `spec` porte un `V1PodTemplateSpec`, références sans XML | 7 499 Kio |
   | le même, références avec leur XML de documentation (GEN-15) | 27 268 Kio |
 
-- **Coût actuel** : @@TEMPS3@@
+- **Coût actuel** : minimum par frappe, deux passages. 5 CRD : 43 et 36 ms, contre 28 et 27 ms avec GEN-4 à GEN-6 (médianes 85 et 65, contre 42 et 33) :
+  environ **−30 % au minimum, −50 % en médiane**. 1 CRD : 26 et 14 ms, contre 6 et 14 ms : le gain de temps n'est **pas établi**, seul celui des octets l'est.
 - **Proposition** : `ForAttributeWithMetadataName` se combine à la `Compilation` ; sa transformation est donc rejouée pour chaque classe attribuée, et
   c'est nécessaire, car un type d'un autre fichier peut changer le schéma. Un cache indexé par les arbres visités serait **faux** (un nouveau type ou un
   `global using` change la liaison sans toucher ces arbres). `RegisterImplementationSourceOutput` n'aide pas : l'hôte de `dotnet format` ne désactive
@@ -157,7 +161,7 @@ partagée et chargée, sans `bench.lock` : ce sont des ordres de grandeur.
   |---|---|---|---|---|
   | Octets | 1,6 Mo | 22,8 Mo | 356 Mo | 5,7 Go |
 
-- **Coût actuel** : négligeable aux tailles usuelles ; 3 200 éléments prennent plusieurs secondes.
+- **Coût actuel** : négligeable aux tailles usuelles (0,5 ms pour 50) ; 2,3 s pour 3 200 éléments.
 - **Proposition** : l'index de GEN-1.
 
 ### GEN-9 — Comparer deux documents égaux coûte autant que chercher leurs différences
@@ -173,7 +177,7 @@ partagée et chargée, sans `bench.lock` : ce sont des ordres de grandeur.
 - **Gravité** : moyenne     **Chemin** : chaud (IDE), tiède (compilation)
 - **Preuve** : mesuré sur `tests/Evariops.Kubernetes.Tests` (80 types source), rappels de l'analyseur appelés hors du pilote de Roslyn, compilation neuve :
   1 668 Kio au premier `switch`, qu'il porte sur un `int` ou sur une énumération. Avec le test du type d'abord : **0 Kio** sur un `int`, inchangé sur
-  une énumération. @@TEMPS10@@
+  une énumération. Temps du premier `switch` sur un `int` : 38 ms → 10 µs.
 - **Coût actuel** : une fois par compilation, donc par frappe dans l'IDE si le document a un `switch` (lecture). Une partie est de la liaison de symboles qu'une
   compilation complète ferait de toute façon ; dans l'IDE, elle est à la charge de l'analyseur.
 - **Proposition** : `governed` ne contient que des énumérations et des classes abstraites (`Add`, 249-255). Le vérifier avant d'évaluer le `Lazy` :
@@ -184,9 +188,10 @@ partagée et chargée, sans `bench.lock` : ce sont des ordres de grandeur.
 
 ### GEN-11 — `WallClockAnalyzer` construit un nom complet pour chaque appel statique et chaque `new`
 - **Où** : `src/Evariops.Kubernetes.SourceGeneration/Operators/WallClockAnalyzer.cs:39`, `46`, `53`
-- **Gravité** : moyenne     **Chemin** : chaud (IDE), tiède (compilation)
+- **Gravité** : basse     **Chemin** : chaud (IDE), tiède (compilation)
 - **Preuve** : mesuré, même projet, 9 439 rappels : 1 125 → 741 Kio, et 741 Kio est le plancher de l'hôte de mesure (80 o par rappel, comme pour les
-  analyseurs qui n'allouent rien). L'analyseur alloue donc 385 Kio, ramenés à **0**. @@TEMPS11@@
+  analyseurs qui n'allouent rien). L'analyseur alloue donc 385 Kio, ramenés à **0**. **Le gain de temps
+  n'est pas établi** : 5 ms avant et 12 ms après sous verrou, dans un passage où des analyseurs non modifiés variaient de ×1,5 à ×4,4.
 - **Proposition** : filtrer sur `property.Name`, `method.Name` ou `ContainingType.Name` dans le motif, avant `ToDisplayString()` ; une dizaine de noms
   suffisent. Mieux : résoudre les huit types au `CompilationStart` et comparer les symboles.
 
@@ -201,7 +206,7 @@ partagée et chargée, sans `bench.lock` : ce sont des ordres de grandeur.
   | 70 membres | 11 Ko | 78 736 o | 39 872 o |
   | 265 membres | 39 Ko | 283 064 o | 165 728 o |
 
-- **Coût actuel** : 119 Ko alloués une fois par CRD de 70 membres. Faible ; le graphe retenu est le vrai résidu (taille non mesurée).
+- **Coût actuel** : 119 Ko et environ 70 µs, une fois par CRD de 70 membres. Faible ; le graphe retenu est le vrai résidu (taille non mesurée).
 - **Proposition** : une surcharge d'`InstallCrds` qui prend le nom et les octets UTF-8, envoyés tels quels. L'hébergement ne lit que les noms, le groupe
   et le pluriel. À préserver : la forme typée, pour qui modifie le CRD avant de l'appliquer.
 
