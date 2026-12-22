@@ -222,6 +222,36 @@ public sealed class EntityRuntimeTests : IAsyncDisposable
         Assert.Equal("Resumed", condition.Reason);
     }
 
+    // Nothing called StatusWriter.Forget: what was written for each resource stayed for the life of the process.
+    [Fact]
+    public async Task A_status_writer_forgets_a_deleted_resource_and_keeps_the_others()
+    {
+        var writer = new StatusWriter<Gadget>(_api);
+        using KubernetesApi other = _server.CreateClient();
+        var stranger = new StatusWriter<Gadget>(other);
+        _controller.ReconcileAsyncWith = async (gadget, _) =>
+        {
+            Gadget modified = gadget.DeepCopy();
+            modified.Status = new GadgetStatus { Phase = "Running" };
+            await writer.WriteAsync(gadget, modified, Ct);
+        };
+        await _admin.CreateAsync(Gadget.Of(Ns, "a"), cancellationToken: Ct);
+        await _admin.CreateAsync(Gadget.Of(Ns, "b"), cancellationToken: Ct);
+        ReconcileDriver<Gadget> driver = await StartAsync(finalizer: false);
+        await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
+        Assert.Equal(2, writer.Known);
+        Gadget kept = Stored("a").DeepCopy();
+        kept.Status!.Phase = "Seen";
+        await stranger.WriteAsync(Stored("a"), kept, Ct);
+
+        await _admin.DeleteAsync<Gadget>(Ns, "a", cancellationToken: Ct);
+        await driver.RunUntilIdleAsync(_server, cancellationToken: Ct);
+
+        Assert.Equal(1, writer.Known);
+        // A writer over another client is not this runtime's.
+        Assert.Equal(1, stranger.Known);
+    }
+
     // Applied under the controller's own field manager, the pause removed the status the controller had applied.
     [Fact]
     public async Task A_pause_leaves_the_controllers_status_in_place_but_for_its_readiness()

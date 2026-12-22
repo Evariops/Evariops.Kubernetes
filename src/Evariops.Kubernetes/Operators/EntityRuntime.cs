@@ -480,6 +480,7 @@ public sealed class EntityRuntime<T> : IAsyncDisposable, IQueueGauge
                 }
             }
             Queue.Forget(key);
+            StatusWriters<T>.Forget(_api, key);
             return true;
         }
 

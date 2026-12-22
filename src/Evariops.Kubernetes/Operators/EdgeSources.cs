@@ -162,6 +162,7 @@ public sealed class ChangeRelay<T> : IAsyncDisposable
     private readonly Action<Exception>? _onError;
     private readonly Task _pump;
     private ResourceChangeHandler<T>[] _subscribers = [];
+    private int _pending; // a channel of a single reader does not count what it holds
 
     /// <summary>A relay of an informer's changes.</summary>
     /// <param name="informer">The informer.</param>
@@ -171,11 +172,18 @@ public sealed class ChangeRelay<T> : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(informer);
         _onError = onError;
         _pump = Task.Run(PumpAsync);
-        _subscription = informer.Subscribe((in ResourceChange<T> change) => _changes.Writer.TryWrite(change));
+        _subscription = informer.Subscribe((in ResourceChange<T> change) =>
+        {
+            Interlocked.Increment(ref _pending);
+            if (!_changes.Writer.TryWrite(change))
+            {
+                Interlocked.Decrement(ref _pending); // disposed
+            }
+        });
     }
 
-    /// <summary>The changes waiting for the subscribers.</summary>
-    public int Pending => _changes.Reader.Count;
+    /// <summary>The changes not every subscriber has had yet, the one being served included.</summary>
+    public int Pending => Volatile.Read(ref _pending);
 
     /// <summary>Receives the changes from now on, on the relay's task.</summary>
     /// <param name="handler">The handler.</param>
@@ -205,6 +213,7 @@ public sealed class ChangeRelay<T> : IAsyncDisposable
                     Report(exception);
                 }
             }
+            Interlocked.Decrement(ref _pending);
         }
     }
 

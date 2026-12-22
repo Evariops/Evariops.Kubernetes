@@ -110,10 +110,14 @@ public sealed class StatusWriter<T>
         }
         _excluded = Utf8(Options.ExcludedFromHash);
         _others = Utf8(Options.OthersFields);
+        StatusWriters<T>.Add(api, this);
     }
 
     /// <summary>How the status is compared and written.</summary>
     public StatusWriterOptions Options { get; }
+
+    /// <summary>The resources it remembers a write of.</summary>
+    internal int Known => _written.Count;
 
     /// <summary>Writes the status of <paramref name="modified"/> over that of <paramref name="original"/>, as read.</summary>
     /// <param name="original">The resource as read: its status and <c>resourceVersion</c> are the base of the patch.</param>
@@ -214,7 +218,11 @@ public sealed class StatusWriter<T>
         }
     }
 
-    /// <summary>Forgets what was written for a resource that is gone; the runtime calls it at deletion.</summary>
+    /// <summary>
+    /// Forgets what was written for a resource that is gone. An <see cref="EntityRuntime{T}"/> of the resource calls it at
+    /// the deletion, for the writers over its own client; a writer over another client, or used without such a runtime, is
+    /// told by the application.
+    /// </summary>
     /// <param name="key">The resource's key.</param>
     public void Forget(ResourceKey key) => _written.TryRemove(key, out _);
 
