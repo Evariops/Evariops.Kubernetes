@@ -74,6 +74,35 @@ public sealed class CertificateSet
     public bool Trusts(X509Certificate2? peer, X509Certificate2Collection? intermediates = null) => Trusts(peer, intermediates, null);
 
     internal bool Trusts(X509Certificate2? peer, X509Certificate2Collection? intermediates, OidCollection? usages)
+        => Trusts(peer, intermediates, usages, _time.GetUtcNow().UtcDateTime);
+
+    /// <summary>When a certificate not trusted now will be, once every certificate of its chain is valid; <see langword="null"/> when time changes nothing.</summary>
+    internal DateTime? TrustedFrom(X509Certificate2 certificate, X509Certificate2Collection intermediates)
+    {
+        DateTime now = _time.GetUtcNow().UtcDateTime;
+        var starts = new List<DateTime>();
+        foreach (X509Certificate2Collection group in new X509Certificate2Collection[] { [certificate], intermediates, Authorities })
+        {
+            foreach (X509Certificate2 each in group)
+            {
+                if (each.NotBefore.ToUniversalTime() is var start && start > now)
+                {
+                    starts.Add(start);
+                }
+            }
+        }
+        starts.Sort();
+        foreach (DateTime start in starts)
+        {
+            if (Trusts(certificate, intermediates, null, start))
+            {
+                return start;
+            }
+        }
+        return null;
+    }
+
+    private bool Trusts(X509Certificate2? peer, X509Certificate2Collection? intermediates, OidCollection? usages, DateTime at)
     {
         if (peer is null || Authorities.Count == 0)
         {
@@ -82,7 +111,7 @@ public sealed class CertificateSet
         using var chain = new X509Chain();
         chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
         chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-        chain.ChainPolicy.VerificationTime = _time.GetUtcNow().UtcDateTime;
+        chain.ChainPolicy.VerificationTime = at;
         chain.ChainPolicy.CustomTrustStore.AddRange(Authorities);
         if (intermediates is not null)
         {
@@ -147,7 +176,7 @@ public sealed class MountedCertificate : IDisposable
                 Count(options, "taken", mount is not null);
                 return set;
             }
-            catch (Exception exception) when (exception is InvalidDataException or CryptographicException or ArgumentException)
+            catch (Exception exception) when (exception is InvalidDataException or CryptographicException or ArgumentException && exception.InnerException is not NotYetValidException)
             {
                 Count(options, "refused", mount is not null);
                 throw;
@@ -245,6 +274,11 @@ public sealed class MountedCertificate : IDisposable
         var set = new CertificateSet(content.Version, certificate, chain, authorities, time);
         if (authorities.Count > 0 && !set.Trusts(certificate, chain))
         {
+            // A clock ahead of this one issued it: it is taken when its time comes.
+            if (set.TrustedFrom(certificate, chain) is { } from)
+            {
+                throw new InvalidDataException($"The certificate {certificate.Thumbprint}, or its chain, is not valid before {from:u}.", new NotYetValidException(from));
+            }
             throw new InvalidDataException($"The certificate {certificate.Thumbprint} chains to none of the {authorities.Count} authorities of {options.AuthoritiesFile}.");
         }
         return set;
