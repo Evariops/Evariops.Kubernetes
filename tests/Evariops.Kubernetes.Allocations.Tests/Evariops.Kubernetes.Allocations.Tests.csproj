@@ -5,6 +5,7 @@
     JIT's tiers and stack allocation do not move the numbers, a handler that answers synchronously, and the bytes the
     current thread allocated over many iterations. Every measured path completes synchronously (the tests check it),
     so the thread's count is the operation's count, untouched by the runner's own threads. Deterministic: it blocks.
+    What waits (a request answered later, a worker woken) is measured on every thread, alone, within a margin.
   -->
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>

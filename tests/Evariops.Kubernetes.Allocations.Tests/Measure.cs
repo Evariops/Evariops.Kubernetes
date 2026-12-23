@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
 
-
 namespace Evariops.Kubernetes.Allocations.Tests;
 
 /// <summary>Bytes allocated per call by the current thread, after warm-up.</summary>
@@ -9,7 +8,23 @@ internal static class Measure
 {
     public const int Iterations = 2_000;
 
+    /// <summary>The bytes of one call, a round's total divided: less than one byte a call shows as none (<see cref="Total"/>).</summary>
     public static long Bytes(Action operation, int iterations = Iterations, int warmup = 200, int rounds = 3)
+        => Total(operation, iterations, warmup, rounds) / iterations;
+
+    /// <summary>
+    /// Holds an operation to allocate nothing: not a byte in a whole round. Divided by the calls, a box in one call out of
+    /// a hundred, or a table that grows, went for none.
+    /// </summary>
+    public static void Nothing(string what, Action operation)
+    {
+        long total = Total(operation);
+        Report($"{what}: {total} B in {Iterations} calls");
+        Assert.Equal(0, total);
+    }
+
+    /// <summary>The bytes of a whole round of calls.</summary>
+    public static long Total(Action operation, int iterations = Iterations, int warmup = 200, int rounds = 3)
     {
         for (int i = 0; i < warmup; i++)
         {
@@ -25,9 +40,32 @@ internal static class Measure
             {
                 operation();
             }
-            least = Math.Min(least, (GC.GetAllocatedBytesForCurrentThread() - before) / iterations);
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
         }
         return least;
+    }
+
+    /// <summary>
+    /// The bytes one call allocates on every thread: for what waits, as a request does on a network. The tests that use
+    /// it run alone (<see cref="ProcessWide"/>). A few dozen bytes move from one run to another.
+    /// </summary>
+    public static async Task<long> EveryThreadAsync(Func<Task> operation, int iterations = 5_000, int warmup = 500, int rounds = 3)
+    {
+        for (int i = 0; i < warmup; i++)
+        {
+            await operation();
+        }
+        long least = long.MaxValue;
+        for (int round = 0; round < rounds; round++)
+        {
+            long before = GC.GetTotalAllocatedBytes(precise: true);
+            for (int i = 0; i < iterations; i++)
+            {
+                await operation();
+            }
+            least = Math.Min(least, GC.GetTotalAllocatedBytes(precise: true) - before);
+        }
+        return least / iterations;
     }
 
     /// <summary>
@@ -46,11 +84,11 @@ internal static class Measure
         }
     }
 
-    /// <summary>Runs an asynchronous call that must complete synchronously, so that this thread did all its work.</summary>
     /// <summary>The result of an asynchronous call that completed synchronously.</summary>
     public static T Completed<T>(ValueTask<T> task)
         => task.IsCompletedSuccessfully ? task.Result : throw new InvalidOperationException("The call did not complete synchronously.");
 
+    /// <summary>Runs an asynchronous call that must complete synchronously, so that this thread did all its work.</summary>
     public static void Synchronously<T>(Task<T> task)
     {
         if (!task.IsCompletedSuccessfully)
@@ -90,6 +128,43 @@ internal sealed class StaticHandler(byte[] body, HttpStatusCode status = HttpSta
         => Task.FromResult(Answer());
 
     protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken) => Answer();
+}
+
+/// <summary>
+/// The same answer as a network gives it: the headers later, then the body later. Every method that awaits the response
+/// goes to the heap, which <see cref="StaticHandler"/>'s answers hide.
+/// </summary>
+internal sealed class YieldingHandler(byte[] body, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
+{
+    private static readonly MediaTypeHeaderValue Json = new("application/json");
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        var content = new StreamContent(new YieldingStream(body));
+        content.Headers.ContentType = Json;
+        content.Headers.ContentLength = body.Length;
+        return new HttpResponseMessage(status) { Content = content };
+    }
+
+    /// <summary>What the handler itself allocates for an answer, its body read.</summary>
+    public async Task FloorAsync(HttpRequestMessage request, byte[] buffer)
+    {
+        using HttpResponseMessage response = await SendAsync(request, CancellationToken.None);
+        Stream stream = await response.Content.ReadAsStreamAsync();
+        while (await stream.ReadAsync(buffer) > 0)
+        {
+        }
+    }
+
+    private sealed class YieldingStream(byte[] body) : MemoryStream(body, writable: false)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            return Read(buffer.Span);
+        }
+    }
 }
 
 /// <summary>
