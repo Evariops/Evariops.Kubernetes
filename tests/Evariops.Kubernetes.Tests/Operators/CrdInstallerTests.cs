@@ -159,6 +159,21 @@ public sealed class CrdInstallerTests : IDisposable
         Assert.Empty((await _api.ListAsync<Gadget>("shop", cancellationToken: Ct)).Items);
     }
 
+    // What goes wrong while it asks does not stop the installer.
+    [Fact]
+    public async Task A_new_resource_whose_question_is_lost_is_asked_for_again()
+    {
+        CrdInstaller installer = Installer();
+        _server.Inject(FakeFault.Respond(HttpStatusCode.NotFound, "GET", "customresourcedefinitions"));
+        _server.Inject(FakeFault.LoseRequest("GET", "gadgets"));
+
+        Task run = installer.RunAsync(Ct);
+        await Until(run);
+
+        Assert.True(installer.Gate.IsOpen);
+        Assert.Equal(0, _server.PendingFaults);
+    }
+
     // A resource that is never answered otherwise: the informers find it out, the gate does not stay closed.
     [Fact]
     public async Task A_new_resource_that_stays_throttled_opens_the_gate_all_the_same()

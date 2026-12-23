@@ -181,7 +181,11 @@ public sealed class CrdInstaller
             string name = definition.Metadata!.Name!;
             try
             {
-                await _api.ApplyAsync(definition, Options.FieldManager, Options.Force, cancellationToken: cancellationToken).ConfigureAwait(false);
+                V1CustomResourceDefinition stored = await _api.ApplyAsync(definition, Options.FieldManager, Options.Force, cancellationToken: cancellationToken).ConfigureAwait(false);
+                if (!Gate.IsOpen && !IsEstablished(stored))
+                {
+                    _starting.Add(name);
+                }
             }
             catch (KubernetesApiException exception) when (exception.IsConflict)
             {
@@ -218,19 +222,14 @@ public sealed class CrdInstaller
                 Failed($"The CRD {name} could not be read ({exception.Message}); trying again.", exception);
                 return false;
             }
-            bool established = false;
             foreach (V1CustomResourceDefinitionCondition condition in stored?.Status?.Conditions ?? [])
             {
-                if (condition.Type == "Established" && condition.Status == "True")
-                {
-                    established = true;
-                }
-                else if (condition.Type == "NamesAccepted" && condition.Status == "False")
+                if (condition.Type == "NamesAccepted" && condition.Status == "False")
                 {
                     Failed($"The names of the CRD {name} are refused: {condition.Message}", null);
                 }
             }
-            if (!established)
+            if (!IsEstablished(stored))
             {
                 _starting.Add(name);
                 _log.Debug($"The CRD {name} is {(stored is null ? "missing" : "not established yet")}.");
@@ -238,6 +237,18 @@ public sealed class CrdInstaller
             }
         }
         return true;
+    }
+
+    private static bool IsEstablished(V1CustomResourceDefinition? stored)
+    {
+        foreach (V1CustomResourceDefinitionCondition condition in stored?.Status?.Conditions ?? [])
+        {
+            if (condition.Type == "Established" && condition.Status == "True")
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>
@@ -265,7 +276,7 @@ public sealed class CrdInstaller
                             break;
                         }
                     }
-                    catch (KubernetesTransportException exception)
+                    catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
                     {
                         _log.Debug($"The resources of the CRD {definition.Metadata.Name} could not be asked for ({exception.Message}).");
                     }

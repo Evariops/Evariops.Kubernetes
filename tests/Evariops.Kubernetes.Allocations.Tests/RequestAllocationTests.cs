@@ -206,7 +206,7 @@ internal static class RequestBudgets
     public const long Patch = 2_120;
     public const long Apply = 2_470;
     public const long Delete = 1_120;
-    public const long OptimisticUpdate = 3_790;
+    public const long OptimisticUpdate = 3_630;
     public const long Renewal = 2_260;
     public const long StatusWrite = 2_650;
     public const long TracedGet = 2_830;
@@ -219,7 +219,7 @@ internal static class RequestBudgets
     public const long Patch = 2_550;
     public const long Apply = 2_880;
     public const long Delete = 1_350;
-    public const long OptimisticUpdate = 4_710;
+    public const long OptimisticUpdate = 4_540;
     public const long Renewal = 2_710;
     public const long StatusWrite = 3_080;
     public const long TracedGet = 3_220;
