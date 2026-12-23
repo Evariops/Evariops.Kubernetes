@@ -1,4 +1,3 @@
-using System.Buffers;
 using Evariops.Formats.SimdJson;
 using Evariops.Kubernetes.Diagnostics;
 using Evariops.Kubernetes.Internal;
@@ -167,7 +166,9 @@ public static class AdmissionHandler
             // Nothing to mutate (a delete): allowed as is.
             return Write(Response(request, AdmissionVerdict.Allow(), patch: null));
         }
-        byte[] before = Json(JsonCodec.Deserialize<T>(raw.Utf8.Span));
+        // Written before the mutator runs, which holds the same object.
+        using var before = new PooledBufferWriter();
+        JsonCodec.Serialize(context.Object!, before);
         T mutable = JsonCodec.Deserialize<T>(raw.Utf8.Span);
         AdmissionVerdict verdict;
         try
@@ -178,7 +179,13 @@ public static class AdmissionHandler
         {
             verdict = Failed<T>(request, exception, log);
         }
-        byte[]? patch = verdict.Allowed ? JsonPatchDiff.Create(raw.Utf8.Span, before, Json(mutable)) : null;
+        byte[]? patch = null;
+        if (verdict.Allowed)
+        {
+            using var after = new PooledBufferWriter(before.WrittenCount + 256);
+            JsonCodec.Serialize(mutable, after);
+            patch = JsonPatchDiff.Create(raw.Utf8.Span, before.WrittenSpan, after.WrittenSpan);
+        }
         return Write(Response(request, verdict, patch));
     }
 
@@ -243,14 +250,12 @@ public static class AdmissionHandler
         },
     };
 
-    private static byte[] Json<T>(T value) where T : ISimdJsonSerializable<T>
+    private static byte[] Write(AdmissionReview review)
     {
-        var buffer = new ArrayBufferWriter<byte>(1024);
-        JsonCodec.Serialize(value, buffer);
+        using var buffer = new PooledBufferWriter();
+        JsonCodec.Serialize(review, buffer);
         return buffer.WrittenSpan.ToArray();
     }
-
-    private static byte[] Write(AdmissionReview review) => Json(review);
 }
 
 /// <summary>
@@ -260,6 +265,13 @@ public static class AdmissionHandler
 /// </summary>
 internal static class JsonPatchDiff
 {
+    // One per document: an element lasts until its parser's next parse. The thread keeps them, as MergePatch its own, while
+    // they hold 3 MiB together at most, the size of a review.
+    private const long KeptParserBytes = 3L << 20;
+
+    [ThreadStatic]
+    private static SimdJsonParser[]? t_parsers;
+
     /// <summary>The patch; <see langword="null"/> when nothing changed.</summary>
     /// <param name="stored">The object as sent.</param>
     /// <param name="before">The same, through the model.</param>
@@ -270,11 +282,17 @@ internal static class JsonPatchDiff
         {
             return null;
         }
-        var buffer = new ArrayBufferWriter<byte>(256);
+        SimdJsonParser[] parsers = t_parsers ?? [new SimdJsonParser(), new SimdJsonParser(), new SimdJsonParser()];
+        t_parsers = null;
+        using var buffer = new PooledBufferWriter();
         var writer = new SimdJsonWriter(buffer);
         writer.WriteRaw("["u8);
         bool any = false;
-        Diff(new SimdJsonParser().Parse(stored), new SimdJsonParser().Parse(before), new SimdJsonParser().Parse(after), "", ref writer, ref any);
+        Diff(parsers[0].Parse(stored), parsers[1].Parse(before), parsers[2].Parse(after), "", ref writer, ref any);
+        if (parsers[0].RetainedBytes + parsers[1].RetainedBytes + parsers[2].RetainedBytes <= KeptParserBytes)
+        {
+            t_parsers = parsers;
+        }
         writer.WriteRaw("]"u8);
         writer.Flush();
         return any ? buffer.WrittenSpan.ToArray() : null;

@@ -208,7 +208,7 @@ internal static class RequestBudgets
     public const long Delete = 1_120;
     public const long OptimisticUpdate = 3_790;
     public const long Renewal = 2_260;
-    public const long StatusWrite = 2_830;
+    public const long StatusWrite = 2_650;
     public const long TracedGet = 2_830;
     public const long QueueWake = 620;
 #else
@@ -221,19 +221,19 @@ internal static class RequestBudgets
     public const long Delete = 1_350;
     public const long OptimisticUpdate = 4_710;
     public const long Renewal = 2_710;
-    public const long StatusWrite = 3_270;
+    public const long StatusWrite = 3_080;
     public const long TracedGet = 3_220;
     public const long QueueWake = 530;
 #endif
 }
 
-/// <summary>The budgets of a review, in bytes, its objects included: about 5 % over what was measured.</summary>
+/// <summary>The budgets of a review, in bytes, its objects included: 3 % over what was measured.</summary>
 internal static class AdmissionBudgets
 {
-    public const long ValidateSmall = 9_300;
-    public const long UnchangedSmall = 22_400;
-    public const long MutateSmall = 54_700;
-    public const long ValidateLarge = 341_000;
-    public const long UnchangedLarge = 1_018_000;
-    public const long MutateLarge = 2_233_000;
+    public const long ValidateSmall = 6_100;
+    public const long UnchangedSmall = 10_400;
+    public const long MutateSmall = 10_950;
+    public const long ValidateLarge = 198_000;
+    public const long UnchangedLarge = 345_000;
+    public const long MutateLarge = 346_000;
 }

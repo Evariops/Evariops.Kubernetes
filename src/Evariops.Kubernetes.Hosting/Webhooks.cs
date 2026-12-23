@@ -81,17 +81,34 @@ public static class OperatorWebhooks
 
     private static async Task AnswerAsync(HttpContext context, Func<ReadOnlyMemory<byte>, IKubernetesLog?, CancellationToken, ValueTask<byte[]>> answer)
     {
-        byte[]? body = await ReadAsync(context.Request, context.RequestAborted).ConfigureAwait(false);
-        if (body is null)
-        {
-            HostLog.ReviewTooLarge(Logger(context), context.Request.Path, MaxReviewBytes);
-            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
-            return;
-        }
         byte[] review;
+        // The review is read into its objects, which keep nothing of the buffer, before the answer waits for anything.
+        byte[] buffer = [];
         try
         {
-            review = await answer(body, context.RequestServices.GetService<IKubernetesLog>(), context.RequestAborted).ConfigureAwait(false);
+            int length = 0;
+            bool more = context.Request.ContentLength is not > MaxReviewBytes;
+            while (more)
+            {
+                if (length == buffer.Length)
+                {
+                    buffer = Grow(buffer, length, context.Request.ContentLength);
+                }
+                int read = await context.Request.Body.ReadAsync(buffer.AsMemory(length), context.RequestAborted).ConfigureAwait(false);
+                length += read;
+                if (read == 0)
+                {
+                    break;
+                }
+                more = length <= MaxReviewBytes;
+            }
+            if (!more)
+            {
+                HostLog.ReviewTooLarge(Logger(context), context.Request.Path, MaxReviewBytes);
+                context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                return;
+            }
+            review = await answer(buffer.AsMemory(0, length), context.RequestServices.GetService<IKubernetesLog>(), context.RequestAborted).ConfigureAwait(false);
         }
         catch (AdmissionReviewException exception)
         {
@@ -101,32 +118,36 @@ public static class OperatorWebhooks
             await context.Response.WriteAsync(exception.Message, context.RequestAborted).ConfigureAwait(false);
             return;
         }
+        finally
+        {
+            Return(buffer);
+        }
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "application/json";
+        context.Response.ContentLength = review.Length;
         await context.Response.Body.WriteAsync(review, context.RequestAborted).ConfigureAwait(false);
+    }
+
+    // At the length announced, and one byte more, in which the end is read. Above 64 KiB, only as the bytes come: anyone who
+    // reaches the port announces what they like.
+    private static byte[] Grow(byte[] buffer, int length, long? announced)
+    {
+        byte[] larger = ArrayPool<byte>.Shared.Rent(length > 0 ? length * 2 : (int)Math.Min(announced ?? 8 * 1024, 64 * 1024) + 1);
+        buffer.AsSpan(0, length).CopyTo(larger);
+        Return(buffer);
+        return larger;
+    }
+
+    private static void Return(byte[] buffer)
+    {
+        if (buffer.Length > 0)
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     private static ILogger Logger(HttpContext context)
         => context.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("Evariops.Kubernetes.Hosting.Webhooks") ?? NullLogger.Instance;
-
-    private static async Task<byte[]?> ReadAsync(HttpRequest request, CancellationToken cancellationToken)
-    {
-        var buffer = new ArrayBufferWriter<byte>(4096);
-        while (true)
-        {
-            Memory<byte> memory = buffer.GetMemory(8192);
-            int read = await request.Body.ReadAsync(memory, cancellationToken).ConfigureAwait(false);
-            if (read == 0)
-            {
-                return buffer.WrittenSpan.ToArray();
-            }
-            buffer.Advance(read);
-            if (buffer.WrittenCount > MaxReviewBytes)
-            {
-                return null;
-            }
-        }
-    }
 
     /// <summary>
     /// The endpoint answers on this port alone, the one the connection was accepted on: the webhooks on the HTTPS port,

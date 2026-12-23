@@ -108,7 +108,7 @@ public sealed class ClientAllocationTests
         long bytes = Measure.Bytes(() => Measure.Synchronously(api.ListAllAsync<V1Pod>()), iterations: 5, warmup: 1);
         double perInputByte = (double)bytes / handler.BytesServed(pods);
         Measure.Report($"LIST of 500 pods ({handler.BytesServed(pods)} B in {handler.Pages} pages): {bytes} B, {perInputByte:F2} B per input byte");
-        Assert.InRange(perInputByte, 0, Budgets.ListPagePerInputByte);
+        Assert.InRange(perInputByte, 0, Budgets.WholeListPerInputByte);
         Assert.InRange(LargeParsers.RetainedBytes, 0, LargeParsers.Budget);
     }
 
@@ -187,7 +187,8 @@ internal static class Budgets
     public const long TypedGetOverhead = 1344;
     public const long PatchOverhead = 1664;
     public const long JsonPatchBuild = 64;
-    public const long MergePatchDiff = 448;
+    public const long MergePatchDiff = 208;
     public const long RenewalOverhead = 0;
     public const double ListPagePerInputByte = 5;
+    public const double WholeListPerInputByte = 1.4;
 }

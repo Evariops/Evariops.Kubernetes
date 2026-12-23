@@ -254,6 +254,31 @@ public sealed class MountedSecretTests : IDisposable
         Assert.Equal(1, mounted.Rotations);
     }
 
+    // A private key was copied to the heap at each poll, 8,640 times a day.
+    [Fact]
+    public void A_volume_that_did_not_change_is_not_read_again()
+    {
+        FakeSecretVolume volume = Volume(("tls.key", new string('k', 1 << 20)));
+        MountedSecret<string> mounted = Own(MountedSecret<string>.Open(volume.Directory, content =>
+            content.Entries.ContainsKey("bad") ? throw new InvalidDataException("bad") : content.GetString("tls.key"), Polled));
+        long Reload(bool expected)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Equal(expected, mounted.Reload());
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        Assert.InRange(Reload(expected: true), 0, 64 * 1024);
+
+        volume.Write(Entries(("tls.key", new string('l', 1 << 20)), ("bad", "")));
+        Reload(expected: false);
+        Assert.InRange(Reload(expected: false), 0, 64 * 1024); // refused once, for good
+
+        volume.Write(Entries(("tls.key", new string('m', 1 << 20))));
+        Assert.True(mounted.Reload());
+        Assert.StartsWith("mm", mounted.Current, StringComparison.Ordinal);
+    }
+
     // On the thread of the poll, it would end the process.
     [Fact]
     public void A_reader_that_fails_leaves_the_last_coherent_content_and_is_tried_again()

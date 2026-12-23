@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Text;
 using Evariops.Formats.SimdJson;
 
@@ -52,7 +51,7 @@ public sealed class RawJson : ISimdJsonSerializable<RawJson>, IEquatable<RawJson
             value = null;
             return true;
         }
-        var buffer = new ArrayBufferWriter<byte>();
+        using var buffer = new Internal.PooledBufferWriter();
         reader.GetElement().WriteTo(buffer);
         reader.Skip();
         value = new RawJson(buffer.WrittenSpan.ToArray());
