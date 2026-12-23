@@ -46,6 +46,23 @@ public sealed class EmptiedObjectsTests
             Write("""{"shards":[{"name":"a","labels":{}},{"name":"b","labels":{"x":"1"},"note":{}}]}""",
                 """{"status":{"shards":[{"name":"b"},{"name":"a","labels":{"x":"1"}}]}}"""));
 
+    // Each member of each item was looked for in every item stored, a list built for each: 33 MB for 400 items.
+    [Fact]
+    public void A_long_list_is_read_once()
+    {
+        string Shards(string labels) => string.Join(",", Enumerable.Range(0, 2_000).Select(i => $$"""{"name":"s{{i}}","ready":true,"labels":{{labels}},"weight":{{i}},"zone":"a"}"""));
+        string status = $$"""{"zones":{},"shards":[{{Shards("{}")}}]}""";
+        string stored = $$$"""{"status":{"zones":{"a":"1"},"shards":[{{{Shards("""{"x":"1"}""")}}}]}}""";
+        Write(status, stored);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        string written = Write(status, stored);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal($$""","status":{"shards":[{{Shards("").Replace("\"labels\":,", "", StringComparison.Ordinal)}}]}""", written);
+        Assert.True(allocated < 8_000_000, $"{allocated} B");
+    }
+
     [Fact]
     public void Another_writers_members_are_neither_written_nor_a_reason_to_write()
     {

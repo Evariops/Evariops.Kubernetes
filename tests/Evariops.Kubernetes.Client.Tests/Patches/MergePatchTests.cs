@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using Evariops.Kubernetes.Models;
 
 namespace Evariops.Kubernetes.Client.Tests.Patches;
@@ -104,5 +105,135 @@ public sealed class MergePatchTests
         var before = new V1Deployment { Spec = new V1DeploymentSpec { Replicas = 2, ProgressDeadlineSeconds = 600 } };
         Assert.Null(MergePatch.Diff(before, new V1Deployment { Spec = new V1DeploymentSpec { Replicas = 2, ProgressDeadlineSeconds = 600 } }));
         Assert.Equal("""{"spec":{"replicas":0}}""", Json(MergePatch.Diff(before, new V1Deployment { Spec = new V1DeploymentSpec { Replicas = 0, ProgressDeadlineSeconds = 600 } })));
+    }
+
+    /// <summary>A map of <paramref name="count"/> keys, in the order of <paramref name="order"/> when given.</summary>
+    private static V1ConfigMap Large(int count, Random? order = null)
+    {
+        int[] keys = [.. Enumerable.Range(0, count)];
+        order?.Shuffle(keys);
+        var data = new Dictionary<string, string>();
+        foreach (int key in keys)
+        {
+            data["key-" + key] = "value " + key;
+        }
+        return Map(m => m.Data = data);
+    }
+
+    // The API server sorts the keys; a caller that computes the map again gives them in its own order.
+    [Fact]
+    public void A_large_dictionary_built_again_in_another_order_is_compared_by_its_keys()
+    {
+        V1ConfigMap before = Large(1_000);
+        Assert.Null(MergePatch.Diff(before, Large(1_000, new Random(1))));
+
+        V1ConfigMap after = Large(1_000, new Random(2));
+        after.Data!.Remove("key-500");
+        after.Data["key-7"] = "other";
+        after.Data["key-new"] = "n";
+        JsonObject data = JsonNode.Parse(Json(MergePatch.Diff(before, after)))!["data"]!.AsObject();
+        Assert.Equal(["key-500", "key-7", "key-new"], data.Select(d => d.Key).Order(StringComparer.Ordinal));
+        Assert.Null(data["key-500"]);
+        Assert.Equal("other", (string?)data["key-7"]);
+        Assert.Equal("n", (string?)data["key-new"]);
+    }
+
+    // Each key was scanned for from the first: 40,000 keys, a ConfigMap near its limit, took over twenty seconds.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_dictionary_of_forty_thousand_keys_is_compared_at_once(bool shuffled)
+    {
+        V1ConfigMap before = Large(40_000);
+        V1ConfigMap after = Large(40_000, shuffled ? new Random(3) : null);
+        after.Data!["key-39999"] = "other";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.Equal("""{"data":{"key-39999":"other"}}""", Json(MergePatch.Diff(before, after)));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"{clock.Elapsed}");
+    }
+
+    [Fact]
+    public void A_patch_applied_to_the_first_state_gives_the_second()
+    {
+        var random = new Random(8);
+        for (int i = 0; i < 400; i++)
+        {
+            JsonObject before = Tree(random, 3);
+            JsonObject after = Changed(before, random);
+
+            KubernetesPatch? patch = MergePatch.Diff(Encoding.UTF8.GetBytes(before.ToJsonString()), Encoding.UTF8.GetBytes(after.ToJsonString()), MergeScope.All, null);
+
+            JsonNode merged = patch is null ? before.DeepClone() : Merge(before.DeepClone(), JsonNode.Parse(patch.Value.Body.Span));
+            Assert.True(JsonNode.DeepEquals(after, merged), $"{before}\n{after}\n{(patch is null ? "no patch" : Json(patch))}");
+            Assert.Equal(JsonNode.DeepEquals(before, after), patch is null);
+        }
+    }
+
+    // Objects of a few members or of dozens: each is looked for in its own way.
+    private static JsonObject Tree(Random random, int depth)
+    {
+        var tree = new JsonObject();
+        for (int i = random.Next(3) == 0 ? random.Next(17, 60) : random.Next(0, 6); i > 0; i--)
+        {
+            tree["m" + random.Next(100)] = Value(random, depth);
+        }
+        return tree;
+    }
+
+    private static JsonNode Value(Random random, int depth) => random.Next(depth > 0 ? 5 : 3) switch
+    {
+        0 => random.Next(5),
+        1 => "s" + random.Next(5),
+        2 => new JsonArray(random.Next(3), "i"),
+        _ => Tree(random, depth - 1),
+    };
+
+    private static JsonObject Changed(JsonObject tree, Random random)
+    {
+        var members = new List<KeyValuePair<string, JsonNode?>>();
+        foreach ((string name, JsonNode? value) in tree)
+        {
+            if (random.Next(40) > 0)
+            {
+                members.Add(new(name, random.Next(40) == 0 ? Value(random, 1) : value is JsonObject nested ? Changed(nested, random) : value!.DeepClone()));
+            }
+        }
+        if (random.Next(8) == 0)
+        {
+            members.Insert(random.Next(members.Count + 1), new("new" + random.Next(10), Value(random, 1)));
+        }
+        if (random.Next(4) == 0)
+        {
+            KeyValuePair<string, JsonNode?>[] shuffled = [.. members];
+            random.Shuffle(shuffled);
+            members = [.. shuffled];
+        }
+        return new JsonObject(members);
+    }
+
+    /// <summary>RFC 7386, as its pseudocode writes it.</summary>
+    private static JsonNode Merge(JsonNode target, JsonNode? patch)
+    {
+        if (patch is not JsonObject members)
+        {
+            return patch!.DeepClone();
+        }
+        JsonObject result = target as JsonObject ?? [];
+        foreach ((string name, JsonNode? value) in members)
+        {
+            if (value is null)
+            {
+                result.Remove(name);
+            }
+            else
+            {
+                JsonNode? there = result[name];
+                result.Remove(name);
+                result[name] = Merge(there ?? new JsonObject(), value);
+            }
+        }
+        return result;
     }
 }

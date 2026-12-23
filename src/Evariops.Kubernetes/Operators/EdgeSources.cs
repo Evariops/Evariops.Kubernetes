@@ -29,6 +29,9 @@ public sealed class CacheEdgeSource<T, TKey> : IEdgeSource<TKey>
     private readonly ResourceChangeFilter<T>? _filter;
     private readonly string? _traceAnnotation;
 
+    // Up to this many keys, a scan costs less than a set.
+    private const int Scanned = 16;
+
     /// <summary>A source over a cache.</summary>
     /// <param name="informer">The cache.</param>
     /// <param name="keys">The keys of an object.</param>
@@ -48,8 +51,9 @@ public sealed class CacheEdgeSource<T, TKey> : IEdgeSource<TKey>
     public IDisposable Subscribe(Wake<TKey> wake)
     {
         ArgumentNullException.ThrowIfNull(wake);
-        // The informer calls its subscribers one change at a time: one list serves them all.
+        // The informer calls its subscribers one change at a time: one list serves them all, and one set.
         var keys = new List<TKey>();
+        var named = new HashSet<TKey>();
         return _informer.Subscribe((in ResourceChange<T> change) =>
         {
             if (_filter is not null && !_filter(in change))
@@ -73,14 +77,43 @@ public sealed class CacheEdgeSource<T, TKey> : IEdgeSource<TKey>
             }
             int before = keys.Count;
             _keys(change.Current, keys);
+            // A key named before and after wakes once. It is in the same place as a rule; elsewhere, a node with a thousand
+            // volumes would scan them all for each, at each of its changes.
+            int same = 0;
             for (int i = 0; i < keys.Count; i++)
             {
-                if (i >= before && keys.IndexOf(keys[i], 0, before) >= 0)
+                if (i >= before)
                 {
-                    continue;
+                    if (same < before && EqualityComparer<TKey>.Default.Equals(keys[i], keys[same]))
+                    {
+                        same++;
+                        continue;
+                    }
+                    if (before <= Scanned)
+                    {
+                        if (keys.IndexOf(keys[i], 0, before) >= 0)
+                        {
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        if (named.Count == 0)
+                        {
+                            for (int j = 0; j < before; j++)
+                            {
+                                named.Add(keys[j]);
+                            }
+                        }
+                        if (named.Contains(keys[i]))
+                        {
+                            continue;
+                        }
+                    }
                 }
                 wake(keys[i], EdgeCause.Changed, context);
             }
+            named.Clear();
         });
     }
 }

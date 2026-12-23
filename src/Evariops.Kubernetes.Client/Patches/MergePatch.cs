@@ -1,4 +1,3 @@
-using System.Buffers;
 using Evariops.Formats.SimdJson;
 using Evariops.Kubernetes.Internal;
 
@@ -107,6 +106,10 @@ public static class MergePatch
     internal static KubernetesPatch? Diff(ReadOnlySpan<byte> original, ReadOnlySpan<byte> modified, MergeScope scope, string? resourceVersion,
         ReadOnlySpan<byte> stored = default)
     {
+        if (original is [(byte)'{', ..] && original.SequenceEqual(modified))
+        {
+            return null;
+        }
         // An element is valid until its parser's next parse: two parsers, one per side, taken out of their slots while
         // in use.
         SimdJsonParser left = t_before ?? new SimdJsonParser();
@@ -132,14 +135,14 @@ public static class MergePatch
                 t_stored = null;
                 whole = raw.Parse(stored);
             }
-            var output = new ArrayBufferWriter<byte>(256);
+            using var output = new PooledBufferWriter(256);
             var writer = new SimdJsonWriter(output);
             writer.WriteStartObject();
             bool first = true;
             WriteObjectDiff(before, after, whole, Level.Root, scope, resourceVersion, ref writer, ref first);
             writer.WriteEndObject();
             writer.Flush();
-            return new KubernetesPatch(PatchType.Merge, output.WrittenMemory);
+            return new KubernetesPatch(PatchType.Merge, output.WrittenSpan.ToArray());
         }
         finally
         {
@@ -202,28 +205,66 @@ public static class MergePatch
 
     private static bool EquivalentObject(SimdJsonElement a, SimdJsonElement b, Level level, MergeScope scope)
     {
-        foreach (SimdJsonProperty property in a.EnumerateObject())
+        SimdJsonObjectEnumerator left = a.EnumerateObject();
+        SimdJsonObjectEnumerator right = b.EnumerateObject();
+        bool moreLeft, moreRight;
+        // The same members in the same order, as one codec writes them: a single walk.
+        while ((moreLeft = left.MoveNext()) & (moreRight = right.MoveNext()))
         {
-            if (IsAbsent(property.Value) || Skip(level, scope, property.Utf8Name))
+            SimdJsonProperty property = left.Current;
+            ReadOnlySpan<byte> name = property.Utf8Name;
+            if (!right.Current.NameEquals(name))
+            {
+                break;
+            }
+            if (Skip(level, scope, name))
             {
                 continue;
             }
-            if (!b.TryGetProperty(property.Utf8Name, out SimdJsonElement other) || IsAbsent(other)
-                || !EquivalentValue(property.Value, other, Child(level, property.Utf8Name), scope))
+            SimdJsonElement value = property.Value;
+            SimdJsonElement other = right.Current.Value;
+            bool absent = IsAbsent(value);
+            if (absent != IsAbsent(other) || (!absent && !EquivalentValue(value, other, Child(level, name), scope)))
             {
                 return false;
             }
         }
-        foreach (SimdJsonProperty property in b.EnumerateObject())
+        // From the first name that differs, each side's members are looked for in the other.
+        if (moreLeft)
         {
-            if (IsAbsent(property.Value) || Skip(level, scope, property.Utf8Name))
+            var others = new ObjectMembers(b, right, ended: !moreRight);
+            SimdJsonObjectEnumerator rest = left;
+            do
             {
-                continue;
+                SimdJsonProperty property = rest.Current;
+                ReadOnlySpan<byte> name = property.Utf8Name;
+                if (IsAbsent(property.Value) || Skip(level, scope, name))
+                {
+                    continue;
+                }
+                if (!others.TryGet(name, out SimdJsonElement other) || IsAbsent(other) || !EquivalentValue(property.Value, other, Child(level, name), scope))
+                {
+                    return false;
+                }
             }
-            if (!a.TryGetProperty(property.Utf8Name, out SimdJsonElement other) || IsAbsent(other))
+            while (rest.MoveNext());
+        }
+        if (moreRight)
+        {
+            var others = new ObjectMembers(a, left, ended: !moreLeft);
+            do
             {
-                return false;
+                SimdJsonProperty property = right.Current;
+                if (IsAbsent(property.Value) || Skip(level, scope, property.Utf8Name))
+                {
+                    continue;
+                }
+                if (!others.TryGet(property.Utf8Name, out SimdJsonElement other) || IsAbsent(other))
+                {
+                    return false;
+                }
             }
+            while (right.MoveNext());
         }
         return true;
     }
@@ -281,13 +322,16 @@ public static class MergePatch
         ref SimdJsonWriter writer, ref bool first)
     {
         bool metadataWritten = false;
+        var left = new ObjectMembers(a);
+        var right = new ObjectMembers(b);
+        var asStored = new ObjectMembers(stored);
         foreach (SimdJsonProperty property in a.EnumerateObject())
         {
             if (IsAbsent(property.Value) || Skip(level, scope, property.Utf8Name))
             {
                 continue;
             }
-            if (!b.TryGetProperty(property.Utf8Name, out SimdJsonElement other) || IsAbsent(other))
+            if (!right.TryGet(property.Utf8Name, out SimdJsonElement other) || IsAbsent(other))
             {
                 Separate(ref writer, ref first);
                 writer.WritePropertyName(property.Utf8Name);
@@ -302,17 +346,14 @@ public static class MergePatch
             }
             ReadOnlySpan<byte> name = property.Utf8Name;
             Level child = Child(level, name);
-            bool known = a.TryGetProperty(name, out SimdJsonElement previous) && !IsAbsent(previous);
+            bool known = left.TryGet(name, out SimdJsonElement previous) && !IsAbsent(previous);
             if (known && EquivalentValue(previous, property.Value, child, scope))
             {
                 continue;
             }
             Separate(ref writer, ref first);
             writer.WritePropertyName(name);
-            if (stored.ValueKind != SimdJsonValueKind.Object || !stored.TryGetProperty(name, out SimdJsonElement raw))
-            {
-                raw = default;
-            }
+            asStored.TryGet(name, out SimdJsonElement raw);
             if (known && previous.ValueKind == SimdJsonValueKind.Object && property.Value.ValueKind == SimdJsonValueKind.Object)
             {
                 writer.WriteStartObject();
