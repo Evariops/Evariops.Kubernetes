@@ -58,8 +58,8 @@ public sealed class CrdInstaller
     // Before a CRD just applied is looked at again; doubled each time.
     private static readonly TimeSpan ServedDelay = TimeSpan.FromMilliseconds(20);
 
-    // How many times a resource just served is asked for, 630 ms in all, before the informers are left to it.
-    private const int Asks = 7;
+    // How many times a resource just served is asked for, over 1.3 s, before the informers are left to it.
+    private const int Asks = 8;
 
     /// <summary>An installer of CRDs.</summary>
     /// <param name="api">The client.</param>
@@ -268,6 +268,10 @@ public sealed class CrdInstaller
             {
                 for (int ask = 0; version.Served == true && ask < Asks; ask++)
                 {
+                    if (ask > 0)
+                    {
+                        await Task.Delay(TimeSpan.FromMilliseconds(5 << ask), _time, cancellationToken).ConfigureAwait(false);
+                    }
                     try
                     {
                         HttpStatusCode status = await _api.ListStatusAsync(group, version.Name!, plural, cancellationToken).ConfigureAwait(false);
@@ -280,7 +284,6 @@ public sealed class CrdInstaller
                     {
                         _log.Debug($"The resources of the CRD {definition.Metadata.Name} could not be asked for ({exception.Message}).");
                     }
-                    await Task.Delay(TimeSpan.FromMilliseconds(10 << ask), _time, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
