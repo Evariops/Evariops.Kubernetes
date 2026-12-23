@@ -97,6 +97,9 @@ internal sealed class Connections : IDisposable
             KeepAlivePingTimeout = options.KeepAlivePingTimeout,
             KeepAlivePingPolicy = HttpKeepAlivePingPolicy.Always,
             EnableMultipleHttp2Connections = true,
+            // A page of a list (ListOptions.PageBytes) in one round trip: from the 64 KiB of the protocol, .NET's window grows
+            // too late for a response of 1 MiB. A credit given to the server, not a buffer.
+            InitialHttp2StreamWindowSize = 1 << 20,
             ConnectTimeout = TimeSpan.FromSeconds(10),
             AutomaticDecompression = DecompressionMethods.None,
             AllowAutoRedirect = false,
@@ -104,7 +107,7 @@ internal sealed class Connections : IDisposable
         };
         if (options.Proxy is not null)
         {
-            handler.Proxy = new WebProxy(options.Proxy);
+            handler.Proxy = new OneProxy(options.Proxy);
             handler.UseProxy = true;
         }
         var ssl = new SslClientAuthenticationOptions();
@@ -137,4 +140,31 @@ internal sealed class Connections : IDisposable
         handler.SslOptions = ssl;
         return handler;
     }
+}
+
+/// <summary>
+/// One proxy for every host, with the credentials its address holds. <c>WebProxy</c> can leave hosts out by regular
+/// expressions, whose engine then comes into a Native AOT binary, 6 to 7 % of it.
+/// </summary>
+internal sealed class OneProxy : IWebProxy
+{
+    private readonly Uri _address;
+
+    public OneProxy(Uri address)
+    {
+        _address = address;
+        if (address.UserInfo is { Length: > 0 } user)
+        {
+            int colon = user.IndexOf(':');
+            Credentials = colon < 0
+                ? new NetworkCredential(Uri.UnescapeDataString(user), "")
+                : new NetworkCredential(Uri.UnescapeDataString(user[..colon]), Uri.UnescapeDataString(user[(colon + 1)..]));
+        }
+    }
+
+    public ICredentials? Credentials { get; set; }
+
+    public Uri GetProxy(Uri destination) => _address;
+
+    public bool IsBypassed(Uri host) => false;
 }
