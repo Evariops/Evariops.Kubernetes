@@ -42,53 +42,91 @@ public sealed class WatchAllocationTests
         Assert.InRange(bytes, 0, WatchBudgets.BookmarkRead);
     }
 
-    [Fact]
-    public void Distributing_an_event_allocates_nothing()
+    private static KubernetesApi Unreachable() => new(new KubernetesApiOptions { Server = new Uri("https://api.invalid"), Handler = new StaticHandler([]), RateLimit = null });
+
+    /// <summary>Events each newer than the last, read before the measure: 200 to warm up, then those of a round.</summary>
+    private static WatchEvent<V1Pod>[] Events(Func<int, (string Type, string Name, string Node)> each)
     {
-        using var api = new KubernetesApi(new KubernetesApiOptions { Server = new Uri("https://api.invalid"), Handler = new StaticHandler([]), RateLimit = null });
-        var informer = new InformerCore<V1Pod>(api, InformerOptions.Default, default);
+        var events = new WatchEvent<V1Pod>[200 + Measure.Iterations];
+        var parser = new SimdJsonParser();
+        for (int i = 0; i < events.Length; i++)
+        {
+            (string type, string name, string node) = each(i);
+            events[i] = KubernetesApi.Decode<V1Pod>(parser, Encoding.UTF8.GetBytes("{\"type\":\"" + type + "\",\"object\":" + PodObject
+                .Replace("\"123456\"", "\"" + (200_000 + i).ToString(CultureInfo.InvariantCulture) + "\"", StringComparison.Ordinal)
+                .Replace("web-0", name, StringComparison.Ordinal)
+                .Replace("node-1", node, StringComparison.Ordinal) + "}"));
+        }
+        return events;
+    }
+
+    /// <summary>The bytes an informer with an index allocates for the events of a round, their objects not counted.</summary>
+    private static long Distribute(InformerCore<V1Pod> informer, WatchEvent<V1Pod>[] events, int subscribers)
+    {
         informer.AddIndex(new ResourceIndex<V1Pod>("node", ResourceIndexers.ByField<V1Pod>(static pod => pod.Spec?.NodeName)));
         int seen = 0;
-        informer.Subscribe((in ResourceChange<V1Pod> _) => seen++);
-        // One event per call, each newer than the last: an object per version, made before the measure.
-        const int Count = 200 + Measure.Iterations;
-        var events = new WatchEvent<V1Pod>[Count];
-        var parser = new SimdJsonParser();
-        for (int i = 0; i < Count; i++)
+        for (int i = 0; i < subscribers; i++)
         {
-            byte[] line = Encoding.UTF8.GetBytes("{\"type\":\"MODIFIED\",\"object\":" + PodObject.Replace("\"123456\"", "\"" + (200_000 + i).ToString(CultureInfo.InvariantCulture) + "\"", StringComparison.Ordinal) + "}");
-            events[i] = KubernetesApi.Decode<V1Pod>(parser, line);
+            informer.Subscribe((in ResourceChange<V1Pod> _) => seen++);
         }
         for (int i = 0; i < 200; i++)
         {
             informer.Apply(events[i], null);
         }
         long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 200; i < Count; i++)
+        for (int i = 200; i < events.Length; i++)
         {
             informer.Apply(events[i], null);
         }
-        long bytes = (GC.GetAllocatedBytesForCurrentThread() - before) / Measure.Iterations;
-        Measure.Report($"MODIFIED distribution (cache, index, one subscriber): {bytes} B");
-        Assert.Equal(Count, seen);
-        Assert.InRange(bytes, 0, WatchBudgets.EventDistribution);
+        long total = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(events.Length * subscribers, seen);
+        return total;
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void Distributing_an_event_allocates_nothing(int subscribers)
+    {
+        using KubernetesApi api = Unreachable();
+        var informer = new InformerCore<V1Pod>(api, InformerOptions.Default, default);
+
+        long total = Distribute(informer, Events(static _ => ("MODIFIED", "web-0", "node-1")), subscribers);
+
+        Measure.Report($"MODIFIED distribution (cache, index, {subscribers} subscribers): {total} B in {Measure.Iterations} events");
+        Assert.Equal(0, total);
 
         // Past the events: a bookmark behind them would say that the history was rewritten.
-        WatchEvent<V1Pod> bookmark = KubernetesApi.Decode<V1Pod>(parser, Encoding.UTF8.GetBytes(
+        WatchEvent<V1Pod> bookmark = KubernetesApi.Decode<V1Pod>(new SimdJsonParser(), Encoding.UTF8.GetBytes(
             """{"type":"BOOKMARK","object":{"kind":"Pod","apiVersion":"v1","metadata":{"resourceVersion":"999999"}}}"""));
-        long bookmarkBytes = Measure.Bytes(() => informer.Apply(bookmark, null));
-        Measure.Report($"BOOKMARK distribution: {bookmarkBytes} B");
-        Assert.Equal(0, bookmarkBytes);
+        Measure.Nothing("BOOKMARK distribution", () => informer.Apply(bookmark, null));
+    }
+
+    [Fact]
+    public void An_object_that_comes_goes_or_moves_costs_its_places_in_the_cache_and_the_index()
+    {
+        using KubernetesApi api = Unreachable();
+        long added = Distribute(new InformerCore<V1Pod>(api, InformerOptions.Default, default), Events(static i => ("ADDED", "web-" + i, "node-" + i % 50)), 1) / Measure.Iterations;
+        long back = Distribute(new InformerCore<V1Pod>(api, InformerOptions.Default, default), Events(static i => (i % 2 == 0 ? "ADDED" : "DELETED", "web-0", "node-1")), 1) / Measure.Iterations;
+        long moved = Distribute(new InformerCore<V1Pod>(api, InformerOptions.Default, default), Events(static i => ("MODIFIED", "web-0", "node-" + i % 2)), 1) / Measure.Iterations;
+
+        Measure.Report($"ADDED distribution, a key not seen: {added} B; ADDED then DELETED: {back} B; MODIFIED that moves in the index: {moved} B");
+        Assert.InRange(added, 0, WatchBudgets.NewKey);
+        Assert.InRange(back, 0, WatchBudgets.KeyBack);
+        Assert.InRange(moved, 0, WatchBudgets.IndexMove);
     }
 }
 
 /// <summary>
 /// Annex C, L2: measured on 2026-12-19 on net10.0 and net11.0. A MODIFIED event costs exactly its object; its
-/// distribution, through the cache, an index and a subscriber, nothing; a bookmark costs the string of its version.
+/// distribution, through the cache, an index and its subscribers, nothing; a bookmark costs the string of its version. An
+/// object that comes, goes or changes its place in an index costs its entries (2026-12-22).
 /// </summary>
 internal static class WatchBudgets
 {
     public const long EventReadOverhead = 0;
     public const long BookmarkRead = 40;
-    public const long EventDistribution = 0;
+    public const long NewKey = 512;
+    public const long KeyBack = 152;
+    public const long IndexMove = 248;
 }

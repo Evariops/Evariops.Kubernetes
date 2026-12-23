@@ -11,7 +11,7 @@ namespace Evariops.Kubernetes.Allocations.Tests;
 /// </summary>
 public sealed class ClientAllocationTests
 {
-    private static readonly byte[] PodJson = Encoding.UTF8.GetBytes("""
+    internal static readonly byte[] PodJson = Encoding.UTF8.GetBytes("""
         {"apiVersion":"v1","kind":"Pod","metadata":{"name":"web-0","namespace":"default","uid":"3f6c1d2e-5b7a-4c8d-9e0f-1a2b3c4d5e6f",
         "resourceVersion":"123456","generation":1,"creationTimestamp":"2026-12-19T10:00:00Z","labels":{"app":"web","tier":"front"},
         "ownerReferences":[{"apiVersion":"apps/v1","kind":"StatefulSet","name":"web","uid":"0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d","controller":true}]},
@@ -20,7 +20,7 @@ public sealed class ClientAllocationTests
         "status":{"phase":"Running","podIP":"10.0.0.12","conditions":[{"type":"Ready","status":"True","lastTransitionTime":"2026-12-19T10:00:05Z"}]}}
         """);
 
-    private static readonly byte[] LeaseJson = Encoding.UTF8.GetBytes("""
+    internal static readonly byte[] LeaseJson = Encoding.UTF8.GetBytes("""
         {"apiVersion":"coordination.k8s.io/v1","kind":"Lease","metadata":{"name":"operator-leader","namespace":"ops","resourceVersion":"42"},
         "spec":{"holderIdentity":"operator-0","leaseDurationSeconds":15,"acquireTime":"2026-12-19T10:00:00.000000Z","renewTime":"2026-12-19T10:00:10.000000Z","leaseTransitions":3}}
         """);
@@ -39,7 +39,7 @@ public sealed class ClientAllocationTests
         return Measure.Bytes(() => handler.Answer().Dispose());
     }
 
-    private static long ObjectSize<T>(byte[] body) where T : Formats.SimdJson.ISimdJsonSerializable<T>
+    internal static long ObjectSize<T>(byte[] body) where T : Formats.SimdJson.ISimdJsonSerializable<T>
         => Measure.Bytes(() => JsonCodec.Deserialize<T>(body));
 
     /// <summary>A LIST page of pods about <paramref name="bytes"/> long.</summary>
@@ -173,7 +173,7 @@ public sealed class ClientAllocationTests
         var log = new KubernetesLog(NullKubernetesLog.Instance, "test");
         string ns = "default";
         int attempt = 3;
-        Assert.Equal(0, Measure.Bytes(() => log.Debug($"GET pods {ns}: attempt {attempt}")));
+        Measure.Nothing("Log line at a disabled level", () => log.Debug($"GET pods {ns}: attempt {attempt}"));
     }
 }
 
@@ -189,9 +189,5 @@ internal static class Budgets
     public const long JsonPatchBuild = 64;
     public const long MergePatchDiff = 448;
     public const long RenewalOverhead = 0;
-    public const long WorkQueueKnownKey = 0;
-    public const long IdlePass = 0;
-    public const long StatusSkipped = 0;
-    public const long ReconcilePassWithoutAction = 0;
     public const double ListPagePerInputByte = 5;
 }
