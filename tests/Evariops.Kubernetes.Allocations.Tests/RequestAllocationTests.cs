@@ -9,7 +9,7 @@ namespace Evariops.Kubernetes.Allocations.Tests;
 /// <summary>
 /// What a request costs when its answer comes later, as from a network: every method that awaits it goes to the heap,
 /// which the synchronous budgets (<see cref="ClientAllocationTests"/>) do not see. In bytes above the handler's own and
-/// above the objects read back, every thread counted.
+/// above the objects read back.
 /// </summary>
 [Collection(nameof(ProcessWide))]
 public sealed class RequestAllocationTests
@@ -22,13 +22,13 @@ public sealed class RequestAllocationTests
         Token = new Authentication.StaticTokenSource("token"),
     });
 
-    private static async Task<long> OverheadAsync(string what, byte[] body, Func<Task> operation, long objects, int requests = 1)
+    private static long Overhead(string what, byte[] body, Func<Task> operation, long objects, int requests = 1)
     {
         var handler = new YieldingHandler(body);
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.invalid/");
         byte[] buffer = new byte[16 * 1024];
-        long floor = requests * await Measure.EveryThreadAsync(() => handler.FloorAsync(request, buffer));
-        long total = await Measure.EveryThreadAsync(operation);
+        long floor = requests * Measure.Awaited(() => handler.FloorAsync(request, buffer));
+        long total = Measure.Awaited(operation);
         long overhead = total - floor - objects;
         Measure.Report($"{what}, answered later: {total} B = floor {floor} + objects {objects} + overhead {overhead}");
         return overhead;
@@ -43,7 +43,7 @@ public sealed class RequestAllocationTests
     [InlineData("APPLY", RequestBudgets.Apply)]
     [InlineData("DELETE", RequestBudgets.Delete)]
     [InlineData("GET then PATCH", RequestBudgets.OptimisticUpdate)]
-    public async Task A_request_costs_the_floor_its_object_and_itself(string verb, long budget)
+    public void A_request_costs_the_floor_its_object_and_itself(string verb, long budget)
     {
         byte[] body = ClientAllocationTests.LeaseJson;
         using KubernetesApi api = Client(body);
@@ -63,19 +63,20 @@ public sealed class RequestAllocationTests
             _ => ((Func<Task>)(() => api.OptimisticUpdateAsync<V1Lease>("ops", "operator-leader", static l => l.Spec!.HolderIdentity = "operator-1").AsTask()), 3 * size, 2),
         };
 
-        long overhead = await OverheadAsync(verb + " V1Lease", body, operation, objects, requests);
+        long overhead = Overhead(verb + " V1Lease", body, operation, objects, requests);
 
         Assert.InRange(overhead, 0, budget);
     }
 
     [Fact]
-    public async Task A_renewal_and_a_status_write_cost_their_request_and_themselves()
+    public void A_renewal_and_a_status_write_cost_their_request_and_themselves()
     {
         byte[] body = ClientAllocationTests.LeaseJson;
         using KubernetesApi api = Client(body);
         using var elector = new LeaderElector(api, new LeaderElectorOptions { LeaseName = "operator-leader", Namespace = "ops", Identity = "operator-0" });
-        Assert.True(await elector.TryAcquireAsync(TestContext.Current.CancellationToken));
-        long renewal = await OverheadAsync("Lease renewal", body, () => elector.RenewAsync(CancellationToken.None).AsTask(), ClientAllocationTests.ObjectSize<V1Lease>(body));
+        Later.Complete(elector.TryAcquireAsync(TestContext.Current.CancellationToken));
+        Assert.True(elector.IsLeader);
+        long renewal = Overhead("Lease renewal", body, () => elector.RenewAsync(CancellationToken.None).AsTask(), ClientAllocationTests.ObjectSize<V1Lease>(body));
 
         byte[] stored = StatusWriterAllocationTests.StoredDeployment();
         using KubernetesApi deployments = Client(stored);
@@ -86,7 +87,7 @@ public sealed class RequestAllocationTests
         modified[0].Status!.ReadyReplicas = 1;
         modified[1].Status!.ReadyReplicas = 2;
         int turn = 0;
-        long status = await OverheadAsync("Status write, changed", stored, () => writer.WriteAsync(original, modified[turn++ & 1]).AsTask(),
+        long status = Overhead("Status write, changed", stored, () => writer.WriteAsync(original, modified[turn++ & 1]).AsTask(),
             ClientAllocationTests.ObjectSize<V1Deployment>(stored));
 
         Assert.InRange(renewal, 0, RequestBudgets.Renewal);
@@ -95,7 +96,7 @@ public sealed class RequestAllocationTests
 
     // Asked for by an OpenTelemetry exporter: the activity and the measures of each request.
     [Fact]
-    public async Task A_request_whose_telemetry_is_listened_to_costs_its_activity()
+    public void A_request_whose_telemetry_is_listened_to_costs_its_activity()
     {
         byte[] body = ClientAllocationTests.LeaseJson;
         using KubernetesApi api = Client(body);
@@ -117,28 +118,35 @@ public sealed class RequestAllocationTests
         meters.SetMeasurementEventCallback<long>(static (_, _, _, _) => { });
         meters.Start();
 
-        long overhead = await OverheadAsync("GET V1Lease, traced and measured", body, () => api.GetAsync<V1Lease>("ops", "operator-leader").AsTask(),
+        long overhead = Overhead("GET V1Lease, traced and measured", body, () => api.GetAsync<V1Lease>("ops", "operator-leader").AsTask(),
             ClientAllocationTests.ObjectSize<V1Lease>(body));
 
         Assert.InRange(overhead, 0, RequestBudgets.TracedGet);
     }
 
+    // The worker of a reconciler as it runs: asleep on its queue, woken, its pass, asleep again.
     [Fact]
     public async Task A_worker_that_waits_costs_its_wait()
     {
-        using var queue = new WorkQueue<ResourceKey>(new WorkQueueOptions { DampingBurst = 0 });
-        var key = new ResourceKey("shop", "web");
+        var reconciler = new StatusWriterAllocationTests.InSync(new StatusWriterAllocationTests.Listening());
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        Task running = reconciler.RunAsync(stop.Token);
 
-        long wake = await Measure.EveryThreadAsync(async () =>
+        long wake = await Measure.EveryThreadAsync(() =>
         {
-            ValueTask<ResourceKey> taken = queue.GetAsync();
-            Assert.False(taken.IsCompleted);
-            queue.Add(key);
-            await taken;
-            queue.Done(key, success: true);
-        });
+            int passes = reconciler.Passes;
+            reconciler.Queue.Add(1);
+            while (reconciler.Passes == passes)
+            {
+                Thread.Yield();
+            }
+            Thread.Sleep(1); // back to its wait
+            return Task.CompletedTask;
+        }, iterations: 1_000, warmup: 200);
+        await stop.CancelAsync();
+        await running;
 
-        Measure.Report($"WorkQueue, a worker that waits then wakes: {wake} B");
+        Measure.Report($"Reconciler, a worker that waits, wakes, does nothing and waits again: {wake} B");
         Assert.InRange(wake, 0, RequestBudgets.QueueWake);
     }
 }
@@ -185,23 +193,38 @@ public sealed class AdmissionAllocationTests
 }
 
 /// <summary>
-/// The budgets of a request answered later, in bytes above the floor and the objects: about 5 % over what was measured on
-/// the framework that costs the more.
+/// The budgets of a request answered later, in bytes above the floor and the objects: 2 to 3 % over what was measured on
+/// each framework. .NET 11 suspends the client's methods in the runtime (<c>runtime-async</c>, Directory.Build.targets).
 /// </summary>
 internal static class RequestBudgets
 {
-    public const long Get = 2_400;
-    public const long GetMetadata = 2_400;
-    public const long Create = 2_550;
-    public const long Replace = 2_600;
-    public const long Patch = 2_620;
-    public const long Apply = 2_950;
-    public const long Delete = 1_520;
-    public const long OptimisticUpdate = 4_850;
-    public const long Renewal = 2_800;
-    public const long StatusWrite = 3_360;
-    public const long TracedGet = 3_300;
-    public const long QueueWake = 380;
+#if NET11_0_OR_GREATER
+    public const long Get = 1_930;
+    public const long GetMetadata = 1_920;
+    public const long Create = 2_080;
+    public const long Replace = 2_120;
+    public const long Patch = 2_120;
+    public const long Apply = 2_470;
+    public const long Delete = 1_120;
+    public const long OptimisticUpdate = 3_790;
+    public const long Renewal = 2_260;
+    public const long StatusWrite = 2_830;
+    public const long TracedGet = 2_830;
+    public const long QueueWake = 620;
+#else
+    public const long Get = 2_330;
+    public const long GetMetadata = 2_330;
+    public const long Create = 2_480;
+    public const long Replace = 2_530;
+    public const long Patch = 2_550;
+    public const long Apply = 2_880;
+    public const long Delete = 1_350;
+    public const long OptimisticUpdate = 4_710;
+    public const long Renewal = 2_710;
+    public const long StatusWrite = 3_270;
+    public const long TracedGet = 3_220;
+    public const long QueueWake = 530;
+#endif
 }
 
 /// <summary>The budgets of a review, in bytes, its objects included: about 5 % over what was measured.</summary>

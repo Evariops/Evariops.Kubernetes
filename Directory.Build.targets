@@ -1,5 +1,12 @@
 <Project>
 
+  <!-- .NET 11 suspends an async method in the runtime rather than in a state machine: a request allocates less, and the
+       assemblies are smaller. The packages alone: a test calls them as an application does by default. Here and not in
+       Directory.Build.props, which is read before a project says its frameworks. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0' and '$(IsPackable)' != 'false'">
+    <Features>$(Features);runtime-async=on</Features>
+  </PropertyGroup>
+
   <!-- A package depends on exactly the version of each project it references, where pack would write "this version
        or later": the base package and Testing read the internals of Client (InternalsVisibleTo), which change from one
        version to the next, so an update of Client alone would break them at run time. As in Vorticity;
