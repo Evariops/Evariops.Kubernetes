@@ -435,7 +435,9 @@ public sealed partial class KubernetesApi
         }
         using var content = JsonBodyContent.Of(patch);
         using Response response = await SendAsync(Patch, RequestUri.Of(_server, descriptor, ns, name, subresource, WriteQuery(options, force)),
-            content, RequestKind.Write, patch.Type == PatchType.Apply ? "apply" : "patch", descriptor.Label(subresource), cancellationToken).ConfigureAwait(false);
+            content, RequestKind.Write, patch.Type == PatchType.Apply ? "apply" : "patch", descriptor.Label(subresource), cancellationToken,
+            // The API server patches the whole object, and answers what the caller reads of it.
+            descriptor.IsMetadataOnly ? AcceptPartialObjectMetadata : null).ConfigureAwait(false);
         if (!response.Message.IsSuccessStatusCode)
         {
             throw await ErrorAsync(response, "PATCH", Describe(descriptor, ns, name, subresource)).ConfigureAwait(false);

@@ -137,7 +137,7 @@ public sealed record KubernetesApiOptions
     /// <summary>Who the client acts as, through impersonation; <see langword="null"/> to act as itself.</summary>
     public Impersonation? Impersonate { get; init; }
 
-    /// <summary>An HTTP proxy to go through.</summary>
+    /// <summary>An HTTP proxy to go through, its user and password in the address if it asks for them.</summary>
     public Uri? Proxy { get; init; }
 
     /// <summary>

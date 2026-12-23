@@ -21,3 +21,5 @@ P:System.DateTime.Now;The clock is injected: use the TimeProvider (PLAN invarian
 P:System.DateTime.UtcNow;The clock is injected: use the TimeProvider (PLAN invariant 9)
 P:System.DateTimeOffset.Now;The clock is injected: use the TimeProvider (PLAN invariant 9)
 P:System.DateTimeOffset.UtcNow;The clock is injected: use the TimeProvider (PLAN invariant 9)
+T:System.Net.WebProxy;It brings the engine of regular expressions into a Native AOT binary: OneProxy
+T:System.Text.RegularExpressions.Regex;6 to 7 % of a Native AOT binary

@@ -37,10 +37,10 @@ public sealed partial class FakeApiServer
                 ("GET", null) when request.QueryValue("watch") is "true" or "1" => Watch(descriptor, request),
                 ("GET", null) => AsMetadata(List(descriptor, request), request, list: true),
                 ("GET", { } name) => AsMetadata(Get(descriptor, request.Namespace, name, request.Subresource), request, list: false),
-                ("POST", null) => Create(descriptor, request),
+                ("POST", null) => AsMetadata(Create(descriptor, request), request, list: false),
                 ("POST", { } name) when eviction => Evict(descriptor, request, name),
-                ("PUT", { } name) => Update(descriptor, request, name),
-                ("PATCH", { } name) => PatchObject(descriptor, request, name),
+                ("PUT", { } name) => AsMetadata(Update(descriptor, request, name), request, list: false),
+                ("PATCH", { } name) => AsMetadata(PatchObject(descriptor, request, name), request, list: false),
                 ("DELETE", { } name) => Delete(descriptor, request, name),
                 _ => StatusResult(HttpStatusCode.MethodNotAllowed, "MethodNotAllowed", $"{request.Method} is not supported here"),
             };
@@ -68,7 +68,7 @@ public sealed partial class FakeApiServer
         string? asked = request.Accept is { } accept && accept.Contains("as=PartialObjectMetadataList", StringComparison.Ordinal) ? "PartialObjectMetadataList"
             : request.Accept is { } single && single.Contains("as=PartialObjectMetadata", StringComparison.Ordinal) ? "PartialObjectMetadata"
             : null;
-        if (asked is null || result.Body is not { } body || result.Status != HttpStatusCode.OK)
+        if (asked is null || result.Body is not { } body || result.Status is not (HttpStatusCode.OK or HttpStatusCode.Created))
         {
             return result;
         }

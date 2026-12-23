@@ -406,6 +406,14 @@ public static partial class ContractSuite
         Check.True(!string.IsNullOrEmpty(page.Metadata?.Continue), "a continue token");
         V1PartialObjectMetadataList rest = await c.Api.ListMetadataAsync<V1Secret>(c.Namespace, new ListOptions { Limit = 1 }, page.Metadata!.Continue, c.CancellationToken);
         Check.Equal("t", rest.Items?[0].Metadata?.Name, "the second page");
+
+        // A patch too: the object patched whole, its metadata alone sent back.
+        PartialObjectMetadata<V1Secret> patched = await c.Api.PatchAsync<PartialObjectMetadata<V1Secret>>(c.Namespace, "s",
+            KubernetesPatch.FromJson(PatchType.Merge, """{"metadata":{"labels":{"app":"y"}},"data":{"password":"b3RoZXI="}}"""), cancellationToken: c.CancellationToken);
+        Check.Equal("PartialObjectMetadata", patched.Kind, "kind of what a patch answers");
+        Check.Equal("y", patched.Metadata?.Labels?["app"], "the label patched");
+        V1Secret stored = (await c.Api.GetAsync<V1Secret>(c.Namespace, "s", c.CancellationToken))!;
+        Check.Equal("other", System.Text.Encoding.UTF8.GetString(stored.Data!["password"]), "the data patched");
     }
 
     private static async Task StaleGuardedStatusPatch(ContractContext c)
