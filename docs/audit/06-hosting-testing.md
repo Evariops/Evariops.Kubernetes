@@ -13,6 +13,8 @@ mention AOT. « Prototype » : une copie modifiée hors du dépôt ; rien n'a ch
 ## Constats : Hosting
 
 ### HOS-1 — Le premier démarrage dort environ 2 s pour une CRD servie en 25 à 43 ms
+
+> **Corrigé depuis** : comme proposé. L'apply réussi n'est plus un échec, le nouveau leader est réveillé aussitôt, `AddInformer` d'une CRD installée attend la porte, et l'installeur interroge lui-même la nouvelle ressource jusqu'à ce qu'elle réponde (huit essais, 1,3 s au plus) avant d'ouvrir. Même mesure, 10 essais alternés : CRD absente, médiane 2 234 ms (1 967 à 2 943) → 381 ms (360 à 422) ; CRD déjà là, 192 → 179 ms. Seul le leader applique toujours. Tests : `CrdInstallerTests`, `An_informer_of_an_installed_crd_waits_for_it`.
 - **Où** : `src/Evariops.Kubernetes/Operators/CrdInstaller.cs:20` (500 ms), `:89-154` (boucle), `:222-226` (doublement) ;
   `src/Evariops.Kubernetes.Hosting/Operator.cs:347-354` (`AddInformer` ignore le `SchemaGate`)
 - **Gravité** : moyenne     **Chemin** : froid (première installation de la CRD), mais c'est le « ~2,7 s » de `docs/performance.md:49`
@@ -106,6 +108,8 @@ mention AOT. « Prototype » : une copie modifiée hors du dépôt ; rien n'a ch
   Même principe pour la boucle des retraits. Non prototypé. `StoredList` et `MergePatch.Equivalent` ne sont pas en cause ici : ils sont du lot 04.
 
 ### HOS-4 — Le corps d'une revue est copié en doublant, puis recopié : jusqu'à 64 % des octets d'une petite validation
+
+> **Corrigé depuis** : le corps est lu dans un tableau loué à la longueur annoncée (64 Kio au plus d'avance, puis en doublant), et refusé sans être lu quand il annonce plus de 3 Mio. Avec COO-3, par la même sonde, webhook complet : validation d'une revue de 1,1 Ko 27 640 → 7 032 B, mutation 57 264 → 10 880 B ; mutation d'une revue de 50 Ko 2 059 344 → 329 016 B.
 - **Où** : `src/Evariops.Kubernetes.Hosting/Webhooks.cs:112-129`
 - **Gravité** : moyenne     **Chemin** : chaud (chaque revue)
 - **Preuve** : mesuré, `AnswerAsync` complet par le `RequestDelegate` de la route, `HttpContext` compris
@@ -146,6 +150,8 @@ mention AOT. « Prototype » : une copie modifiée hors du dépôt ; rien n'a ch
   `KubernetesLog`, qui connaît sa catégorie, l'appelle ; `LoggerKubernetesLog` garde l'`ILogger` racine dans un champ.
 
 ### HOS-6 — `new WebProxy(...)` embarque tout le moteur d'expressions régulières : 6 à 7 % de chaque binaire AOT
+
+> **Corrigé depuis** : `OneProxy`, dans `Connections.cs` ; `WebProxy` et `Regex` sont interdits par `src/BannedSymbols.txt`. Il a aussi corrigé un défaut : sur .NET 10, `WebProxy` ignorait le nom et le mot de passe écrits dans l'URL du proxy. Test : `HandlerTests`.
 - **Où** : `src/Evariops.Kubernetes.Client/Internal/Connections.cs:107` (lot 01 ; trouvé par l'analyse de taille demandée à ce lot)
 - **Gravité** : moyenne     **Chemin** : froid (taille d'image, pages chargées)
 - **Preuve** : mesuré, publications AOT net11.0 linux-x64, avant et après la seule substitution

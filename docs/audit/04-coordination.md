@@ -44,6 +44,8 @@
   réutilisée. On passe de 5 à 4 requêtes et de 5 à 1 vérification. Garantie à préserver : revérifier sur l'objet relu avant chaque écriture.
 
 ### COO-3 — Une admission mutante coûte 65 Ko pour un pod de 1,2 Ko
+
+> **Corrigé depuis** : deux lectures de l'objet au lieu de trois, tampons loués, parseurs gardés par thread jusqu'à 3 Mio. Chiffres avec HOS-4.
 - **Où** : `src/Evariops.Kubernetes/Admission/AdmissionHandler.cs:170-171` (deux désérialisations de plus), `:277` (trois
   `new SimdJsonParser()` par patch), `:246-251` (`ArrayBufferWriter` puis `ToArray`) ;
   `src/Evariops.Kubernetes.Client/Models/RawJson.cs` (`TryReadJson` : tampon qui double depuis 256 B, puis `ToArray`)
@@ -91,6 +93,8 @@
   l'échec du lecteur (`MountedSecret.cs:300`), donc relue à la scrutation suivante. À corriger avec COO-5, qui consulte aussi `_refused`.
 
 ### COO-5 — Chaque scrutation d'un volume monté relit tous ses fichiers avant de regarder si la version a changé
+
+> **Corrigé depuis** : la version que nomme `..data` est regardée avant tout fichier. Par la même sonde, 3 fichiers inchangés : 4 360 → 440 B par scrutation, et la clé privée n'est plus recopiée. Un dossier simple, sans `..data`, se relit toujours. Test : `A_volume_that_did_not_change_is_not_read_again`.
 - **Où** : `src/Evariops.Kubernetes/Pods/MountedSecret.cs:275` (tout est lu), `:282` (la version est comparée ensuite)
 - **Gravité** : moyenne     **Chemin** : tiède (toutes les 10 s par volume, plus chaque événement du `FileSystemWatcher`)
 - **Preuve** : mesuré, avant et après (3 fichiers, contenu inchangé, disposition du kubelet)
@@ -188,6 +192,8 @@
   vivant dont une seule boucle est bloquée garde sa ressource. À offrir en option, pas à la place.
 
 ### COO-10 — Les `PATCH` demandés en `PartialObjectMetadata` reviennent en objets entiers, clé privée comprise pour un Secret
+
+> **Corrigé depuis** : voir CLI-11.
 - **Où** : `src/Evariops.Kubernetes.Client/KubernetesApi.Verbs.cs:438` (pas d'en-tête `Accept`, défaut dans le **lot 01**) ; subi par
   `LeaseHeartbeat.cs:82`, `ExecutionEpoch.cs:356`, `LeaderElector.cs:488` (le Pod entier), `SecretBackedAuthority.cs:130` (le Secret entier),
   `Operators/EventRecorder.cs:589`

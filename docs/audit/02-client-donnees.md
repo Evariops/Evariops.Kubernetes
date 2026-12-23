@@ -55,6 +55,8 @@ return slot = Encoding.UTF8.GetString(utf8);
   Le pool appartient à l'informer (un seul lecteur par watch), pas au thread : la boucle de watch change de thread. Ne pas y mettre les objets lus par `GetAsync`, dont la vie est courte, ni les Secrets (des valeurs resteraient en mémoire après leur objet). Étape intermédiaire sans toucher au générateur : le codec manuel de `V1ObjectMeta` et `V1OwnerReference` de DAT-1 peut déjà prendre ses clés, valeurs de labels, `namespace`, `kind` et `apiVersion` dans le pool.
 
 ### DAT-3 — `RawJson` se lit par un `ArrayBufferWriter` neuf, qui double, puis se recopie
+
+> **Corrigé depuis** : en partie : la valeur est lue dans un tampon loué et copiée une fois, à sa taille. Les copies de `managedFields` elles-mêmes restent (DAT-1, CLI-1). Liste de 500 pods avec leurs `managedFields` : 4,63 → 1,29 B par octet lu.
 - **Où** : `src/Evariops.Kubernetes.Client/Models/RawJson.cs:55-58`
 - **Gravité** : moyenne     **Chemin** : chaud pour un webhook d'admission (`object` et `oldObject` de chaque revue) ; tiède ailleurs (`managedFields` d'un GET, schéma d'une CRD)
 - **Preuve** : mesuré. Un objet de 7 007 o coûte 23 360 o alloués, une valeur de 8 o (`"string"`, une entrée d'`enum`) 368 o ; la valeur gardée en demande 7 056 et 56
@@ -130,6 +132,8 @@ private sealed class Rare { public V1CephFSVolumeSource? Cephfs; /* ... */ }
   `V1Volume` passerait de 264 o à environ 72 (nom, configMap, secret, emptyDir, projected, hostPath, `_rare`). Gain estimé, non prototypé : 1,2 Ko par pod. Risque : une indirection de plus sur un membre rare ; vérifier que le générateur SimdJson accepte des propriétés non automatiques (il les lit et les écrit par leurs accesseurs, lecture).
 
 ### DAT-8 — `MergePatch.Diff` est quadratique en nombre de clés : 230 ms pour un ConfigMap de 100 Ko
+
+> **Corrigé depuis** : les deux objets sont parcourus de front ; quand l'ordre diffère, un index prend le relais. 4 000 clés : 173 → 0,98 ms dans le même ordre, 163 → 2,7 ms dans un autre. Prix : 10 clés dans un autre ordre passent de 3,2 à 3,6 µs, et l'index alloue (13,7 Ko à 100 clés). 60 000 paires tirées au hasard donnent le même patch que l'ancien code.
 - **Où** : `src/Evariops.Kubernetes.Client/Patches/MergePatch.cs:211`, `:223`, `:290`, `:305` (`TryGetProperty`, balayage linéaire, une fois par clé et par passe)
 - **Gravité** : haute     **Chemin** : tiède pour un petit objet, bloquant pour une grande table (`UpdateAsync` optimiste, `CasRegister`, `StatusWriter` d'un statut à dictionnaire)
 - **Preuve** : mesuré, une seule valeur changée, la dernière : 10 clés 7 µs ; 100 clés 174 µs ; 1 000 clés 16 ms ; 4 000 clés (103 Ko de JSON) 230 ms. Dix fois plus de clés coûte cent fois plus
@@ -243,6 +247,8 @@ internal static V1OwnerReference? Copy(V1OwnerReference? s) => s is null ? null 
   - `ModelGenerator/Program.cs` : `_ = hasName;` est un reste ; `Literal` alloue une chaîne par caractère. Outil lancé à la main, sans effet sur le produit.
 
 ### DAT-19 — `YamlReader` recompte les lignes depuis le début à chaque nœud de flux : 5 s pour 800 Ko de JSON
+
+> **Corrigé depuis** : `YamlReader.Lines` tient la ligne courante. 258 Ko de JSON, un élément par ligne : 172 → 8,9 ms. Les allocations par caractère, à part, ne sont pas traitées.
 - **Où** : `src/Evariops.Kubernetes.Client/Yaml/YamlReader.cs:763` (`LineAt`), appelé en `:768`, `:786`, `:804`, `:869`
 - **Gravité** : moyenne     **Chemin** : froid (kubeconfig au démarrage, manifestes), mais quadratique
 - **Preuve** : mesuré, une liste JSON d'un élément par ligne : 5 Ko 1,6 ms ; 50 Ko 21 ms ; 203 Ko 338 ms ; 821 Ko 5,1 s. Le même contenu en blocs : 77 ms pour 773 Ko, linéaire

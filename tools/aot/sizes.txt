@@ -1,9 +1,10 @@
 # The size in bytes of the two programs tools/aot/check.sh publishes in Native AOT, as the CI's runners build them. The
 # check fails when one grows by more than 10 %: a dependency, a reflection root or a generic instantiated for each type is
-# then to be found. A growth that is meant is written here, in the commit that makes it.
+# then to be found. A growth that is meant is written here, in the commit that makes it. The four sizes below were built
+# outside the CI, whose runners gave about 0.2 % less for the code before.
 #
 # framework  runtime    program      bytes
-net10.0      linux-x64  AotAgent     12425992
-net10.0      linux-x64  AotOperator  17903408
-net11.0      linux-x64  AotAgent     12706232
-net11.0      linux-x64  AotOperator  18235728
+net10.0      linux-x64  AotAgent     11615616
+net10.0      linux-x64  AotOperator  16907432
+net11.0      linux-x64  AotAgent     11695832
+net11.0      linux-x64  AotOperator  17037712
