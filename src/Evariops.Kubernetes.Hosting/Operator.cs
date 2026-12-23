@@ -339,7 +339,8 @@ public sealed class OperatorBuilder
     /// <summary>
     /// An informer of <typeparamref name="T"/> in the services, started by the host and part of its readiness. RBAC: watches
     /// <typeparamref name="T"/>. Added twice, for two namespaces, it is two informers: <c>GetServices</c> gives both,
-    /// <c>GetRequiredService</c> the last.
+    /// <c>GetRequiredService</c> the last. When the operator installs the CRD of <typeparamref name="T"/>, it starts as
+    /// a controller does, once the installer has opened its <see cref="CrdInstaller.Gate"/>.
     /// </summary>
     /// <typeparam name="T">The resource.</typeparam>
     /// <param name="options">The informer's namespace, selectors and lists.</param>
