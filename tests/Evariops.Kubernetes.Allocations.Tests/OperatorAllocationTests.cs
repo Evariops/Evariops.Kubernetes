@@ -109,15 +109,24 @@ public sealed class StatusWriterAllocationTests
         Measure.Nothing("StatusWriter, unchanged status skipped", () => Measure.Synchronously(writer.WriteAsync(original, modified)));
     }
 
-    private enum Idle
+    internal enum Idle
     {
         Synced,
     }
 
     /// <summary>A reconciler whose keys are in sync: it observes a value from memory, and does nothing.</summary>
-    private sealed class InSync(Diagnostics.IKubernetesLog log) : Reconciler<int, int, int, Idle>("InSync", new ReconcilerOptions { Log = log, DampingBurst = 0 })
+    internal sealed class InSync(Diagnostics.IKubernetesLog log) : Reconciler<int, int, int, Idle>("InSync", new ReconcilerOptions { Log = log, DampingBurst = 0 })
     {
-        protected override ValueTask<int> ObserveAsync(int key, CancellationToken cancellationToken) => new(key);
+        private int _passes;
+
+        /// <summary>The passes begun.</summary>
+        public int Passes => Volatile.Read(ref _passes);
+
+        protected override ValueTask<int> ObserveAsync(int key, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _passes);
+            return new(key);
+        }
 
         protected override Verdict<int, Idle> Decide(in int observation) => Verdict<int, Idle>.NoOp(Idle.Synced);
 
@@ -127,7 +136,7 @@ public sealed class StatusWriterAllocationTests
     }
 
     /// <summary>Every level on, every line dropped: a stable state must not even format one.</summary>
-    private sealed class Listening : Diagnostics.IKubernetesLog
+    internal sealed class Listening : Diagnostics.IKubernetesLog
     {
         public bool IsEnabled(Diagnostics.KubernetesLogLevel level) => true;
 

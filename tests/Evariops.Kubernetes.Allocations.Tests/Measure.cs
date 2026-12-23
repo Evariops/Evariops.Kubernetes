@@ -69,6 +69,26 @@ internal static class Measure
     }
 
     /// <summary>
+    /// The bytes one asynchronous operation allocates when what it waits for comes <see cref="Later"/>: this thread starts
+    /// it, sees it wait, then delivers what it waits for, one wait after the other. So every method that awaits goes to the
+    /// heap, each time, and the thread's count is the operation's to the byte: with a pool thread that delivers, the
+    /// answer is there before the wait one time out of some, and the count moves.
+    /// </summary>
+    public static long Awaited(Func<Task> operation, int iterations = Iterations, int warmup = 200)
+    {
+        SynchronizationContext? context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            return Bytes(() => Later.Complete(operation()), iterations, warmup);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+    }
+
+    /// <summary>
     /// Writes a measure to the test's output and, when <c>EVARIOPS_ALLOCATIONS_REPORT</c> names a file, to that file:
     /// the numbers of annex C come from there.
     /// </summary>
@@ -130,6 +150,41 @@ internal sealed class StaticHandler(byte[] body, HttpStatusCode status = HttpSta
     protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken) => Answer();
 }
 
+/// <summary>A wait that ends when the thread that waits says so (<see cref="Measure.Awaited"/>).</summary>
+internal readonly struct Later : System.Runtime.CompilerServices.ICriticalNotifyCompletion
+{
+    [ThreadStatic]
+    private static Queue<Action>? t_waiting;
+
+    public static Later Now => default;
+
+    public bool IsCompleted => false;
+
+    public Later GetAwaiter() => this;
+
+    public void GetResult()
+    {
+    }
+
+    public void OnCompleted(Action continuation) => (t_waiting ??= new Queue<Action>()).Enqueue(continuation);
+
+    public void UnsafeOnCompleted(Action continuation) => OnCompleted(continuation);
+
+    /// <summary>Ends this thread's waits, the oldest first, until <paramref name="task"/> is over.</summary>
+    public static void Complete(Task task)
+    {
+        while (!task.IsCompleted)
+        {
+            if (t_waiting is null || !t_waiting.TryDequeue(out Action? continuation))
+            {
+                throw new InvalidOperationException("The call waits for something else: the thread's count would miss part of it.");
+            }
+            continuation();
+        }
+        task.GetAwaiter().GetResult();
+    }
+}
+
 /// <summary>
 /// The same answer as a network gives it: the headers later, then the body later. Every method that awaits the response
 /// goes to the heap, which <see cref="StaticHandler"/>'s answers hide.
@@ -140,7 +195,7 @@ internal sealed class YieldingHandler(byte[] body, HttpStatusCode status = HttpS
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        await Task.Yield();
+        await Later.Now;
         var content = new StreamContent(new YieldingStream(body));
         content.Headers.ContentType = Json;
         content.Headers.ContentLength = body.Length;
@@ -161,7 +216,7 @@ internal sealed class YieldingHandler(byte[] body, HttpStatusCode status = HttpS
     {
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            await Task.Yield();
+            await Later.Now;
             return Read(buffer.Span);
         }
     }
