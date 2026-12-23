@@ -347,7 +347,8 @@ public sealed class OperatorBuilder
     public OperatorBuilder AddInformer<T>(InformerOptions? options = null) where T : class, IKubernetesResource<T>
     {
         var registration = new InformerRegistration<T>();
-        Services.AddOwn(registration, sp => sp.GetRequiredService<KubernetesApi>().Informer<T>(options));
+        Services.AddOwn(registration, sp => sp.GetRequiredService<KubernetesApi>().Informer<T>(
+            sp.GetService<CrdInstaller>() is { } installer && _state.InstalledCrd(T.Descriptor) ? installer.Gate.Before(options) : options));
         _state.Parts.Add(registration);
         _state.Rbac.Watches<T>();
         return this;

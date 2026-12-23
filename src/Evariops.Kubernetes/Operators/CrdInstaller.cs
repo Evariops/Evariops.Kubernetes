@@ -1,3 +1,4 @@
+using System.Net;
 using Evariops.Kubernetes.Coordination;
 using Evariops.Kubernetes.Diagnostics;
 using Evariops.Kubernetes.Models;
@@ -16,7 +17,10 @@ public sealed record CrdInstallerOptions
     /// </summary>
     public bool Force { get; init; }
 
-    /// <summary>The first wait before trying again, after a failure or while a CRD is not established.</summary>
+    /// <summary>
+    /// The first wait before trying again, after a failure or, in a follower, while a CRD is not served. The leader that
+    /// has just applied one looks sooner: the API server serves it in some 30 ms.
+    /// </summary>
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromMilliseconds(500);
 
     /// <summary>The longest wait before trying again.</summary>
@@ -47,6 +51,15 @@ public sealed class CrdInstaller
     private readonly TimeProvider _time;
     private readonly KubernetesLog _log;
     private long? _warnedAt;
+
+    // The CRDs seen before the API server served them: the first requests for these are slow to be answered.
+    private readonly HashSet<string> _starting = new(StringComparer.Ordinal);
+
+    // Before a CRD just applied is looked at again; doubled each time.
+    private static readonly TimeSpan ServedDelay = TimeSpan.FromMilliseconds(20);
+
+    // How many times a resource just served is asked for, 630 ms in all, before the informers are left to it.
+    private const int Asks = 7;
 
     /// <summary>An installer of CRDs.</summary>
     /// <param name="api">The client.</param>
@@ -102,6 +115,7 @@ public sealed class CrdInstaller
                 LeadershipTerm? term = _leadership?.Term;
                 bool leading = _leadership is null || term is not null;
                 bool done = true;
+                TimeSpan retry = Options.RetryDelay;
                 if (leading && (!applied || (_leadership is not null && appliedTerm != term)))
                 {
                     done = await ApplyAsync(cancellationToken).ConfigureAwait(false);
@@ -109,20 +123,26 @@ public sealed class CrdInstaller
                     {
                         applied = true;
                         appliedTerm = term;
+                        failures = 0;
                     }
                 }
                 if (done && !Gate.IsOpen)
                 {
+                    if (applied && retry > ServedDelay)
+                    {
+                        retry = ServedDelay;
+                    }
                     done = await ServedAsync(cancellationToken).ConfigureAwait(false);
                     if (done)
                     {
+                        await AskAsync(cancellationToken).ConfigureAwait(false);
                         Gate.Open();
                         _log.Information($"The CRDs are served ({_definitions.Count}).");
                     }
                 }
                 if (!done)
                 {
-                    await Task.Delay(Delay(failures++), _time, cancellationToken).ConfigureAwait(false);
+                    await PauseAsync(Delay(retry, failures++), leading, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
                 failures = 0;
@@ -212,6 +232,7 @@ public sealed class CrdInstaller
             }
             if (!established)
             {
+                _starting.Add(name);
                 _log.Debug($"The CRD {name} is {(stored is null ? "missing" : "not established yet")}.");
                 return false;
             }
@@ -219,10 +240,59 @@ public sealed class CrdInstaller
         return true;
     }
 
-    private TimeSpan Delay(int failures)
+    /// <summary>
+    /// Asks for the resources of the CRDs just served until the API server answers. Established, one is still answered 404,
+    /// then 429 with a second to wait, while its storage starts: asked here at short intervals, so that no informer waits
+    /// that second. Any other answer will do, a refusal too: the role may not list everywhere.
+    /// </summary>
+    private async Task AskAsync(CancellationToken cancellationToken)
     {
-        long ticks = Options.RetryDelay.Ticks << Math.Min(failures, 16);
+        foreach (V1CustomResourceDefinition definition in _definitions)
+        {
+            if (!_starting.Contains(definition.Metadata!.Name!) || definition.Spec is not { Group: { } group, Names.Plural: { } plural, Versions: { } versions })
+            {
+                continue;
+            }
+            foreach (V1CustomResourceDefinitionVersion version in versions)
+            {
+                for (int ask = 0; version.Served == true && ask < Asks; ask++)
+                {
+                    try
+                    {
+                        HttpStatusCode status = await _api.ListStatusAsync(group, version.Name!, plural, cancellationToken).ConfigureAwait(false);
+                        if (status is not (HttpStatusCode.NotFound or HttpStatusCode.TooManyRequests))
+                        {
+                            break;
+                        }
+                    }
+                    catch (KubernetesTransportException exception)
+                    {
+                        _log.Debug($"The resources of the CRD {definition.Metadata.Name} could not be asked for ({exception.Message}).");
+                    }
+                    await Task.Delay(TimeSpan.FromMilliseconds(10 << ask), _time, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+        _starting.Clear();
+    }
+
+    private TimeSpan Delay(TimeSpan first, int failures)
+    {
+        long ticks = first.Ticks << Math.Min(failures, 16);
         return TimeSpan.FromTicks(Math.Min(ticks, Options.MaxRetryDelay.Ticks));
+    }
+
+    /// <summary>A pause that a follower ends when it comes to lead: it applies at once.</summary>
+    private async Task PauseAsync(TimeSpan pause, bool leading, CancellationToken cancellationToken)
+    {
+        if (leading)
+        {
+            await Task.Delay(pause, _time, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        using var over = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        await Task.WhenAny(Task.Delay(pause, _time, over.Token), NextLeadership.WaitAsync(_leadership!, over.Token)).ConfigureAwait(false);
+        await over.CancelAsync().ConfigureAwait(false);
     }
 
     /// <summary>A failure that repeats is a warning once a minute, a debug line otherwise.</summary>
