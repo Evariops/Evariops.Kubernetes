@@ -103,7 +103,7 @@ public static class MountedSecret
                 // The kubelet swapped the link while the folder was read: read the new one.
                 if (DataTarget(directory) == version)
                 {
-                    return new MountedSecretContent(Path.GetFileName(version.TrimEnd('/')), entries);
+                    return new MountedSecretContent(VersionOf(version), entries);
                 }
             }
             catch (Exception exception) when (attempt < 2 && exception is IOException or UnauthorizedAccessException)
@@ -123,6 +123,11 @@ public static class MountedSecret
         var data = new FileInfo(Path.Join(directory, "..data"));
         return data.LinkTarget is { Length: > 0 } target ? target : null;
     }
+
+    private static string VersionOf(string target) => Path.GetFileName(target.TrimEnd('/'));
+
+    /// <summary>The version of the folder <c>..data</c> names, none of its files read; <see langword="null"/> when there is no such link.</summary>
+    internal static string? NamedVersion(string directory) => DataTarget(directory) is { } target ? VersionOf(target) : null;
 
     private static void ReadTree(string root, string directory, Dictionary<string, byte[]> entries)
     {
@@ -274,6 +279,11 @@ public sealed class MountedSecret<T> : IDisposable
             MountedSecretContent content;
             try
             {
+                // The kubelet writes a folder once, under its own name: the same name is the same content, not read again.
+                if (MountedSecret.NamedVersion(Directory) is { } named && (named == _version || named == _refused))
+                {
+                    return named == _version;
+                }
                 content = MountedSecret.Read(Directory);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)

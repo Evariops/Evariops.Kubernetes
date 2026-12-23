@@ -95,6 +95,64 @@ public sealed class WebhookTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync("/mutate-things", "{}")).Status);
     }
 
+    /// <summary>A review of about <paramref name="length"/> bytes, sent in <paramref name="chunk"/>s.</summary>
+    private Task<HttpContext> SendAsync(int length, int chunk, bool announced, Stream? body = null)
+    {
+        byte[] review = Encoding.UTF8.GetBytes(Review("CREATE", 1));
+        byte[] padded = [.. review.AsSpan(..^1), .. Enumerable.Repeat((byte)' ', Math.Max(0, length - review.Length)), (byte)'}'];
+        return _app!.GetTestServer().SendAsync(context =>
+        {
+            context.Request.Method = "POST";
+            context.Request.Path = "/validate/hosting.evariops.io/v1/things";
+            context.Request.ContentLength = announced ? length : null;
+            context.Request.Body = body ?? new Chunks(padded, chunk);
+        }, Ct);
+    }
+
+    private sealed class Chunks(byte[] body, int size) : MemoryStream(body, writable: false)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => base.ReadAsync(buffer.Length > size ? buffer[..size] : buffer, cancellationToken);
+    }
+
+    /// <summary>A body that must not be read.</summary>
+    private sealed class Unread : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("The body was read.");
+    }
+
+    [Theory]
+    [InlineData(1_000, 100, true)]
+    [InlineData(1_000, 100, false)]
+    [InlineData(8 * 1024, 8 * 1024, true)]
+    [InlineData(8 * 1024, 8 * 1024, false)]
+    [InlineData(200_000, 16_000, true)]
+    [InlineData(200_000, 16_000, false)]
+    [InlineData(3 * 1024 * 1024, 1 << 20, true)]
+    [InlineData(3 * 1024 * 1024, 1 << 20, false)]
+    public async Task A_review_of_any_length_is_read_whole_and_answered_at_its_length(int length, int chunk, bool announced)
+    {
+        await StartAsync();
+
+        HttpContext context = await SendAsync(length, chunk, announced);
+
+        Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
+        using var answer = new MemoryStream();
+        await context.Response.Body.CopyToAsync(answer, Ct);
+        Assert.True(JsonNode.Parse(answer.ToArray())!["response"]!["allowed"]!.GetValue<bool>());
+        Assert.Equal(answer.Length, context.Response.ContentLength);
+    }
+
+    [Fact]
+    public async Task A_review_too_large_is_refused_unread_when_it_says_so()
+    {
+        await StartAsync();
+
+        Assert.Equal(StatusCodes.Status413PayloadTooLarge, (await SendAsync(3 * 1024 * 1024 + 1, 1 << 20, announced: false)).Response.StatusCode);
+        Assert.Equal(StatusCodes.Status413PayloadTooLarge, (await SendAsync(3 * 1024 * 1024 + 1, 1 << 20, announced: true, new Unread())).Response.StatusCode);
+    }
+
     [Fact]
     public async Task An_endpoint_served_on_a_port_ignores_the_others_and_a_local_one_refuses_remote_clients()
     {
