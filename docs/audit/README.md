@@ -2,8 +2,11 @@
 
 > **Statut : terminé.** 135 constats en sept lots, dont 14 bogues, tous reproduits ou mesurés. Commencer par la [synthèse](#synthèse).
 >
-> **Les 14 bogues sont corrigés depuis**, chacun avec un test qui échoue sur le code audité. Chaque constat concerné dit comment. Le
-> reste, les gains de performance, n'est pas commencé : le rapport décrit toujours le commit audité.
+> **Les 14 bogues sont corrigés depuis**, chacun avec un test qui échoue sur le code audité. Chaque constat concerné dit comment.
+>
+> **Les budgets d'allocation manquants (TOU-1 à TOU-3) et les gains rapides de la [section 2](#2-gains-rapides--peu-de-lignes-effet-mesuré) sont faits**,
+> avec les mesures d'après. Les autres chantiers et les points à trancher ne sont pas commencés. Le corps du rapport décrit toujours
+> le commit audité.
 
 Commit audité : `366e997`. Date : 2026-12-22.
 
@@ -73,24 +76,26 @@ Tous corrigés depuis. La dernière colonne est ce que l'audit proposait ; ce qu
 
 ### 2. Gains rapides : peu de lignes, effet mesuré
 
-| Constat | Changement | Effet |
-|---|---|---|
-| TOU-15, CLI-6 | `runtime-async=on` en `net11.0` | −14 à −22 % d'octets par requête, `Evariops.Kubernetes.dll` −15 % |
-| CLI-2 | fenêtre HTTP/2 de 1 Mio, une ligne | page de 1 Mio ×1,7 à 1 ms d'aller-retour, ×3,7 à 20 ms |
-| HOS-6 | un `IWebProxy` de vingt lignes au lieu de `WebProxy` | binaires AOT −7,0 % et −5,9 % |
-| DAT-8 | parcourir les deux objets de front dans `MergePatch.Diff` | ×8,5 à 100 clés, ×327 à 4 000 |
-| DAT-19 | tenir la ligne courante dans `YamlReader` | JSON de 267 Ko : 540 → 6,3 ms |
-| OPE-12 | comparer d'abord à la même place | 1 000 clés : 7,3 ms → 30 µs |
-| COO-3 | réutiliser parseurs et tampons d'une admission | 65 808 → 12 480 B par mutation |
-| HOS-4 | lire le corps dans un tampon loué | 17 736 → 40 B pour une revue de 1 Ko |
-| COO-5 | regarder la cible de `..data` avant de lire les fichiers | 4 300 → 432 B par scrutation, clé privée plus recopiée |
-| OPE-11 | un arbre de formes au lieu de relectures | 400 éléments : 34,9 ms et 33 Mo → 0,3 ms et 1,2 Ko |
-| CLI-11, COO-10 | demander les métadonnées seules sur un `PATCH` typé ainsi | un Secret ne revient plus en entier |
-| HOS-1 | faire attendre l'informer et réveiller l'installeur | premier démarrage 2 042 → 490 ms (médianes) |
+Tous faits depuis. « Obtenu » est mesuré sur le code livré, « Attendu » est ce que le prototype ou le calcul de l'audit donnait.
+
+| Constat | Changement | Attendu | Obtenu |
+|---|---|---|---|
+| TOU-15, CLI-6 | `runtime-async=on` en `net11.0` | −14 à −22 % d'octets par requête, `Evariops.Kubernetes.dll` −15 % | −12 à −20 % hors plancher et objets, −15 % |
+| CLI-2 | fenêtre HTTP/2 de 1 Mio, une ligne | page de 1 Mio ×1,7 à 1 ms d'aller-retour, ×3,7 à 20 ms | la fenêtre est vérifiée par un test ; le débit n'est pas remesuré |
+| HOS-6 | un `IWebProxy` de vingt lignes au lieu de `WebProxy` | binaires AOT −7,0 % et −5,9 % | avec le reste de la liste, −8,1 % (agent) et −6,8 % (opérateur) |
+| DAT-8 | parcourir les deux objets de front dans `MergePatch.Diff` | ×8,5 à 100 clés, ×327 à 4 000 | ×176 à 4 000 ; dans un autre ordre, ×60 |
+| DAT-19 | tenir la ligne courante dans `YamlReader` | JSON de 267 Ko : 540 → 6,3 ms | 258 Ko : 172 → 8,9 ms |
+| OPE-12 | comparer d'abord à la même place | 1 000 clés : 7,3 ms → 30 µs | 1 000 clés : 2,16 ms → 7 µs ; 10 clés : 0,70 → 0,20 µs |
+| COO-3 | réutiliser parseurs et tampons d'une admission | 65 808 → 12 480 B par mutation | revue de 1,2 Ko : 52 024 → 10 600 B |
+| HOS-4 | lire le corps dans un tampon loué | 17 736 → 40 B pour une revue de 1 Ko | webhook complet, COO-3 compris : 57 264 → 10 880 B |
+| COO-5 | regarder la cible de `..data` avant de lire les fichiers | 4 300 → 432 B par scrutation, clé privée plus recopiée | 4 360 → 440 B |
+| OPE-11 | un arbre de formes au lieu de relectures | 400 éléments : 34,9 ms et 33 Mo → 0,3 ms et 1,2 Ko | 17,9 → 0,29 ms, 33,4 Mo → 1 472 B |
+| CLI-11, COO-10 | demander les métadonnées seules sur un `PATCH` typé ainsi | un Secret ne revient plus en entier | vérifié contre un vrai API server |
+| HOS-1 | faire attendre l'informer et réveiller l'installeur | premier démarrage 2 042 → 490 ms (médianes) | 2 234 → 381 ms (médianes) |
 
 ### 3. Chantiers, par ordre de rendement
 
-1. **Étendre les budgets d'allocation avant d'optimiser** (TOU-1, TOU-2, TOU-3). Une requête réelle coûte environ deux fois ce que le budget
+1. **Fait** : **étendre les budgets d'allocation avant d'optimiser** (TOU-1, TOU-2, TOU-3). Une requête réelle coûte environ deux fois ce que le budget
    mesure, et l'admission n'en a aucun. Sans cela, ni les gains ci-dessus ni leur perte ne se verraient.
 2. **Des codecs émis par `ModelGenerator`** (DAT-17). Une seule cause derrière DAT-1, 2, 7, 9, 13 et 14. Mesuré sur un pod de 7 Ko : 21 219 → 8 002 B
    et −39 % de temps par événement ; cache de 10 000 pods, 121 → 80 Mo ; `DeepCopy` 26 → 3,3 µs. C'est le plus gros gain du rapport.
@@ -127,4 +132,4 @@ de chaque lot.
   `bench/profiles`, survolés ; les codecs émis par SimdJson, échantillonnés. SimdJson lui-même est hors périmètre.
 - **Non essayé** : arm64, `Contract.Tests` en tant que projet (le binaire AOT a rejoué la même suite de contrat contre un API server 1.38.0), un vrai cluster
   chargé, Visual Studio.
-- **Hors lots** : les deux `BannedSymbols.txt` sont relus. Y ajouter `WebProxy` et `Regex` garderait le gain de HOS-6.
+- **Hors lots** : les deux `BannedSymbols.txt` sont relus. `WebProxy` et `Regex` y sont ajoutés depuis (HOS-6).

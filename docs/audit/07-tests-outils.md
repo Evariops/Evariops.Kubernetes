@@ -10,6 +10,8 @@
 ## Constats
 
 ### TOU-1 — Les budgets par requête ne mesurent que des requêtes synchrones : la moitié du coût réel est invisible
+
+> **Corrigé depuis** : `Measure.Awaited` mesure la requête qui attend sa réponse : c'est le thread mesuré qui la livre, donc le chiffre est stable à l'octet. Budgets par framework pour chaque verbe, le renouvellement, le statut et la requête tracée (`RequestAllocationTests`). `bench/profiles/Handlers.cs` répond toujours de façon synchrone.
 - **Où** : `tests/Evariops.Kubernetes.Allocations.Tests/Measure.cs:54-71` (refuse tout ce qui ne finit pas dans l'appel), `:78-93`
   (`Task.FromResult`) ; même angle mort dans `bench/profiles/Handlers.cs`
 - **Gravité** : moyenne     **Chemin** : chaud (par requête)
@@ -44,6 +46,8 @@
   (CLI-5, CLI-6) ne se voit pas, et une régression non plus.
 
 ### TOU-2 — La division entière laisse passer jusqu'à 1 999 octets par série sous un budget « 0 B »
+
+> **Corrigé depuis** : un budget nul se vérifie sur le total de la série, à l'octet : plus de division. Les 10 000 Events agrégés restent sur une marge de 64 Ko, parce que la mesure couvre tous les threads.
 - **Où** : `tests/Evariops.Kubernetes.Allocations.Tests/Measure.cs:28`, `WatchAllocationTests.cs:71` (une seule série),
   `EventAllocationTests` dans `OperatorAllocationTests.cs:209` (64 Ko tolérés pour 10 000 événements)
 - **Gravité** : moyenne     **Chemin** : chaud
@@ -56,6 +60,8 @@
   meilleure des trois. Mesuré ici sur la distribution d'un `MODIFIED` (20 000 événements) : total exactement 0, donc le test tient.
 
 ### TOU-3 — Une vingtaine de chemins n'ont aucun budget, dont l'admission à 41 Ko par revue
+
+> **Corrigé depuis** : ont maintenant un budget : l'admission (validation, mutation, 1 et 50 Ko), tous les verbes, le renouvellement, l'écriture d'un statut changé, le réveil d'un worker, les autres événements d'un informer, un à trois abonnés.
 - **Où** : `tests/Evariops.Kubernetes.Allocations.Tests/*` : 21 tests, qui couvrent `GET`, `PATCH`, le renouvellement, la file sans attente,
   la passe inactive, le statut inchangé, l'événement `MODIFIED`, le `BOOKMARK`, l'Event agrégé, deux constructions de patch, trois listes
 - **Gravité** : haute     **Chemin** : chaud
@@ -256,6 +262,8 @@
   vingt lignes les remplace entre deux repères dans `docs/performance.md`, et `git diff --exit-code` le vérifie en CI.
 
 ### TOU-15 — L'async du runtime (.NET 11) n'est demandé nulle part dans la configuration de build
+
+> **Corrigé depuis** : `Directory.Build.targets` le demande pour `net11.0` et les seuls paquets livrés. Un appelant compilé en machine à états paie une conversion à chaque frontière : les projets de test ne le prennent pas. Requêtes : −12 à −20 % d'octets hors plancher et objets ; `Evariops.Kubernetes.dll` −15 %. Réveil d'un worker : 640 → 592 B.
 - **Où** : `Directory.Build.targets` (rien), les quatre projets livrés de `src/`
 - **Gravité** : moyenne     **Chemin** : chaud (par requête, par passe)
 - **Preuve** : mesuré, les quatre paquets recompilés avec `<Features>runtime-async=on</Features>` pour `net11.0`, rien d'autre de changé.

@@ -221,6 +221,8 @@
   (`EntityRuntime.cs:482`). À défaut, corriger le commentaire, l'exemple et le guide : `DeletedAsync` appelle `_status.Forget(context.Key)`.
 
 ### OPE-11 — `EmptiedObjects` est quadratique en temps et en mémoire dans la taille des tableaux du statut
+
+> **Corrigé depuis** : un arbre de formes, construit en une lecture. 400 éléments : 17,9 → 0,29 ms et 33,4 Mo → 1 472 B ; un seul élément passe de 1,5 à 2,0 µs. 60 000 documents tirés au hasard donnent la même sortie que l'ancien code.
 - **Où** : `src/Evariops.Kubernetes/Operators/EmptiedObjects.cs:79-122` (`Write`), `:172-199` (`Members`, `Items`), `:69` (un `SimdJsonParser` neuf par appel)
 - **Gravité** : moyenne (cas étroit, mais il explose)     **Chemin** : tiède (écriture d'un statut par apply, dès qu'il contient **un** objet vide, où que ce soit)
 - **Preuve** : mesuré : un statut avec une map vidée et un tableau de `n` éléments de cinq membres
@@ -241,6 +243,8 @@
   Prototype essayé : **Sortie identique octet pour octet** sur 60 000 paires de documents aléatoires, `others` compris. Le parseur vient d'un emplacement de thread, comme les autres.
 
 ### OPE-12 — Un objet qui réveille `n` clés coûte n² comparaisons à chacun de ses changements
+
+> **Corrigé depuis** : chaque clé est d'abord comparée à celle de la même place, puis cherchée, par un `HashSet` au-delà de 16. Dans un informer réel, clés inchangées : 1 000 clés 2 156 → 7 µs, 100 clés 26 → 1,3 µs, 10 clés 0,70 → 0,20 µs, mêmes réveils. Tests : `EdgeSourceTests`.
 - **Où** : `src/Evariops.Kubernetes/Operators/EdgeSources.cs:76-83` (`keys.IndexOf(keys[i], 0, before)`)
 - **Gravité** : moyenne     **Chemin** : chaud (dans l'informer, sous son verrou : chaque événement de l'objet)
 - **Preuve** : mesuré, objet dont les clés n'ont pas bougé : 10 clés 0,43 µs, 100 clés 74 µs, **1 000 clés 7,3 ms**.

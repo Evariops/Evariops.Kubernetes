@@ -10,6 +10,14 @@ least of three rounds after warm-up, in Release, tiered compilation off, in a de
 client so that the whole path stays on one thread. "The floor" is what the HTTP stack allocates for one response
 (message, headers, content), outside the library; "the object" is the deserialized graph.
 
+A handler that answers at once hides what a request costs when it waits, as every real one does: the boxes of the
+methods suspended, the timers armed, the waiters. The requests "answered later" are measured so: the handler suspends,
+and the measuring thread itself delivers the answer, which keeps the count exact. A budget of 0 holds to the byte over a
+whole round, not on average.
+
+On .NET 11 the packages are compiled with runtime-async (`Directory.Build.targets`): the runtime suspends their methods,
+without a state machine's box. Budgets that depend on it are written per framework.
+
 ## Budgets
 
 | Operation | Measured | Budget (fails above) | Target |
@@ -25,15 +33,45 @@ client so that the whole path stays on one thread. "The floor" is what the HTTP 
 | BOOKMARK dispatched | 0 | 0 | 0 |
 | Lease renewal, beyond the client's replace | 0 | 0 | 0 |
 | Guarded JSON patch written and sent by the client (`test` + `replace`) | 64 B (the builder; `Build()` adds the patch, a copy of its own) | 64 B | 0 |
-| Guarded merge patch by difference (`MergePatch.DiffGuarded`) | 376 B | 448 B | 0 |
-| Typed GET (`V1Pod`), above the floor and the object | 1,208 / 1,216 B | 1,344 B | 0 |
-| PATCH (`V1Lease`), above the floor and the object read back | 1,536 / 1,544 B | 1,664 B | 0 |
+| Guarded merge patch by difference (`MergePatch.DiffGuarded`) | 200 B | 208 B | 0 |
+| Typed GET (`V1Pod`), above the floor and the object | 1,152 / 1,216 B | 1,344 B | 0 |
+| PATCH (`V1Lease`), above the floor and the object read back | 1,480 / 1,544 B | 1,664 B | 0 |
 | LIST page read (`KubernetesList<V1Pod>`), per input byte, up to 1 MB | 4.23 B | 5 B | the objects |
-| Whole LIST of 500 pods with their `managedFields` (4.9 MB), pages bounded in bytes | 4.63 B per input byte (5 pages) | 5 B | the objects |
+| Whole LIST of 500 pods with their `managedFields` (4.9 MB), pages bounded in bytes | 1.29 B per input byte (5 pages) | 1.4 B | the objects |
+
+Two figures are .NET 11 and .NET 10, in that order. A request answered later, above the floor (1,240 / 1,264 B) and the
+objects:
+
+| Request answered later | .NET 11 | Budget | .NET 10 | Budget |
+|---|--:|--:|--:|--:|
+| GET (`V1Lease`) | 1,888 B | 1,930 B | 2,272 B | 2,330 B |
+| GET of its metadata | 1,872 B | 1,920 B | 2,272 B | 2,330 B |
+| POST | 2,032 B | 2,080 B | 2,424 B | 2,480 B |
+| PUT | 2,072 B | 2,120 B | 2,472 B | 2,530 B |
+| PATCH | 2,072 B | 2,120 B | 2,488 B | 2,550 B |
+| APPLY | 2,416 B | 2,470 B | 2,808 B | 2,880 B |
+| DELETE | 1,088 B | 1,120 B | 1,312 B | 1,350 B |
+| GET then PATCH (an optimistic update) | 3,528 B | 3,630 B | 4,424 B | 4,540 B |
+| Lease renewal | 2,208 B | 2,260 B | 2,648 B | 2,710 B |
+| Status write, changed | 2,584 B | 2,650 B | 3,008 B | 3,080 B |
+| GET, traced and measured | 2,760 B | 2,830 B | 3,144 B | 3,220 B |
+
+And what is not a request, the same on both frameworks but for the worker:
+
+| Operation | Measured | Budget |
+|---|--:|--:|
+| Worker of a reconciler that waits, wakes for a key, does nothing and waits again | 592 / 504 B | 620 / 530 B |
+| Admission review of 1.2 KB: validated | 5,920 B | 6,100 B |
+| Admission review of 1.2 KB: mutated without a change, with a label more | 10,064 B, 10,600 B | 10,400 B, 10,950 B |
+| Admission review of 50 KB: validated | 192,680 B | 198,000 B |
+| Admission review of 50 KB: mutated without a change, with a label more | 334,584 B, 335,120 B | 345,000 B, 346,000 B |
+| Watch event ADDED dispatched, a key not seen | ~485 B | 512 B |
+| Watch events ADDED then DELETED dispatched, a key seen before | 144 B | 152 B |
+| Watch event MODIFIED dispatched, moving in the index | 232 B | 248 B |
 
 The overhead of a request (the `HttpRequestMessage`, its `Uri`, the deadline's timer, the headers, the URL string) is
-what keeps a typed GET and a PATCH above their targets. The budgets are frozen where they were measured, with a ~10 %
-margin; bringing them down is the work of the profiling phase.
+what keeps a typed GET and a PATCH above their targets. The budgets are frozen where they were measured, with a margin:
+2 to 5 % for a request answered later and a review, up to 18 % for the older ones.
 
 ## Baselines
 
@@ -44,9 +82,9 @@ margin; bringing them down is the work of the profiling phase.
 | Memory a SimdJson parser keeps after a LIST page of 500 pods | ~10.25 B per input byte, held within a 32 MiB budget for the whole process |
 | One LIST page of 4.9 MB, as pages sized by count alone made it | 17.3 B per input byte: its parser, past the budget, built again at each list. Pages are now bounded in bytes (`ListOptions.PageBytes`, 1 MiB) |
 | First answer of the API server from the start of a Native AOT process (kubeconfig read, TLS, token or certificate) | 10 to 12 ms |
-| Native AOT binary, linux-x64: an agent (client, models, coordination, engine, the contract suite) | 11.2 MiB (.NET 10) |
-| Native AOT binary, linux-x64: an operator (hosting, ASP.NET Core, webhooks, drain) | 16.7 MiB (.NET 10), 17.0 MiB (.NET 11) |
-| Native AOT operator: start until `/readyz` answers 200 | ~2.7 s against a local API server |
+| Native AOT binary, linux-x64: an agent (client, models, coordination, engine, the contract suite) | 11.1 MiB (.NET 10), 11.2 MiB (.NET 11) |
+| Native AOT binary, linux-x64: an operator (hosting, ASP.NET Core, webhooks, drain) | 16.1 MiB (.NET 10), 16.2 MiB (.NET 11) |
+| Native AOT operator: start until `/readyz` answers 200, against a local API server | ~0.4 s when it installs its CRD, under 0.2 s when the CRD is there |
 | Native AOT operator: webhooks answering and first reconcile, once ready | ~100 ms |
 | Native AOT operator: stop after SIGTERM | ~10 ms |
 | Contract suite in a Native AOT process (61 cases against a real API server) | 10.2 s with a token, 5.4 s with a client certificate |
@@ -55,7 +93,9 @@ margin; bringing them down is the work of the profiling phase.
 
 Nine scenarios run under evprof in Native AOT on .NET 11 (`bench/profiles`), each against a reference that the nightly
 run compares, in bytes and in CPU. Eight run against handlers in the process; the ninth is samples/AotOperator against a
-real API server (`operator.sh`). Their figures, per operation, the profiler included (it costs about 15 % of CPU):
+real API server (`operator.sh`). Their figures, per operation, the profiler included (it costs about 15 % of CPU), were
+recorded before the packages were compiled with runtime-async and are to be recorded again: a request, a status write, a
+renewal and a list now cost less.
 
 | Scenario | Time | Bytes | Where the bytes go |
 |---|--:|--:|---|
@@ -77,11 +117,12 @@ What the profiles found and changed:
   now wakes only for an Event ready to write, or a deadline before every one it knows: 100 ms, 194 ms, under 1 MiB. A
   test holds it, every thread counted (`EventAllocationTests`).
 - **List pages are bounded in bytes** (`ListOptions.PageBytes`, 1 MiB): a 4.9 MB page built a parser past the budget
-  at each list, 17.3 B per input byte; bounded pages reuse theirs, 4.63.
+  at each list, 17.3 B per input byte; bounded pages reuse theirs, 4.63, then 1.29 once `managedFields` were read
+  through a pooled buffer.
 
 What they explain:
 
-- **An idle worker that wakes** for a key allocates ~0.1 to 0.5 KB (`WorkQueue.GetAsync` on a `SemaphoreSlim`: its
+- **An idle worker that wakes** for a key allocates ~0.5 to 0.6 KB (`WorkQueue.GetAsync` on a `SemaphoreSlim`: its
   waiter, `Task.WaitAsync`'s promise, the boxes of the methods that wait). It is paid once per wake, not per key: a busy
   queue does not wait. An allocation-free wait (a pooled `IValueTaskSource`) would remove it.
 - **A watch event's strings** are mostly values the previous event already had. Reading them through a pool of strings

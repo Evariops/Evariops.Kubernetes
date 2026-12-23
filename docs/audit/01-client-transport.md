@@ -28,6 +28,8 @@ compilation par paliers. « Variante » désigne un prototype compilé dans une 
   un `finally`. Ni l'API publique ni SimdJson ne changent. Même constat, vu du modèle : DAT-1.
 
 ### CLI-2 — La fenêtre HTTP/2 par défaut plafonne le débit des listes
+
+> **Corrigé depuis** : `InitialHttp2StreamWindowSize` vaut 1 Mio. Test : `HandlerTests`.
 - **Où** : `src/Evariops.Kubernetes.Client/Internal/Connections.cs:93`
 - **Gravité** : haute hors du cluster, moyenne dedans     **Chemin** : tiède (chaque page de liste, chaque rafale de watch)
 - **Preuve** : mesuré, Kestrel derrière un relais qui ajoute la latence. Page de 1 Mio, comme `ListOptions.PageBytes` en demande :
@@ -88,6 +90,8 @@ compilation par paliers. « Variante » désigne un prototype compilé dans une 
   (b) voir CLI-6 ; (c) un budget asynchrone à côté de l'actuel (TOU-1).
 
 ### CLI-6 — `runtime-async` est disponible en .NET 11 et n'est pas utilisé
+
+> **Corrigé depuis** : voir TOU-15.
 - **Où** : `src/*/*.csproj`
 - **Gravité** : moyenne     **Chemin** : chaud
 - **Preuve** : mesuré, en ajoutant seulement `<Features>runtime-async=on</Features>` à la cible `net11.0` de `Client`
@@ -153,6 +157,8 @@ compilation par paliers. « Variante » désigne un prototype compilé dans une 
 - **Proposition** : rendre les parseurs lors d'une collection de génération 2 (comme `ArrayPool.Shared`), et choisir par taille.
 
 ### CLI-11 — Un `PATCH` typé `PartialObjectMetadata` reçoit l'objet complet
+
+> **Corrigé depuis** : `PatchCoreAsync` demande les métadonnées seules quand le type n'est qu'elles. Le faux serveur répond de même à `POST`, `PUT` et `PATCH`, et le cas de contrat `PartialMetadata` le vérifie contre un vrai API server 1.38.0.
 - **Où** : `src/Evariops.Kubernetes.Client/KubernetesApi.Verbs.cs`, `PatchCoreAsync` ; appelants : `SecretBackedAuthority.cs:130`,
   `LeaderElector.cs:488`, `EventRecorder.cs:589`, `ExecutionEpoch.cs:356`, `LeaseHeartbeat.cs:82`
 - **Gravité** : moyenne     **Chemin** : tiède
