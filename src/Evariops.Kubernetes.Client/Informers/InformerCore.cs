@@ -255,6 +255,10 @@ internal sealed class InformerCore<T> : IInformerCore, IInformerHealth
 
     private async Task RunAsync(CancellationToken stop)
     {
+        if (Options.StartAfter is { } before)
+        {
+            await before.WaitAsync(stop).ConfigureAwait(false);
+        }
         while (!stop.IsCancellationRequested)
         {
             long started = _time.GetTimestamp();

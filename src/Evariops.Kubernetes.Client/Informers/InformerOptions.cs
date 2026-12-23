@@ -31,6 +31,9 @@ public sealed record InformerOptions
     /// <summary>How to list before watching.</summary>
     public InformerListMode ListMode { get; init; } = InformerListMode.Streamed;
 
+    /// <summary>What the first list waits for: the CRD of the resource, when this process installs it (<c>SchemaGate</c>).</summary>
+    internal Task? StartAfter { get; init; }
+
     /// <summary>The page size of a paginated list.</summary>
     public int PageSize { get; init; } = 500;
 

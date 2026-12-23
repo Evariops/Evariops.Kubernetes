@@ -160,4 +160,7 @@ public sealed class SchemaGate
     /// <param name="cancellationToken">Stops waiting.</param>
     /// <returns>A task that completes once open.</returns>
     public Task WaitAsync(CancellationToken cancellationToken = default) => _open.Task.WaitAsync(cancellationToken);
+
+    /// <summary>The options of an informer that starts once the gate is open.</summary>
+    internal InformerOptions Before(InformerOptions? options) => (options ?? InformerOptions.Default) with { StartAfter = _open.Task };
 }

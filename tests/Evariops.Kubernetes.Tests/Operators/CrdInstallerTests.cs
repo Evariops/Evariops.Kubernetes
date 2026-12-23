@@ -108,6 +108,88 @@ public sealed class CrdInstallerTests : IDisposable
         await run;
     }
 
+    // The clock does not move: the follower does not sleep its wait out before it applies.
+    [Fact]
+    public async Task A_follower_that_comes_to_lead_applies_at_once()
+    {
+        var leadership = new FakeLeadership(_time);
+        CrdInstaller installer = Installer(leadership);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        Task run = installer.RunAsync(stop.Token);
+        await Wait.Until(() => _time.ArmedTimers > 0, "a retry armed");
+
+        leadership.Grant();
+
+        await Wait.Until(() => Applies() == 1, "applied by the new leader");
+        await stop.CancelAsync();
+        await run;
+    }
+
+    // Applied, then not served yet: what has just been applied is no failure, whose wait would be of half a second.
+    [Fact]
+    public async Task A_crd_just_applied_is_looked_at_again_soon()
+    {
+        CrdInstaller installer = Installer();
+        _server.Inject(FakeFault.Respond(HttpStatusCode.NotFound, "GET", "customresourcedefinitions"));
+        DateTimeOffset started = _time.GetUtcNow();
+
+        Task run = installer.RunAsync(Ct);
+        await Until(run);
+
+        Assert.InRange(_time.GetUtcNow() - started, TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(100));
+        Assert.Equal(1, Applies());
+    }
+
+    // Established, a new resource is answered 429 with a second to wait while its storage starts, which an informer sleeps.
+    [Fact]
+    public async Task The_gate_opens_once_a_new_resource_is_answered()
+    {
+        CrdInstaller installer = Installer();
+        _server.Inject(FakeFault.Respond(HttpStatusCode.NotFound, "GET", "customresourcedefinitions"));
+        _server.Inject(FakeFault.Respond(HttpStatusCode.TooManyRequests, "GET", "gadgets"));
+        _server.Inject(FakeFault.Respond(HttpStatusCode.TooManyRequests, "GET", "gadgets"));
+        DateTimeOffset started = _time.GetUtcNow();
+
+        Task run = installer.RunAsync(Ct);
+        await Until(run);
+
+        Assert.True(installer.Gate.IsOpen);
+        Assert.InRange(_time.GetUtcNow() - started, TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(200));
+        // The informer's own list: the faults are spent.
+        Assert.Empty((await _api.ListAsync<Gadget>("shop", cancellationToken: Ct)).Items);
+    }
+
+    // A resource that is never answered otherwise: the informers find it out, the gate does not stay closed.
+    [Fact]
+    public async Task A_new_resource_that_stays_throttled_opens_the_gate_all_the_same()
+    {
+        CrdInstaller installer = Installer();
+        _server.Inject(FakeFault.Respond(HttpStatusCode.NotFound, "GET", "customresourcedefinitions"));
+        for (int i = 0; i < 20; i++)
+        {
+            _server.Inject(FakeFault.Respond(HttpStatusCode.TooManyRequests, "GET", "gadgets"));
+        }
+        DateTimeOffset started = _time.GetUtcNow();
+
+        Task run = installer.RunAsync(Ct);
+        await Until(run);
+
+        Assert.True(installer.Gate.IsOpen);
+        Assert.InRange(_time.GetUtcNow() - started, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
+    }
+
+    /// <summary>Moves the clock by small steps, once something waits on it, until the task ends.</summary>
+    private async Task Until(Task task)
+    {
+        for (int i = 0; i < 2_000 && !task.IsCompleted; i++)
+        {
+            await Wait.Until(() => task.IsCompleted || _time.ArmedTimers > 0, "a wait armed");
+            await Task.Delay(1, Ct);
+            _time.Advance(TimeSpan.FromMilliseconds(5));
+        }
+        await task;
+    }
+
     [Fact]
     public async Task A_refused_apply_is_tried_again_and_another_owner_is_left_alone()
     {
