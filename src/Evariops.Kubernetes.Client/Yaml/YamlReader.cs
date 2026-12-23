@@ -542,11 +542,12 @@ internal sealed class YamlReader
         }
         string all = flow.ToString();
         int position = 0;
-        YamlNode node = ReadFlow(all, ref position, number, 0);
+        var lines = new Lines(number);
+        YamlNode node = ReadFlow(all, ref position, ref lines, 0);
         SkipSpaces(all, ref position);
         if (position < all.Length)
         {
-            throw new YamlException(LineAt(all, position, number), "content after a flow collection");
+            throw new YamlException(lines.At(all, position), "content after a flow collection");
         }
         return node;
     }
@@ -760,12 +761,30 @@ internal sealed class YamlReader
         return new Scanned(line.Length, colon, depth, false);
     }
 
-    private static int LineAt(string text, int position, int first) => first + text.AsSpan(0, Math.Min(position, text.Length)).Count('\n');
+    /// <summary>
+    /// The line of a position in a flow collection, counted from the last one asked: each node has its line, and counted
+    /// from the first, those of a list of 800 KB took 5 s.
+    /// </summary>
+    private struct Lines(int first)
+    {
+        private int _position;
+        private int _line = first;
 
-    private static YamlNode ReadFlow(string text, ref int position, int first, int depth)
+        public int At(string text, int position)
+        {
+            position = Math.Min(position, text.Length);
+            _line += position >= _position
+                ? text.AsSpan(_position, position - _position).Count('\n')
+                : -text.AsSpan(position, _position - position).Count('\n');
+            _position = position;
+            return _line;
+        }
+    }
+
+    private static YamlNode ReadFlow(string text, ref int position, ref Lines lines, int depth)
     {
         SkipSpaces(text, ref position);
-        int line = LineAt(text, position, first);
+        int line = lines.At(text, position);
         if (position >= text.Length)
         {
             throw new YamlException(line, "unexpected end of a flow collection");
@@ -780,10 +799,10 @@ internal sealed class YamlReader
             position++;
             var mapping = new YamlMapping { Line = line };
             var keys = new HashSet<string>(StringComparer.Ordinal);
-            while (!Closes(text, ref position, '}', first))
+            while (!Closes(text, ref position, '}', ref lines))
             {
                 bool quoted = text[position] is '"' or '\'';
-                string key = quoted ? ReadQuoted(text, ref position, LineAt(text, position, first)) : ReadPlainFlow(text, ref position, first);
+                string key = quoted ? ReadQuoted(text, ref position, lines.At(text, position)) : ReadPlainFlow(text, ref position, ref lines);
                 SkipSpaces(text, ref position);
                 YamlNode value = new YamlScalar { Value = "", Line = line };
                 if (position < text.Length && text[position] == ':')
@@ -792,23 +811,23 @@ internal sealed class YamlReader
                     SkipSpaces(text, ref position);
                     if (position < text.Length && text[position] is not (',' or '}'))
                     {
-                        value = ReadFlow(text, ref position, first, depth + 1);
+                        value = ReadFlow(text, ref position, ref lines, depth + 1);
                     }
                 }
                 else if (!quoted && key.Contains(':', StringComparison.Ordinal))
                 {
-                    throw new YamlException(LineAt(text, position, first), $"expected ': ' after a key, got '{key}'");
+                    throw new YamlException(lines.At(text, position), $"expected ': ' after a key, got '{key}'");
                 }
                 if (!quoted)
                 {
-                    CheckKey(key, LineAt(text, position, first));
+                    CheckKey(key, lines.At(text, position));
                 }
                 if (!keys.Add(key))
                 {
-                    throw new YamlException(LineAt(text, position, first), $"the key '{key}' appears twice");
+                    throw new YamlException(lines.At(text, position), $"the key '{key}' appears twice");
                 }
                 mapping.Entries.Add(new KeyValuePair<string, YamlNode>(key, value));
-                Separator(text, ref position, '}', first);
+                Separator(text, ref position, '}', ref lines);
             }
             return mapping;
         }
@@ -816,24 +835,24 @@ internal sealed class YamlReader
         {
             position++;
             var sequence = new YamlSequence { Line = line };
-            while (!Closes(text, ref position, ']', first))
+            while (!Closes(text, ref position, ']', ref lines))
             {
-                sequence.Items.Add(ReadFlow(text, ref position, first, depth + 1));
-                Separator(text, ref position, ']', first);
+                sequence.Items.Add(ReadFlow(text, ref position, ref lines, depth + 1));
+                Separator(text, ref position, ']', ref lines);
             }
             return sequence;
         }
         return c is '"' or '\''
             ? new YamlScalar { Value = ReadQuoted(text, ref position, line), Quoted = true, Line = line }
-            : new YamlScalar { Value = ReadPlainFlow(text, ref position, first), Line = line };
+            : new YamlScalar { Value = ReadPlainFlow(text, ref position, ref lines), Line = line };
     }
 
-    private static bool Closes(string text, ref int position, char bracket, int first)
+    private static bool Closes(string text, ref int position, char bracket, ref Lines lines)
     {
         SkipSpaces(text, ref position);
         if (position >= text.Length)
         {
-            throw new YamlException(LineAt(text, position, first), "unexpected end of a flow collection");
+            throw new YamlException(lines.At(text, position), "unexpected end of a flow collection");
         }
         if (text[position] != bracket)
         {
@@ -843,7 +862,7 @@ internal sealed class YamlReader
         return true;
     }
 
-    private static void Separator(string text, ref int position, char bracket, int first)
+    private static void Separator(string text, ref int position, char bracket, ref Lines lines)
     {
         SkipSpaces(text, ref position);
         if (position < text.Length && text[position] == ',')
@@ -852,12 +871,12 @@ internal sealed class YamlReader
         }
         else if (position >= text.Length || text[position] != bracket)
         {
-            throw new YamlException(LineAt(text, position, first), $"expected ',' or '{bracket}' in a flow collection");
+            throw new YamlException(lines.At(text, position), $"expected ',' or '{bracket}' in a flow collection");
         }
     }
 
     // A plain scalar in a flow collection: to a separator, a bracket, or a colon followed by a space.
-    private static string ReadPlainFlow(string text, ref int position, int first)
+    private static string ReadPlainFlow(string text, ref int position, ref Lines lines)
     {
         int start = position;
         while (position < text.Length && text[position] is not (',' or '[' or ']' or '{' or '}' or '\n')
@@ -866,7 +885,7 @@ internal sealed class YamlReader
             position++;
         }
         string value = text[start..position].Trim(White);
-        int line = LineAt(text, start, first);
+        int line = lines.At(text, start);
         if (value.Length == 0)
         {
             throw new YamlException(line, "expected a value in a flow collection");

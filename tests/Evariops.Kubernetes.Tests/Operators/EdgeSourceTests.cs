@@ -70,6 +70,43 @@ public sealed class EdgeSourceTests : IDisposable
         Assert.All(wakes, w => Assert.Equal(default, w.Context));
     }
 
+    // The volumes on a node: many keys for one object, most of them named before and after.
+    [Theory]
+    [InlineData(10)]
+    [InlineData(1_000)]
+    public async Task A_key_named_before_and_after_wakes_once_wherever_it_is(int count)
+    {
+        var wakes = new ConcurrentQueue<string>();
+        await using ResourceInformer<V1ConfigMap> informer = _api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "shop" });
+        await informer.WaitForSyncAsync(Ct);
+        using IDisposable subscription = new CacheEdgeSource<V1ConfigMap, string>(informer, static (map, keys) => keys.AddRange(map.Data!.Values))
+            .Subscribe((key, _, _) => wakes.Enqueue(key));
+        static Dictionary<string, string> Named(IEnumerable<int> volumes) => volumes.Select((v, i) => (v, i)).ToDictionary(p => p.i.ToString("D5", null), p => "v" + p.v);
+        async Task<string[]> WakesOf(V1ConfigMap map, int expected)
+        {
+            wakes.Clear();
+            await _api.ReplaceAsync(map, cancellationToken: Ct);
+            await Wait.Until(() => wakes.Count >= expected);
+            return [.. wakes.Order(StringComparer.Ordinal)];
+        }
+
+        V1ConfigMap map = await _api.CreateAsync(Map("m", "alpha", Named(Enumerable.Range(0, count))), cancellationToken: Ct);
+        await Wait.Until(() => wakes.Count == count);
+        string[] all = [.. Enumerable.Range(0, count).Select(i => "v" + i).Order(StringComparer.Ordinal)];
+        map.Metadata!.ResourceVersion = null;
+
+        map.Metadata.Labels!["touched"] = "1";
+        string[] woken = await WakesOf(map, count);
+        Assert.Equal(all, woken);
+        // The first gone: every other one place sooner. Then all the other way round, and a new one.
+        map.Data = Named(Enumerable.Range(1, count - 1));
+        woken = await WakesOf(map, count);
+        Assert.Equal(all, woken);
+        map.Data = Named(Enumerable.Range(1, count).Reverse());
+        woken = await WakesOf(map, count);
+        Assert.Equal(all.Where(v => v != "v0").Append("v" + count).Order(StringComparer.Ordinal), woken);
+    }
+
     [Fact]
     public async Task A_new_stamp_wakes_its_keys_in_its_context_once()
     {
