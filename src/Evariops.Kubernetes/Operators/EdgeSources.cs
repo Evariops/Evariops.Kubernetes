@@ -80,40 +80,47 @@ public sealed class CacheEdgeSource<T, TKey> : IEdgeSource<TKey>
             // A key named before and after wakes once. It is in the same place as a rule; elsewhere, a node with a thousand
             // volumes would scan them all for each, at each of its changes.
             int same = 0;
-            for (int i = 0; i < keys.Count; i++)
+            try
             {
-                if (i >= before)
+                for (int i = 0; i < keys.Count; i++)
                 {
-                    if (same < before && EqualityComparer<TKey>.Default.Equals(keys[i], keys[same]))
+                    if (i >= before)
                     {
-                        same++;
-                        continue;
-                    }
-                    if (before <= Scanned)
-                    {
-                        if (keys.IndexOf(keys[i], 0, before) >= 0)
+                        if (same < before && EqualityComparer<TKey>.Default.Equals(keys[i], keys[same]))
                         {
+                            same++;
                             continue;
                         }
-                    }
-                    else
-                    {
-                        if (named.Count == 0)
+                        if (before <= Scanned)
                         {
-                            for (int j = 0; j < before; j++)
+                            if (keys.IndexOf(keys[i], 0, before) >= 0)
                             {
-                                named.Add(keys[j]);
+                                continue;
                             }
                         }
-                        if (named.Contains(keys[i]))
+                        else
                         {
-                            continue;
+                            if (named.Count == 0)
+                            {
+                                for (int j = 0; j < before; j++)
+                                {
+                                    named.Add(keys[j]);
+                                }
+                            }
+                            if (named.Contains(keys[i]))
+                            {
+                                continue;
+                            }
                         }
                     }
+                    wake(keys[i], EdgeCause.Changed, context);
                 }
-                wake(keys[i], EdgeCause.Changed, context);
             }
-            named.Clear();
+            finally
+            {
+                // Emptied whatever a wake throws: the next change would read it as its own.
+                named.Clear();
+            }
         });
     }
 }

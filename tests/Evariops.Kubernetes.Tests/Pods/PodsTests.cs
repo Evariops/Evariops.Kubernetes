@@ -370,6 +370,32 @@ public sealed class MountedSecretTests : IDisposable
     }
 
     [Fact]
+    public void Every_subscriber_is_told_the_values_in_the_order_they_were_taken_even_when_one_reloads()
+    {
+        FakeSecretVolume volume = Volume(("password", "one"));
+        MountedSecret<MountedSecretContent> mounted = Own(MountedSecret.Open(volume.Directory, Polled));
+        var first = new List<string>();
+        var second = new List<string>();
+        mounted.Changed += content =>
+        {
+            first.Add(content.GetString("password"));
+            if (content.GetString("password") == "two")
+            {
+                // Another rotation, read while the subscribers are being told of this one.
+                volume.Write(Entries(("password", "three")));
+                Assert.True(mounted.Reload());
+            }
+        };
+        mounted.Changed += content => second.Add(content.GetString("password"));
+
+        volume.Write(Entries(("password", "two")));
+        Assert.True(mounted.Reload());
+
+        Assert.Equal(["two", "three"], first);
+        Assert.Equal(["two", "three"], second);
+    }
+
+    [Fact]
     public void A_subscriber_that_throws_does_not_stop_the_others()
     {
         FakeSecretVolume volume = Volume(("password", "one"));

@@ -87,6 +87,7 @@ public static class OperatorWebhooks
         try
         {
             int length = 0;
+            // A review announced larger than the bound is refused unread; one sent in chunks is read up to the bound.
             bool more = context.Request.ContentLength is not > MaxReviewBytes;
             while (more)
             {

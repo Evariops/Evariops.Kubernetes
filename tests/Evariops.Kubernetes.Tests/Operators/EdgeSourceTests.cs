@@ -107,6 +107,45 @@ public sealed class EdgeSourceTests : IDisposable
         Assert.Equal(all.Where(v => v != "v0").Append("v" + count).Order(StringComparer.Ordinal), woken);
     }
 
+    // A wake that throws is isolated by the informer; what the source keeps between changes must not survive it.
+    [Fact]
+    public async Task A_wake_that_throws_leaves_nothing_the_next_change_would_read_as_its_own()
+    {
+        var wakes = new ConcurrentQueue<string>();
+        int thrown = 0;
+        await using ResourceInformer<V1ConfigMap> informer = _api.Informer<V1ConfigMap>(new InformerOptions { Namespace = "shop" });
+        await informer.WaitForSyncAsync(Ct);
+        using IDisposable subscription = new CacheEdgeSource<V1ConfigMap, string>(informer, static (map, keys) => keys.AddRange(map.Data!.Values))
+            .Subscribe((key, _, _) =>
+            {
+                if (key == "x" && Interlocked.Exchange(ref thrown, 1) == 0)
+                {
+                    throw new InvalidOperationException("a wake that fails");
+                }
+                wakes.Enqueue(key);
+            });
+        static Dictionary<string, string> Named(IEnumerable<string> keys) => keys.Select((k, i) => (k, i)).ToDictionary(p => p.i.ToString("D3", null), p => p.k);
+        string[] a = [.. Enumerable.Range(0, 20).Select(i => "a" + i)];
+        string[] b = [.. Enumerable.Range(0, 20).Select(i => "b" + i)];
+        V1ConfigMap first = await _api.CreateAsync(Map("first", "alpha", Named(a)), cancellationToken: Ct);
+        V1ConfigMap second = await _api.CreateAsync(Map("second", "beta", Named(b)), cancellationToken: Ct);
+        await Wait.Until(() => wakes.Count == 40);
+
+        // More keys than a scan: the source names those of before in a set, and the wake of x throws on the way.
+        first.Data = Named([.. a.Skip(1), "x"]);
+        first.Metadata!.ResourceVersion = null;
+        await _api.ReplaceAsync(first, cancellationToken: Ct);
+        await Wait.Until(() => Volatile.Read(ref thrown) == 1);
+        wakes.Clear();
+
+        // Another object: its own keys of before are named, not the first's.
+        second.Data = Named([.. b.Skip(1), "a5"]);
+        second.Metadata!.ResourceVersion = null;
+        await _api.ReplaceAsync(second, cancellationToken: Ct);
+        await Wait.Until(() => wakes.Count >= 21);
+        Assert.Equal([.. b.Append("a5").Order(StringComparer.Ordinal)], wakes.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task A_new_stamp_wakes_its_keys_in_its_context_once()
     {

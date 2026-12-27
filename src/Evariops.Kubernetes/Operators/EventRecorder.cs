@@ -80,6 +80,7 @@ public sealed class EventRecorder
     // events.k8s.io/v1 validation: note up to 1 KiB, reason, action and reportingInstance up to 128 bytes.
     private const int NoteLimit = 1024;
     private const int FieldLimit = 128;
+    private static readonly TimeSpan MaxWait = TimeSpan.FromHours(1);
 
     private readonly KubernetesApi _api;
     private readonly TimeProvider _time;
@@ -92,8 +93,11 @@ public sealed class EventRecorder
     private readonly PriorityQueue<Entry, long> _deferred = new();
     private readonly SemaphoreSlim _signal = new(0);
     private readonly long _period;
+    // The intervals and the rate are measured on the monotonic clock, from _origin: a step of the wall clock (NTP, a
+    // virtual machine resumed) neither holds the Events back nor lets a burst through. The wall clock dates them only.
+    private readonly long _origin;
     private double _tokens;
-    private long _refilled;
+    private TimeSpan _refilled;
     private long _dropped;
     private int _deferredLive;
     private int _running;
@@ -121,8 +125,10 @@ public sealed class EventRecorder
         _instance = Truncate(options.ReportingInstance ?? Environment.MachineName, FieldLimit);
         _period = (long)(TimeSpan.TicksPerSecond / options.WritesPerSecond);
         _tokens = options.Burst;
-        _refilled = _time.GetUtcNow().UtcTicks;
+        _origin = _time.GetTimestamp();
     }
+
+    private TimeSpan Now => _time.GetElapsedTime(_origin);
 
     /// <summary>The controller's name, the bounds and the intervals.</summary>
     public EventRecorderOptions Options { get; }
@@ -200,7 +206,7 @@ public sealed class EventRecorder
                 entry = new Entry(key, EventName(key, Options.ReportingController), ns ?? "default", note, now);
                 _events.Add(key, entry);
             }
-            wake = Schedule(entry, now);
+            wake = Schedule(entry, Now);
         }
         // A repeat already waiting for its interval changes nothing the worker waits for: an Event storm aggregated in
         // its window wakes nothing, writes nothing, allocates nothing.
@@ -229,7 +235,7 @@ public sealed class EventRecorder
                 Work? work;
                 lock (_gate)
                 {
-                    work = Take(_time.GetUtcNow());
+                    work = Take(Now);
                 }
                 if (work is null)
                 {
@@ -245,7 +251,7 @@ public sealed class EventRecorder
                     }
                     catch (OperationCanceledException)
                     {
-                        Release(work.Value.Entry, written: false, _time.GetUtcNow());
+                        Release(work.Value.Entry, written: false);
                         break;
                     }
                 }
@@ -273,7 +279,7 @@ public sealed class EventRecorder
             Work? work;
             lock (_gate)
             {
-                work = Take(DateTimeOffset.MaxValue);
+                work = Take(TimeSpan.MaxValue);
             }
             if (work is null)
             {
@@ -287,14 +293,15 @@ public sealed class EventRecorder
 
     /// <summary>An entry with something to write goes in the queue when its interval is over, else waits for it.</summary>
     // Whether the worker has to wake: an Event ready now, or a deadline before every one it knows of.
-    private bool Schedule(Entry entry, DateTimeOffset now)
+    private bool Schedule(Entry entry, TimeSpan now)
     {
         if (entry.Queued || entry.InFlight || !entry.Dirty)
         {
             return false;
         }
-        DateTimeOffset due = entry.WrittenNote is null ? now
-            : entry.LastWritten + (entry.WrittenNote == entry.Note ? Options.SeriesInterval : Options.NoteInterval);
+        TimeSpan interval = entry.WrittenNote == entry.Note ? Options.SeriesInterval : Options.NoteInterval;
+        TimeSpan due = entry.WrittenNote is null ? now
+            : interval >= TimeSpan.MaxValue - entry.LastWritten ? TimeSpan.MaxValue : entry.LastWritten + interval;
         if (due <= now)
         {
             Enqueue(entry);
@@ -302,14 +309,14 @@ public sealed class EventRecorder
         }
         if (entry.DeferredUntil is not { } deferred || due < deferred)
         {
-            bool earliest = !_deferred.TryPeek(out _, out long first) || due.UtcTicks < first;
+            bool earliest = !_deferred.TryPeek(out _, out long first) || due.Ticks < first;
             // A heap entry deferred later stays, stale: it is skipped when taken.
             if (entry.DeferredUntil is null)
             {
                 _deferredLive++;
             }
             entry.DeferredUntil = due;
-            _deferred.Enqueue(entry, due.UtcTicks);
+            _deferred.Enqueue(entry, due.Ticks);
             return earliest;
         }
         return false;
@@ -336,12 +343,12 @@ public sealed class EventRecorder
     }
 
     /// <summary>The next write: the deferred entries due are queued first, then Warnings go before Normals.</summary>
-    private Work? Take(DateTimeOffset now)
+    private Work? Take(TimeSpan now)
     {
-        while (_deferred.TryPeek(out Entry? deferred, out long due) && due <= now.UtcTicks)
+        while (_deferred.TryPeek(out Entry? deferred, out long due) && due <= now.Ticks)
         {
             _deferred.Dequeue();
-            if (deferred.DeferredUntil?.UtcTicks == due)
+            if (deferred.DeferredUntil?.Ticks == due)
             {
                 Undefer(deferred);
                 if (!deferred.Queued && !deferred.InFlight && deferred.Dirty)
@@ -415,8 +422,9 @@ public sealed class EventRecorder
         return stalest is not null && _events.Remove(stalest.Key);
     }
 
-    private void Release(Entry entry, bool written, DateTimeOffset now)
+    private void Release(Entry entry, bool written)
     {
+        TimeSpan now = Now;
         lock (_gate)
         {
             entry.InFlight = false;
@@ -449,11 +457,13 @@ public sealed class EventRecorder
             await _signal.WaitAsync(cancellationToken).ConfigureAwait(false);
             return;
         }
-        TimeSpan delay = TimeSpan.FromTicks(due2 - _time.GetUtcNow().UtcTicks);
+        TimeSpan delay = TimeSpan.FromTicks(due2) - Now;
         if (delay <= TimeSpan.Zero)
         {
             return;
         }
+        // A timer's bound; the worker looks again past it.
+        delay = delay < MaxWait ? delay : MaxWait;
         using var timeout = new CancellationTokenSource(delay, _time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         try
@@ -468,8 +478,8 @@ public sealed class EventRecorder
     /// <summary>A token of the bucket, or how long until one: only the worker takes them.</summary>
     private TimeSpan TakeToken()
     {
-        long now = _time.GetUtcNow().UtcTicks;
-        _tokens = Math.Min(Options.Burst, _tokens + ((double)(now - _refilled) / _period));
+        TimeSpan now = Now;
+        _tokens = Math.Min(Options.Burst, _tokens + ((double)(now - _refilled).Ticks / _period));
         _refilled = now;
         if (_tokens >= 1)
         {
@@ -511,12 +521,12 @@ public sealed class EventRecorder
             {
                 entry.Written(work.Note, written, work.FirstSeen);
             }
-            Release(entry, written: true, _time.GetUtcNow());
+            Release(entry, written: true);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // Stopping: the entry stays dirty, for the flush.
-            Release(entry, written: false, _time.GetUtcNow());
+            Release(entry, written: false);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -757,9 +767,10 @@ public sealed class EventRecorder
 
         public DateTimeOffset WrittenFirstSeen { get; private set; }
 
-        public DateTimeOffset LastWritten { get; set; }
+        // On the recorder's monotonic clock.
+        public TimeSpan LastWritten { get; set; }
 
-        public DateTimeOffset? DeferredUntil { get; set; }
+        public TimeSpan? DeferredUntil { get; set; }
 
         public bool Queued { get; set; }
 

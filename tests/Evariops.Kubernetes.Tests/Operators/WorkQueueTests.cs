@@ -21,6 +21,16 @@ public sealed class WorkQueueTests
     }
 
     [Fact]
+    public void A_backoff_past_what_a_timer_takes_is_armed_in_steps()
+    {
+        // A system timer refuses more than 49.7 days: the queue arms for a day at most, and again for what is left.
+        using var queue = new WorkQueue<string>(new WorkQueueOptions { BaseBackoff = TimeSpan.FromDays(60), MaxBackoff = TimeSpan.FromDays(60) });
+        TimeSpan delay = queue.AddWithBackoff("a");
+        Assert.InRange(delay, TimeSpan.FromDays(30), TimeSpan.FromDays(60));
+        Assert.Equal((0, 1), (queue.Depth, queue.Scheduled));
+    }
+
+    [Fact]
     public void A_key_added_twice_waits_once_and_its_pass_runs_alone()
     {
         var time = new ManualTimeProvider();

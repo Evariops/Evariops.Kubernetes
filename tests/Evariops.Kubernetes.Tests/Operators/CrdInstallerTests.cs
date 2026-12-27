@@ -193,6 +193,25 @@ public sealed class CrdInstallerTests : IDisposable
         Assert.InRange(_time.GetUtcNow() - started, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
     }
 
+    // A list that hangs costs its timeout and its retries at each question: the questions are bounded together.
+    [Fact]
+    public async Task A_new_resource_whose_list_hangs_opens_the_gate_within_two_seconds()
+    {
+        CrdInstaller installer = Installer();
+        _server.Inject(FakeFault.Respond(HttpStatusCode.NotFound, "GET", "customresourcedefinitions"));
+        for (int i = 0; i < 8; i++)
+        {
+            _server.Inject(FakeFault.Hang("GET", "gadgets"));
+        }
+        DateTimeOffset started = _time.GetUtcNow();
+
+        Task run = installer.RunAsync(Ct);
+        await Until(run);
+
+        Assert.True(installer.Gate.IsOpen);
+        Assert.InRange(_time.GetUtcNow() - started, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2.5));
+    }
+
     /// <summary>Moves the clock by small steps, once something waits on it, until the task ends.</summary>
     private async Task Until(Task task)
     {

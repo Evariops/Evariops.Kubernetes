@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
@@ -398,7 +399,7 @@ public sealed class StatusWriter<T>
                     {
                         continue;
                     }
-                    Mix(ref hash, property.Utf8Name);
+                    MixCounted(ref hash, property.Utf8Name);
                     Mix(ref hash, (byte)':');
                     Hash(property.Value, top: false, ref hash);
                 }
@@ -415,7 +416,7 @@ public sealed class StatusWriter<T>
                 break;
             case SimdJsonValueKind.String:
                 Mix(ref hash, (byte)'"');
-                Mix(ref hash, value.GetUtf8String());
+                MixCounted(ref hash, value.GetUtf8String());
                 break;
             case SimdJsonValueKind.Number:
                 Mix(ref hash, (byte)'#');
@@ -453,6 +454,15 @@ public sealed class StatusWriter<T>
 
     // FNV-1a, 64 bits.
     private static void Mix(ref ulong hash, byte value) => hash = (hash ^ value) * 1099511628211UL;
+
+    // A name or a text, its length first: `{"a":"b:\""}` and `{"a":"b","":""}` are the same bytes without it.
+    private static void MixCounted(ref ulong hash, ReadOnlySpan<byte> values)
+    {
+        Span<byte> length = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(length, values.Length);
+        Mix(ref hash, length);
+        Mix(ref hash, values);
+    }
 
     private static void Mix(ref ulong hash, ReadOnlySpan<byte> values)
     {

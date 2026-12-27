@@ -51,27 +51,43 @@ public sealed class DrainingException : Exception
     }
 }
 
-/// <summary>A request counted by the drain; disposing it, once, ends it.</summary>
+/// <summary>
+/// A request counted by the drain; disposing it ends it, once: disposed again, by a copy too, it changes nothing.
+/// </summary>
 public readonly struct DrainTicket : IDisposable, IEquatable<DrainTicket>
 {
-    private readonly DrainCoordinator? _coordinator;
+    private readonly Admission? _admission;
 
-    internal DrainTicket(DrainCoordinator coordinator) => _coordinator = coordinator;
+    internal DrainTicket(DrainCoordinator coordinator) => _admission = new Admission(coordinator);
 
     /// <summary>Whether the request may go on: <see langword="false"/> once the pod refuses new requests.</summary>
-    public bool Admitted => _coordinator is not null;
+    public bool Admitted => _admission is not null;
 
     /// <summary>Ends the request.</summary>
-    public void Dispose() => _coordinator?.Exit();
+    public void Dispose() => _admission?.End();
 
     /// <inheritdoc/>
-    public bool Equals(DrainTicket other) => ReferenceEquals(_coordinator, other._coordinator);
+    public bool Equals(DrainTicket other) => ReferenceEquals(_admission, other._admission);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is DrainTicket other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => _coordinator?.GetHashCode() ?? 0;
+    public override int GetHashCode() => _admission?.GetHashCode() ?? 0;
+
+    // The request's own state, which every copy of its ticket shares: the count goes down once.
+    private sealed class Admission(DrainCoordinator coordinator)
+    {
+        private int _ended;
+
+        public void End()
+        {
+            if (Interlocked.Exchange(ref _ended, 1) == 0)
+            {
+                coordinator.Exit();
+            }
+        }
+    }
 
     /// <summary>Whether two tickets are the same.</summary>
     /// <param name="left">A ticket.</param>

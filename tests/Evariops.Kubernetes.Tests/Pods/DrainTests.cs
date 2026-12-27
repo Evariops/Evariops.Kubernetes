@@ -37,6 +37,27 @@ public sealed class DrainTests
     }
 
     [Fact]
+    public async Task A_ticket_disposed_twice_or_by_a_copy_ends_its_request_once()
+    {
+        using var coordinator = new DrainCoordinator();
+        DrainTicket first = coordinator.Enter();
+        DrainTicket second = coordinator.Enter();
+        DrainTicket copy = first;
+        first.Dispose();
+        first.Dispose();
+        copy.Dispose();
+        Assert.Equal(1, coordinator.InFlight);
+        Assert.NotEqual(first, second);
+
+        Task<DrainResult> drain = coordinator.DrainAsync(Ct);
+        await Wait.Until(() => coordinator.IsRefusing);
+        await Task.Delay(20, Ct);
+        Assert.False(drain.IsCompleted);
+        second.Dispose();
+        Assert.True((await drain).Complete);
+    }
+
+    [Fact]
     public async Task During_the_endpoints_propagation_the_readiness_is_down_and_the_requests_still_served()
     {
         var time = new ManualTimeProvider();

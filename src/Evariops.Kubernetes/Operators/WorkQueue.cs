@@ -456,7 +456,10 @@ public sealed class WorkQueue<TKey> : IDisposable
         _armedAt = due;
         long now = _time.GetTimestamp();
         // Converted by the clock: in nanoseconds, a deadline 15 min 22 s away times the ticks of a second is past a long.
-        _timer.Change(due <= now ? TimeSpan.Zero : TimeSpan.FromTicks(Math.Max(1, _time.GetElapsedTime(now, due).Ticks)), Timeout.InfiniteTimeSpan);
+        // At most MaxDelay: a timer refuses more than 49.7 days, which a backoff or a damping period may ask; one that
+        // fires before its deadline arms again for what is left.
+        TimeSpan wait = due <= now ? TimeSpan.Zero : TimeSpan.FromTicks(Math.Max(1, _time.GetElapsedTime(now, due).Ticks));
+        _timer.Change(wait < MaxDelay ? wait : MaxDelay, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>How long a key must wait before its pass, in timestamp ticks; 0 to run now. A token bucket per key.</summary>

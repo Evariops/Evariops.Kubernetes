@@ -28,6 +28,20 @@ public sealed class FutileActionBreakerTests
     /// target the cluster ever had. A pair neither cooling nor touched for an hour is forgotten;
     /// a cooling one is kept.</summary>
     [Fact]
+    public void A_step_back_of_the_wall_clock_does_not_stretch_a_cooldown()
+    {
+        var time = new ManualTimeProvider();
+        var clock = new SteppedClock(time);
+        var breaker = new FutileActionBreaker(clock);
+        for (var i = 0; i < FutileActionBreaker.FailureThreshold; i++) breaker.RecordFailure(Key);
+        Assert.True(breaker.IsCoolingDown(Key));
+
+        clock.StepWall(TimeSpan.FromHours(-1));
+        time.Advance(TimeSpan.FromSeconds(30));
+        Assert.False(breaker.IsCoolingDown(Key));
+    }
+
+    [Fact]
     public void AQuietPair_IsForgotten_ACoolingOneIsNot()
     {
         var time = new ManualTimeProvider();
