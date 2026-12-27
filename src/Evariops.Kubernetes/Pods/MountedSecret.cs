@@ -193,6 +193,12 @@ public sealed class MountedSecret<T> : IDisposable
     private string? _refused;
     private string? _early; // the version not valid yet, said once
     private int _disposed;
+    // The subscribers are told by one thread at a time, of the value in place: two reloads at once (the watcher's and the
+    // poll's) told them in the order they left the gate, which is not the order they took their contents.
+    private readonly Lock _tell = new();
+    private bool _untold;
+    private bool _telling;
+    private T? _told;
 
     private MountedSecret(string directory, Func<MountedSecretContent, T> read, MountedSecretOptions options, MountedSecretContent first, T current)
     {
@@ -245,7 +251,10 @@ public sealed class MountedSecret<T> : IDisposable
     /// <summary>How many times a new content was taken since the volume was opened.</summary>
     public int Rotations { get; private set; }
 
-    /// <summary>Raised after a new content was taken, with its value; a subscriber that throws is logged.</summary>
+    /// <summary>
+    /// Raised after a new content was taken, with its value; a subscriber that throws is logged. The subscribers are told
+    /// one value at a time, in the order the contents were taken; a value replaced before it was told is not.
+    /// </summary>
     public event Action<T>? Changed;
 
     /// <summary>Opens a mounted volume and reads it now.</summary>
@@ -332,22 +341,63 @@ public sealed class MountedSecret<T> : IDisposable
             Rotations++;
             _log.Information($"The mounted volume {Directory} changed to {content.Version}; taken.");
         }
-        Action<T>? changed = Changed;
-        if (changed is not null)
+        Tell();
+        return true;
+    }
+
+    // Tells the value in place to the subscribers, unless another thread is telling them, which then tells it too: a
+    // subscriber that reloads is told the next value once every subscriber has had this one.
+    private void Tell()
+    {
+        lock (_tell)
         {
-            foreach (Delegate subscriber in changed.GetInvocationList())
+            _untold = true;
+            if (_telling)
             {
-                try
+                return;
+            }
+            _telling = true;
+        }
+        try
+        {
+            while (true)
+            {
+                lock (_tell)
                 {
-                    ((Action<T>)subscriber)(taken);
+                    if (!_untold)
+                    {
+                        _telling = false;
+                        return;
+                    }
+                    _untold = false;
                 }
-                catch (Exception exception) when (exception is not OutOfMemoryException)
+                T value = Volatile.Read(ref _current);
+                if (ReferenceEquals(value, _told) || Changed is not { } changed)
                 {
-                    _log.Error($"A subscriber of the mounted volume {Directory} failed.", exception);
+                    continue;
+                }
+                _told = value;
+                foreach (Delegate subscriber in changed.GetInvocationList())
+                {
+                    try
+                    {
+                        ((Action<T>)subscriber)(value);
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        _log.Error($"A subscriber of the mounted volume {Directory} failed.", exception);
+                    }
                 }
             }
         }
-        return true;
+        catch
+        {
+            lock (_tell)
+            {
+                _telling = false;
+            }
+            throw;
+        }
     }
 
     /// <summary>Stops watching; the current value stays readable.</summary>
