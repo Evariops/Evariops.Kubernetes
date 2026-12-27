@@ -125,12 +125,15 @@ public sealed class ReconcilerHostTests : IAsyncDisposable
         await Wait.Until(async () => await api.GetAsync<V1ConfigMap>("shop", "settings-copy", Ct) is not null);
         Assert.Equal("1", (await api.GetAsync<V1ConfigMap>("shop", "settings-copy", Ct))!.Data!["v"]);
 
-        // A change of the source is copied; the copy's own change wakes the source, which finds it in sync.
+        // A change of the source is copied; the copy's own change wakes the source, which finds it in sync. The wake of the
+        // first copy and the change of the source may come in one pass: three passes at least, each woken by a change.
         V1ConfigMap source = (await api.GetAsync<V1ConfigMap>("shop", "settings", Ct))!;
         source.Data!["v"] = "2";
         await api.ReplaceAsync(source, cancellationToken: Ct);
         await Wait.Until(async () => (await api.GetAsync<V1ConfigMap>("shop", "settings-copy", Ct))!.Data!["v"] == "2");
-        await Wait.Until(() => copier.GetTrace(new ResourceKey("shop", "settings"))[^1].Verdict?.Blocker == Blocker.InSync);
+        // An action's verdict has no blocker, which reads as the first, InSync: a pass that did nothing is waited for.
+        await Wait.Until(() => Volatile.Read(ref copier.Copies) == 2
+            && copier.GetTrace(new ResourceKey("shop", "settings"))[^1].Verdict is { IsAct: false, Blocker: Blocker.InSync });
         Assert.Equal(2, copier.Copies);
         Assert.True(copier.PassesBy(EdgeCause.Changed) >= 3);
 

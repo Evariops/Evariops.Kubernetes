@@ -351,8 +351,8 @@ internal sealed class InformerCore<T> : IInformerCore, IInformerHealth
     /// <summary>The API server refuses the resource, or does not serve it: said once, and asked again.</summary>
     private void Refused(KubernetesApiException exception)
     {
+        // Said before it is seen: a reader of IsUnavailable finds the log already written.
         bool first = _refusal is null;
-        _refusal = exception;
         if (first)
         {
             string answer = $"The API server answers {(int)exception.StatusCode} {exception.Reason} to the informer of {T.Descriptor}";
@@ -369,6 +369,7 @@ internal sealed class InformerCore<T> : IInformerCore, IInformerHealth
                 _api.Log.Information($"{answer}, and the resource is optional: it asks again, at most every 30 s.");
             }
         }
+        _refusal = exception;
         _settled.TrySetResult();
     }
 
