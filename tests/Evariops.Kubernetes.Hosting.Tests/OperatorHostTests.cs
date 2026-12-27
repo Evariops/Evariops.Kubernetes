@@ -5,6 +5,7 @@ using Evariops.Kubernetes.Diagnostics;
 using Evariops.Kubernetes.Generated;
 using Evariops.Kubernetes.Models;
 using Evariops.Kubernetes.Operators;
+using Evariops.Kubernetes.Pods;
 using Evariops.Kubernetes.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -459,6 +460,18 @@ public sealed class OperatorHostTests : IAsyncDisposable
     }
 
     [Fact]
+    public void The_identity_of_the_election_is_the_pods_incarnation_else_one_of_this_process()
+    {
+        const string Uid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        Assert.Equal("operator-0_" + Uid, OperatorOptions.ElectionIdentity(new PodIdentity("operator-0", "ops", null, null, Uid)));
+        // Without the uid, a pod recreated under the same name must not take its predecessor's lease at once.
+        string first = OperatorOptions.ElectionIdentity(new PodIdentity("operator-0", "ops", null, null, null));
+        Assert.StartsWith("operator-0_", first, StringComparison.Ordinal);
+        Assert.NotEqual(first, OperatorOptions.ElectionIdentity(new PodIdentity("operator-0", "ops", null, null, null)));
+        Assert.StartsWith(Environment.MachineName + "_", OperatorOptions.ElectionIdentity(null), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Generate_writes_manifests_whose_rbac_comes_from_the_registrations()
     {
         string directory = Path.Combine(Path.GetTempPath(), "evk-generate-" + Guid.NewGuid().ToString("N")[..8]);
@@ -467,7 +480,7 @@ public sealed class OperatorHostTests : IAsyncDisposable
             WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
             builder.Services.AddSingleton(_server.CreateClient());
             builder.Services.AddOperator(o => o.FieldManager("things-operator").Events("hosting.evariops.io/operator")
-                    .LeaderElection("things-leader", configure: static e => e with { PodLabel = new LeaderPodLabel(e.Namespace, e.Identity, "example.com/leader") })
+                    .LeaderElection("things-leader", configure: static e => e with { PodLabel = new LeaderPodLabel(e.Namespace, PodIdentity.TryFromEnvironment()?.Name ?? "", "example.com/leader") })
                     .InstallCrds(CustomResourceDefinitions.All()).Manifests("registry.example.com/things:1.0.0", "ops"))
                 .AddController<Thing, ThingController>().Owns<V1ConfigMap>();
             await using WebApplication app = builder.Build();

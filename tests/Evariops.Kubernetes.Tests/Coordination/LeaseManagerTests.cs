@@ -119,6 +119,19 @@ public sealed class LeaseManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_lease_renewed_under_this_identity_since_this_process_began_is_not_a_previous_container_s()
+    {
+        LeaseManager first = Manager("operator-0");
+        LeaseManager second = Manager("operator-0");
+        ResourceLease held = (await first.TryAcquireAsync(Name, Duration, cancellationToken: Ct))!;
+        _time.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(await held.RenewAsync(Ct));
+
+        Assert.True(await second.IsHeldAsync(Name, Ct));
+        Assert.Null(await second.TryAcquireAsync(Name, Duration, cancellationToken: Ct));
+    }
+
+    [Fact]
     public async Task A_renewal_whose_answer_was_lost_goes_on_at_the_next_and_a_taken_lease_is_lost()
     {
         ResourceLease held = (await Manager("pod-a").TryAcquireAsync(Name, Duration, cancellationToken: Ct))!;

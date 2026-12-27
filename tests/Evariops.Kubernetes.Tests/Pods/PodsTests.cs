@@ -20,6 +20,20 @@ public sealed class PodIdentityTests
     }
 
     [Fact]
+    public void The_incarnation_is_the_name_and_the_uid_and_reads_back()
+    {
+        const string Uid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        var pod = new PodIdentity("web-0", "shop", null, null, Uid);
+
+        Assert.Equal("web-0_" + Uid, pod.Incarnation);
+        Assert.Null((pod with { Uid = null }).Incarnation);
+        Assert.Equal(("web-0", Uid), PodIdentity.OfHolder(pod.Incarnation!));
+        // A pod's name, or a suffix that is no uid: the whole is the name.
+        Assert.Equal(("web-0", (string?)null), PodIdentity.OfHolder("web-0"));
+        Assert.Equal(("web-0_0123456789ab", (string?)null), PodIdentity.OfHolder("web-0_0123456789ab"));
+    }
+
+    [Fact]
     public void The_name_falls_back_to_the_hostname_and_the_namespace_to_the_service_account()
     {
         string sa = Directory.CreateTempSubdirectory("evariops-sa-").FullName;

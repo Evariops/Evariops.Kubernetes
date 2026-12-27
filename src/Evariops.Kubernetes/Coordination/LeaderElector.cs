@@ -38,6 +38,7 @@ public sealed class LeaderElector : ILeadership, IDisposable
     private readonly SemaphoreSlim _writes = new(1, 1);
     private readonly CallDeadline _renewal;
     private readonly int _durationSeconds;
+    private readonly DateTimeOffset _incarnation;
     private V1Lease? _lease;
     private LeadershipTerm _term;
     private DateTimeOffset _leaderSince;
@@ -75,6 +76,7 @@ public sealed class LeaderElector : ILeadership, IDisposable
         _log = new KubernetesLog(api.Options.Log, "Evariops.Kubernetes.Coordination");
         _silence = new LeaseSilence(_time);
         _durationSeconds = (int)Math.Ceiling(options.LeaseDuration.TotalSeconds);
+        _incarnation = options.IncarnationStartedAt ?? _time.GetUtcNow();
         CallTimeout = Clamp(options.RetryPeriod, TimeSpan.FromSeconds(1), options.RenewDeadline);
         _renewal = new CallDeadline(CallTimeout, _time);
         DeadlineCheckPeriod = options.RetryPeriod < TimeSpan.FromMilliseconds(500) ? options.RetryPeriod : TimeSpan.FromMilliseconds(500);
@@ -309,7 +311,11 @@ public sealed class LeaderElector : ILeadership, IDisposable
 
             V1LeaseSpec spec = existing.Spec ??= new V1LeaseSpec();
             string? holder = spec.HolderIdentity;
-            if (!string.IsNullOrEmpty(holder) && holder != Options.Identity)
+            if (holder == Options.Identity && HeldByAPreviousContainer(spec))
+            {
+                _log.Information($"Lease {Options.Namespace}/{Options.LeaseName} is held by a previous container of this pod ({holder}); {Options.Identity} takes it at once.");
+            }
+            else if (!string.IsNullOrEmpty(holder))
             {
                 // The holder's own duration if it is longer: it promised to stop within it, not within ours.
                 TimeSpan duration = spec.LeaseDurationSeconds is int seconds && TimeSpan.FromSeconds(seconds) > Options.LeaseDuration
@@ -422,6 +428,10 @@ public sealed class LeaderElector : ILeadership, IDisposable
             Lose($"no renewal landed within the renew deadline ({Options.RenewDeadline.TotalSeconds:0.###} s)");
         }
     }
+
+    // Under this identity, renewed before this process began: a previous container of this pod, which has stopped. Renewed
+    // since, another live process holds it under the same identity.
+    private bool HeldByAPreviousContainer(V1LeaseSpec spec) => spec.RenewTime is { } renewed && renewed.Value < _incarnation;
 
     private bool HeldUnderOurTerm(V1Lease lease) => lease.Spec?.HolderIdentity == Options.Identity && LeadershipTerm.Of(lease) == _term;
 

@@ -10,8 +10,10 @@ public sealed record LeaseManagerOptions
     public required string Namespace { get; init; }
 
     /// <summary>
-    /// The identity this process holds leases under: its pod's name, as a rule, so that a holder whose pod is gone can be
-    /// recognized (<see cref="PodNamespace"/>).
+    /// The identity this process holds leases under: its pod's incarnation, <c>{name}_{uid}</c>
+    /// (<see cref="Pods.PodIdentity.Incarnation"/>), as a rule. Two live processes must never share one: a lease held
+    /// under it is taken over as a previous container's (<see cref="IncarnationStartedAt"/>). A pod's name alone is shared
+    /// by a StatefulSet's pod and the one recreated after it, which may run beside it after a forced deletion.
     /// </summary>
     public required string Identity { get; init; }
 

@@ -174,12 +174,34 @@ public sealed class LeaderElectorTests : IDisposable
     public async Task A_lease_left_by_a_previous_container_of_this_pod_is_taken_at_once_as_a_new_term()
     {
         V1Lease before = SeedHeld("pod-a", transitions: 7);
+        _time.Advance(TimeSpan.FromSeconds(1));
         using LeaderElector restarted = Elector("pod-a");
 
         Assert.True(await restarted.TryAcquireAsync(Ct));
 
         Assert.Equal(8, Stored().Spec!.LeaseTransitions);
         Assert.True(restarted.Term > LeadershipTerm.Of(before));
+    }
+
+    [Fact]
+    public async Task A_lease_renewed_under_this_identity_since_this_process_began_is_another_process_s_and_waited_out()
+    {
+        // Two live processes under one identity: a pod's name, shared by a StatefulSet's pod and the one recreated after it.
+        using LeaderElector first = Elector("operator-0");
+        Assert.True(await first.TryAcquireAsync(Ct));
+        using LeaderElector second = Elector("operator-0");
+
+        _time.Advance(TimeSpan.FromSeconds(2));
+        Assert.Equal(RenewOutcome.Renewed, await first.RenewAsync(Ct));
+        Assert.False(await second.TryAcquireAsync(Ct));
+        Assert.True(first.IsLeader);
+
+        // Once the first is silent for a lease duration, the second takes it as a new term, which the first loses at its next renewal.
+        _time.Advance(TimeSpan.FromSeconds(14.9));
+        Assert.False(await second.TryAcquireAsync(Ct));
+        _time.Advance(TimeSpan.FromSeconds(0.1));
+        Assert.True(await second.TryAcquireAsync(Ct));
+        Assert.Equal(RenewOutcome.Lost, await first.RenewAsync(Ct));
     }
 
     [Fact]

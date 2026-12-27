@@ -37,6 +37,25 @@ public sealed record PodIdentityVariables
 public sealed record PodIdentity(string Name, string Namespace, string? Ip, string? NodeName, string? Uid)
 {
     /// <summary>
+    /// This pod, and no other of its name before or after it: <c>{name}_{uid}</c>, the identity of a holder of leases
+    /// (<see cref="Coordination.LeaderElectorOptions.Identity"/>, <see cref="Coordination.LeaseManagerOptions.Identity"/>,
+    /// <see cref="Coordination.ExecutionEpochOptions.Identity"/>). A container restarted in the pod keeps it; a pod
+    /// recreated under the same name, as a StatefulSet's is, gets another. <see langword="null"/> when the uid is not
+    /// known (<c>POD_UID</c>, from <c>metadata.uid</c>).
+    /// </summary>
+    public string? Incarnation => Uid is null ? null : Name + "_" + Uid;
+
+    // The pod an identity names: `{name}_{uid}` as Incarnation writes it, else a pod's name. A pod's name holds no '_',
+    // a uid is a UUID.
+    internal static (string Name, string? Uid) OfHolder(string identity)
+    {
+        int separator = identity.IndexOf('_', StringComparison.Ordinal);
+        return separator > 0 && Guid.TryParse(identity.AsSpan(separator + 1), out _)
+            ? (identity[..separator], identity[(separator + 1)..])
+            : (identity, null);
+    }
+
+    /// <summary>
     /// Reads the identity from the environment. The name falls back to <c>HOSTNAME</c>, which is the pod's name unless the
     /// spec sets a hostname; the namespace falls back to the service account's namespace file. No namespace is assumed
     /// (PLAN §3.1, F4).
