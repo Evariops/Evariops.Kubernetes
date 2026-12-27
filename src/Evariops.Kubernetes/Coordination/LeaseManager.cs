@@ -27,12 +27,6 @@ public sealed record LeaseManagerOptions
     public DateTimeOffset? IncarnationStartedAt { get; init; }
 
     /// <summary>
-    /// The namespace of the holders' pods, when <see cref="Identity"/> is a pod's name: a lease whose holder's pod is
-    /// gone is taken over without waiting for it to expire. <see langword="null"/> (the default): no pod is read.
-    /// </summary>
-    public string? PodNamespace { get; init; }
-
-    /// <summary>
     /// The largest difference allowed between two clocks over a lease's duration. A lease is valid for its duration less
     /// twice this margin, and half its duration at least. Default: 2 s.
     /// </summary>
@@ -48,9 +42,11 @@ public sealed record LeaseManagerOptions
 /// </summary>
 /// <remarks>
 /// A lease is free when it is absent, released (no holder), silent for its duration as this process saw it
-/// (<see cref="LeaseSilence"/>), held by a previous container of this pod, held by a process whose pod is gone, or held
-/// by a process the caller knows has ended. It is taken by a replace under the version read: a race makes one of the
-/// takers fail with a conflict. Each taking counts one more transition, the term of the holding.
+/// (<see cref="LeaseSilence"/>), held by a previous container of this pod, or held by a process the caller knows has
+/// ended. A holder whose pod object is gone is waited out all the same: a pod deleted by force, or with its node, may
+/// leave its container running, cut off, until its lease runs out. It is taken by a replace under the version read: a
+/// race makes one of the takers fail with a conflict. Each taking counts one more transition, the term of the
+/// holding.
 /// </remarks>
 public sealed class LeaseManager
 {
@@ -130,7 +126,7 @@ public sealed class LeaseManager
                 return null;
             }
             V1LeaseSpec spec = existing.Spec ??= new V1LeaseSpec();
-            if (!await IsFreeAsync(name, existing, otherHoldersEnded, call.Token).ConfigureAwait(false))
+            if (!IsFree(name, existing, otherHoldersEnded))
             {
                 return null;
             }
@@ -187,7 +183,7 @@ public sealed class LeaseManager
         }
     }
 
-    private async ValueTask<bool> IsFreeAsync(string name, V1Lease existing, bool otherHoldersEnded, CancellationToken cancellationToken)
+    private bool IsFree(string name, V1Lease existing, bool otherHoldersEnded)
     {
         V1LeaseSpec spec = existing.Spec!;
         string? holder = spec.HolderIdentity;
@@ -207,12 +203,6 @@ public sealed class LeaseManager
         if (otherHoldersEnded)
         {
             _log.Information($"Lease {Options.Namespace}/{name} is held by {holder}, which has ended; taken over.");
-            return true;
-        }
-        if (Options.PodNamespace is { } podNamespace
-            && await _api.GetMetadataAsync<V1Pod>(podNamespace, holder, cancellationToken).ConfigureAwait(false) is null)
-        {
-            _log.Information($"Lease {Options.Namespace}/{name} is held by {holder}, whose pod is gone; taken over.");
             return true;
         }
         return false;

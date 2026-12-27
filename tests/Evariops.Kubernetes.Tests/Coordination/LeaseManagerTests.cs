@@ -105,16 +105,17 @@ public sealed class LeaseManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_lease_whose_holders_pod_is_gone_is_taken_and_one_whose_pod_lives_is_not()
+    public async Task A_lease_whose_holders_pod_is_gone_is_waited_out_all_the_same()
     {
+        // A pod deleted by force leaves its container running until its lease runs out: no proof that it stopped.
         _server.Seed(new V1Pod { Metadata = new V1ObjectMeta { Name = "pod-a", Namespace = "apps" } });
         Assert.NotNull(await Manager("pod-a").TryAcquireAsync(Name, Duration, cancellationToken: Ct));
-        LeaseManager b = Manager("pod-b", o => o with { PodNamespace = "apps" });
-
-        Assert.Null(await b.TryAcquireAsync(Name, Duration, cancellationToken: Ct));
-
+        LeaseManager b = Manager("pod-b");
         using KubernetesApi admin = _server.CreateClient();
         await admin.DeleteAsync<V1Pod>("apps", "pod-a", cancellationToken: Ct);
+
+        Assert.Null(await b.TryAcquireAsync(Name, Duration, cancellationToken: Ct));
+        _time.Advance(Duration);
         Assert.NotNull(await b.TryAcquireAsync(Name, Duration, cancellationToken: Ct));
     }
 
