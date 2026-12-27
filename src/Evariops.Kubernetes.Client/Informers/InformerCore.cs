@@ -433,13 +433,27 @@ internal sealed class InformerCore<T> : IInformerCore, IInformerHealth
         _settled.TrySetResult();
     }
 
+    // On a timer's thread: a callback already started when the watch ended runs after the timer and the source are
+    // disposed, which ITimer.Dispose does not wait for. An exception there would end the process.
+    internal static void Bark(object? watch)
+    {
+        try
+        {
+            ((CancellationTokenSource)watch!).Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // The watch has ended: nothing to cancel.
+        }
+    }
+
     /// <summary>One watch, until it ends; returns the number of events received.</summary>
     private async Task<int> WatchAsync(bool streamedList, CancellationToken stop)
     {
         TimeSpan silence = Options.BookmarkInterval * 3;
         using var watch = CancellationTokenSource.CreateLinkedTokenSource(stop);
         // The watchdog: three bookmark intervals without a byte cancel this watch, which resumes from the last version.
-        using ITimer watchdog = _time.CreateTimer(static state => ((CancellationTokenSource)state!).Cancel(), watch, silence, Timeout.InfiniteTimeSpan);
+        using ITimer watchdog = _time.CreateTimer(Bark, watch, silence, Timeout.InfiniteTimeSpan);
         var options = new WatchOptions
         {
             LabelSelector = Options.LabelSelector,

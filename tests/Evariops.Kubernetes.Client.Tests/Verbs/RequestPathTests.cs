@@ -54,6 +54,11 @@ public sealed class RequestPathTests : IDisposable
         Assert.Equal(1, _server.Count<V1ConfigMap>());
     }
 
+    [Fact]
+    public void A_subresource_stays_one_segment_whatever_it_holds()
+        => Assert.Equal("https://k8s.example/api/v1/namespaces/shop/configmaps/a/status%3FdryRun%3DAll%23",
+            Internal.RequestUri.Of("https://k8s.example", V1ConfigMap.Descriptor, "shop", "a", "status?dryRun=All#"));
+
     [Theory]
     [InlineData("/api/v1/namespaces/shop/configmaps/..")]
     [InlineData("/api/v1/namespaces/shop/./configmaps")]

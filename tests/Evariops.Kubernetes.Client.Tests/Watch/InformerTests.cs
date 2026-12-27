@@ -592,6 +592,19 @@ public sealed class ScriptedInformerTests
     }
 
     [Fact]
+    public void A_watchdog_that_fires_as_its_watch_ends_cancels_nothing_and_throws_nothing()
+    {
+        // ITimer.Dispose does not wait for a callback already started: it may find the watch's source disposed.
+        var watch = new CancellationTokenSource();
+        watch.Dispose();
+        InformerCore<V1ConfigMap>.Bark(watch);
+
+        using var live = new CancellationTokenSource();
+        InformerCore<V1ConfigMap>.Bark(live);
+        Assert.True(live.IsCancellationRequested);
+    }
+
+    [Fact]
     public async Task A_silent_watch_is_resumed_from_the_last_version()
     {
         var clock = new ManualTimeProvider(DateTimeOffset.UtcNow);

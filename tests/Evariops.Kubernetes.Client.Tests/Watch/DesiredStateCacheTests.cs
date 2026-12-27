@@ -56,6 +56,9 @@ public sealed class DesiredStateCacheTests : IDisposable
         cache.Clear();
         Assert.False(cache.TryLoad(out _, out _));
         cache.Clear();
+        // A file that cannot be read at all: a directory where it should be.
+        Directory.CreateDirectory(cache.Path);
+        Assert.False(cache.TryLoad(out _, out _));
     }
 
     [Fact]

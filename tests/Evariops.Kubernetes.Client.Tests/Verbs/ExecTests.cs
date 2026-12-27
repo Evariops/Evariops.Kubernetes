@@ -177,6 +177,22 @@ public sealed class ExecTests : IDisposable
     }
 
     [Fact]
+    public async Task A_command_that_ends_gives_its_code_back_while_its_input_is_still_read_without_listening()
+    {
+        _server.Exec = (_, _) => Task.FromResult(7);
+        using var deaf = new DeafStream();
+        try
+        {
+            int code = await _api.ExecStreamAsync("shop", "web", ["true"], new ExecOptions { StandardInput = deaf }, Ct).WaitAsync(Bound, Ct);
+            Assert.Equal(7, code);
+        }
+        finally
+        {
+            deaf.Release();
+        }
+    }
+
+    [Fact]
     public void The_handshake_answer_is_that_of_RFC_6455()
         => Assert.Equal("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", WebSocketUpgrade.AcceptOf("dGhlIHNhbXBsZSBub25jZQ=="));
 
@@ -197,6 +213,52 @@ public sealed class ExecTests : IDisposable
         Assert.Equal(WebSocketError.HeaderError, Assert.Throws<WebSocketException>(() => upgrade.Accept(wrongKey)).WebSocketErrorCode);
         Assert.Equal(WebSocketError.UnsupportedProtocol, Assert.Throws<WebSocketException>(() => upgrade.Accept(wrongProtocol)).WebSocketErrorCode);
         Assert.Equal("v4.channel.k8s.io", upgrade.Accept(right));
+    }
+
+    /// <summary>A console's input: its read blocks until a line comes, whatever its token says.</summary>
+    private sealed class DeafStream : Stream
+    {
+        private readonly ManualResetEventSlim _line = new(false);
+
+        public void Release() => _line.Set();
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => new(Task.Run(() => Read([], 0, 0), CancellationToken.None));
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            _line.Wait();
+            return 0;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _line.Dispose();
+            }
+            base.Dispose(disposing);
+        }
     }
 
     private sealed class FailingStream : Stream

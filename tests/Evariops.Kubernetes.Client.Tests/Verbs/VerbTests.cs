@@ -256,6 +256,18 @@ public sealed class VerbTests : IDisposable
     }
 
     [Fact]
+    public async Task An_apply_patch_takes_the_client_s_field_manager_when_it_names_none()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        KubernetesPatch patch = KubernetesPatch.FromJson(PatchType.Apply, """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"a","namespace":"default"},"data":{"k":"v"}}""");
+        await Assert.ThrowsAsync<ArgumentException>(async () => await _api.PatchAsync<V1ConfigMap>("default", "a", patch, cancellationToken: ct));
+
+        using KubernetesApi named = _server.CreateClient(o => o with { FieldManager = "garnet-operator" });
+        Assert.Equal("v", (await named.PatchAsync<V1ConfigMap>("default", "a", patch, cancellationToken: ct)).Data!["k"]);
+        Assert.Equal("garnet-operator", Assert.Single(_server.Writes).FieldManager);
+    }
+
+    [Fact]
     public async Task A_namespaced_resource_needs_a_namespace_and_a_cluster_one_refuses_it()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

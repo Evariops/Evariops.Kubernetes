@@ -585,7 +585,12 @@ public sealed partial class KubernetesApi : IDisposable
             {
                 if (count == buffer.Length)
                 {
-                    byte[] larger = ArrayPool<byte>.Shared.Rent(buffer.Length * 2);
+                    if (buffer.Length >= Array.MaxLength)
+                    {
+                        throw new KubernetesTransportException($"The answer ({(int)response.StatusCode}) is larger than an array holds, {Array.MaxLength} bytes.",
+                            null, timeout: false, whileReading: true);
+                    }
+                    byte[] larger = ArrayPool<byte>.Shared.Rent((int)Math.Min(2L * buffer.Length, Array.MaxLength));
                     buffer.AsSpan(0, count).CopyTo(larger);
                     ArrayPool<byte>.Shared.Return(buffer);
                     buffer = larger;

@@ -7,10 +7,13 @@ namespace Evariops.Kubernetes.Internal;
 
 /// <summary>
 /// The connections to one API server, shared by a client and the clients derived from it. They are replaced as a whole
-/// when the certificate authorities they trust have changed on disk; those already open go on, under their watches.
+/// when the certificate authorities they trust have changed on disk; those already open go on, under their watches, for
+/// <see cref="MaxReplaced"/> replacements: a stream that outlived as many rotations of the cluster's authority is cut.
 /// </summary>
 internal sealed class Connections : IDisposable
 {
+    internal const int MaxReplaced = 4;
+
     private readonly Lock _lock = new();
     private readonly List<HttpMessageInvoker> _replaced = [];
     private volatile HttpMessageInvoker _current;
@@ -54,6 +57,12 @@ internal sealed class Connections : IDisposable
                 return false;
             }
             _replaced.Add(_current);
+            if (_replaced.Count > MaxReplaced)
+            {
+                // An informer's watch resumes; a stream a caller holds (a log, an exec) ends with an error.
+                _replaced[0].Dispose();
+                _replaced.RemoveAt(0);
+            }
             _current = new HttpMessageInvoker(CreateHandler(options, authorities), disposeHandler: true);
             _authorities = fingerprint;
             return true;

@@ -41,7 +41,8 @@ public sealed record ExecPlugin(
 
 /// <summary>
 /// Runs an <c>exec</c> credential plugin and caches its token until shortly before it expires. Concurrent callers share
-/// one run of the plugin; <see cref="Invalidate"/> (after a 401) forces the next call to run it again.
+/// one run of the plugin; <see cref="Invalidate"/> (after a 401) forces the next call to run it again. A run that
+/// failed is the answer for a second, then twice longer after each failure, up to 30 s, before the plugin runs again.
 /// </summary>
 public sealed class ExecCredentialSource : IAccessTokenSource
 {
@@ -51,8 +52,15 @@ public sealed class ExecCredentialSource : IAccessTokenSource
     private readonly Lock _lock = new();
     private Task<AccessToken>? _running;
     private Cached? _cached;
+    private Failed? _failed;
 
     private sealed record Cached(AccessToken Token, DateTimeOffset RefreshAt);
+
+    // The last run's failure, given back until the plugin may run again: a second, then twice longer at each failure,
+    // up to MaxHoldOff. Without it, every request ran the plugin, up to the rate limit's pace.
+    private sealed record Failed(Exception Error, long At, TimeSpan HoldOff);
+
+    private static readonly TimeSpan MaxHoldOff = TimeSpan.FromSeconds(30);
 
     /// <summary>A source that runs the plugin.</summary>
     /// <param name="plugin">The plugin.</param>
@@ -106,6 +114,10 @@ public sealed class ExecCredentialSource : IAccessTokenSource
             {
                 return new(cached.Token);
             }
+            if (_running is null && _failed is { } failed && _time.GetElapsedTime(failed.At) < failed.HoldOff)
+            {
+                return ValueTask.FromException<AccessToken>(failed.Error);
+            }
             // One run for every caller, which no caller's cancellation stops: the others wait for it, and the next
             // request finds its token.
             run = _running ??= Task.Run(RefreshAsync, CancellationToken.None);
@@ -143,8 +155,18 @@ public sealed class ExecCredentialSource : IAccessTokenSource
             lock (_lock)
             {
                 _cached = new Cached(token, refreshAt);
+                _failed = null;
             }
             return token;
+        }
+        catch (Exception exception)
+        {
+            lock (_lock)
+            {
+                TimeSpan holdOff = _failed is { } before ? before.HoldOff + before.HoldOff : TimeSpan.FromSeconds(1);
+                _failed = new Failed(exception, _time.GetTimestamp(), holdOff < MaxHoldOff ? holdOff : MaxHoldOff);
+            }
+            throw;
         }
         finally
         {
