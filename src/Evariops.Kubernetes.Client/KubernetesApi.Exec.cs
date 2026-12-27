@@ -132,7 +132,18 @@ public sealed partial class KubernetesApi
         finally
         {
             stop.Cancel();
-            await pumping.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            // The command has ended, or the connection: its input is no longer needed. A read of it that does not listen
+            // to its token (Console.OpenStandardInput on Unix, any stream whose ReadAsync is Stream's own) would hold the
+            // result back, which kubectl does not: the pump is left to end on its own, its failure observed.
+            if (pumping.IsCompleted)
+            {
+                await pumping.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+            else
+            {
+                _ = pumping.ContinueWith(static pump => _ = pump.Exception, CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
         }
 
         if (status is null)

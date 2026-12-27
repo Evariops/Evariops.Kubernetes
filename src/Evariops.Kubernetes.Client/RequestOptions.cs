@@ -103,7 +103,8 @@ public sealed record ExecOptions
 
     /// <summary>
     /// What the command reads, to its end, which then closes the command's standard input; none when
-    /// <see langword="null"/>.
+    /// <see langword="null"/>. Read until the command ends: a read that does not listen to cancellation (a console's)
+    /// may go on once the call has returned, and what it reads then is dropped.
     /// </summary>
     public Stream? StandardInput { get; init; }
 
