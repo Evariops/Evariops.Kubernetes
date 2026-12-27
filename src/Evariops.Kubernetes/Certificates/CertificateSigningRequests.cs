@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Formats.Asn1;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -385,7 +386,7 @@ public enum SignerBlocker
 
 /// <summary>What a <see cref="CertificateSigner"/> does with a request.</summary>
 /// <param name="Kind">Deny, approve or sign.</param>
-/// <param name="Reason">Why, for its condition.</param>
+/// <param name="Reason">Why, for its condition; when it signs, the subject the certificate gets.</param>
 /// <param name="Lifetime">How long the certificate lives, when it signs.</param>
 public readonly record struct SignerAction(SignerActionKind Kind, string Reason, TimeSpan Lifetime = default)
 {
@@ -523,6 +524,66 @@ public sealed class CertificateSigner : Reconciler<string, SignerObservation, Si
         return Verdict<SignerAction, SignerBlocker>.Act(new SignerAction(SignerActionKind.Sign, observation.Subject!, lifetime) { Uid = request.Metadata?.Uid });
     }
 
+    // The subject asked, by its parts rather than by its text: a NUL or another control character is not shown in the
+    // text, and an encoding (BMPString, UTF8String) not at all. Each value is read from its DER, since .NET's reading of a
+    // value drops a trailing NUL. The certificate gets the subject decided, never the asked one's bytes
+    // (SignerAction.Reason).
+    private static string? SubjectRefusal(X500DistinguishedName asked, string subject)
+    {
+        string differs = $"the subject '{asked.Name}' is not the requestor's '{subject}'";
+        var expected = new X500DistinguishedName(subject);
+        using IEnumerator<X500RelativeDistinguishedName> want = expected.EnumerateRelativeDistinguishedNames().GetEnumerator();
+        foreach (X500RelativeDistinguishedName part in asked.EnumerateRelativeDistinguishedNames())
+        {
+            if (!want.MoveNext())
+            {
+                return differs;
+            }
+            X500RelativeDistinguishedName wanted = want.Current;
+            if (part.HasMultipleElements || wanted.HasMultipleElements)
+            {
+                if (!part.RawData.Span.SequenceEqual(wanted.RawData.Span))
+                {
+                    return differs;
+                }
+                continue;
+            }
+            string? value = ValueOf(part);
+            foreach (char c in value ?? "")
+            {
+                if (char.IsControl(c))
+                {
+                    return "the subject holds a control character";
+                }
+            }
+            if (part.GetSingleElementType().Value != wanted.GetSingleElementType().Value || value is null
+                || !string.Equals(value, ValueOf(wanted), StringComparison.Ordinal))
+            {
+                return differs;
+            }
+        }
+        return want.MoveNext() ? differs : null;
+    }
+
+    // The text of a single-valued RDN, as its DER holds it; null for a value that is not a character string.
+    private static string? ValueOf(X500RelativeDistinguishedName part)
+    {
+        try
+        {
+            AsnReader attribute = new AsnReader(part.RawData, AsnEncodingRules.DER).ReadSetOf().ReadSequence();
+            attribute.ReadObjectIdentifier();
+            Asn1Tag tag = attribute.PeekTag();
+            return tag.TagClass == TagClass.Universal && (UniversalTagNumber)tag.TagValue is UniversalTagNumber.UTF8String or UniversalTagNumber.PrintableString
+                or UniversalTagNumber.BMPString or UniversalTagNumber.IA5String or UniversalTagNumber.VisibleString or UniversalTagNumber.NumericString
+                ? attribute.ReadCharacterString((UniversalTagNumber)tag.TagValue)
+                : null;
+        }
+        catch (AsnContentException)
+        {
+            return null;
+        }
+    }
+
     private static string? Refusal(SignerObservation observation, V1CertificateSigningRequestSpec spec)
     {
         if (spec.Usages is not { Count: > 0 } usages)
@@ -544,9 +605,9 @@ public sealed class CertificateSigner : Reconciler<string, SignerObservation, Si
         {
             // Loaded with its signature checked: a request whose signature is not its key's proves nothing.
             CertificateRequest asked = CertificateAuthority.LoadRequest(Encoding.ASCII.GetString(spec.Request ?? []));
-            if (asked.SubjectName.Name != new X500DistinguishedName(subject).Name)
+            if (SubjectRefusal(asked.SubjectName, subject) is { } refusal)
             {
-                return $"the subject '{asked.SubjectName.Name}' is not the requestor's '{subject}'";
+                return refusal;
             }
             AskedNames names = AskedNames.Of(asked);
             if (names.OtherForm is { } form)
@@ -634,7 +695,7 @@ public sealed class CertificateSigner : Reconciler<string, SignerObservation, Si
                 default:
                     CertificateAuthority authority = await _signer.Authority(cancellationToken).ConfigureAwait(false);
                     string pem = authority.Sign(Encoding.ASCII.GetString(request.Spec!.Request!), action.Lifetime, Options.TimeProvider.GetUtcNow(),
-                        server: Contains(request.Spec.Usages!, "server auth"), client: Contains(request.Spec.Usages!, "client auth"));
+                        server: Contains(request.Spec.Usages!, "server auth"), client: Contains(request.Spec.Usages!, "client auth"), subject: action.Reason);
                     request.Status.Certificate = Encoding.ASCII.GetBytes(pem);
                     await _api.ReplaceStatusAsync(request, new WriteOptions { FieldManager = _signer.FieldManager }, cancellationToken).ConfigureAwait(false);
                     return ActionResult.Applied;
