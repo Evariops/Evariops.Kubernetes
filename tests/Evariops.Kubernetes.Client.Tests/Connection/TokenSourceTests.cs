@@ -158,6 +158,30 @@ public sealed class ExecCredentialSourceTests : IDisposable
         Assert.Contains("exited with 3: please run az login", exception.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_failing_plugin_is_held_off_a_second_then_twice_longer_at_each_failure()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The test plugins are shell scripts.");
+        string count = Path.Combine(_directory.Path, "count");
+        string script = _directory.Script("fail", $"echo $(( $(cat '{count}' 2>/dev/null || echo 0) + 1 )) > '{count}'\nexit 1\n");
+        var source = new ExecCredentialSource(new ExecPlugin(script, [], new Dictionary<string, string>()), time: _clock);
+        int Runs() => int.Parse(File.ReadAllText(count), System.Globalization.CultureInfo.InvariantCulture);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await source.GetTokenAsync(Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await source.GetTokenAsync(Ct));
+        Assert.Equal(1, Runs());
+
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await source.GetTokenAsync(Ct));
+        Assert.Equal(2, Runs());
+        _clock.Advance(TimeSpan.FromSeconds(1.9));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await source.GetTokenAsync(Ct));
+        Assert.Equal(2, Runs());
+        _clock.Advance(TimeSpan.FromSeconds(0.1));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await source.GetTokenAsync(Ct));
+        Assert.Equal(3, Runs());
+    }
+
     [Theory]
     [InlineData("not json", "did not write an ExecCredential")]
     [InlineData("""{"apiVersion":"client.authentication.k8s.io/v1","kind":"ExecCredential","status":{}}""", "returned no token")]
