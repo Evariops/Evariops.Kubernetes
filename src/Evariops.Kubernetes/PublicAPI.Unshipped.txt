@@ -102,7 +102,7 @@ Evariops.Kubernetes.Certificates.CertificateAuthority.Issue(Evariops.Kubernetes.
 Evariops.Kubernetes.Certificates.CertificateAuthority.Issued(System.Security.Cryptography.X509Certificates.X509Certificate2! certificate, System.DateTimeOffset now) -> bool
 Evariops.Kubernetes.Certificates.CertificateAuthority.Pem.get -> Evariops.Kubernetes.Certificates.PemPair!
 Evariops.Kubernetes.Certificates.CertificateAuthority.Renews(string? certificatePem, System.DateTimeOffset now) -> bool
-Evariops.Kubernetes.Certificates.CertificateAuthority.Sign(string! requestPem, System.TimeSpan lifetime, System.DateTimeOffset now, bool server = true, bool client = true) -> string!
+Evariops.Kubernetes.Certificates.CertificateAuthority.Sign(string! requestPem, System.TimeSpan lifetime, System.DateTimeOffset now, bool server = true, bool client = true, string? subject = null) -> string!
 Evariops.Kubernetes.Certificates.CertificateRequestRefusedException
 Evariops.Kubernetes.Certificates.CertificateRequestRefusedException.CertificateRequestRefusedException() -> void
 Evariops.Kubernetes.Certificates.CertificateRequestRefusedException.CertificateRequestRefusedException(string! message) -> void

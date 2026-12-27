@@ -1,3 +1,4 @@
+using System.Formats.Asn1;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -129,6 +130,45 @@ public sealed class CertificateSigningTests : IDisposable
         Assert.Equal(SignerActionKind.Approve, CertificateSigner.Decision(Observation(Csr(RequestPem(key, "CN=agent-node-1", "agent-node-1.agents.svc")), names: "agent-node-1.agents.svc")).Action.Kind);
         // Found bad once approved by another: it can only fail.
         Assert.StartsWith("Fail: the subject", Says(CertificateSigner.Decision(Observation(Csr(RequestPem(key, "CN=agent-node-2"), conditions: "Approved")))), StringComparison.Ordinal);
+    }
+
+    // A subject written by hand: one RDN of the given type, as a request may carry it.
+    private static X500DistinguishedName RawSubject(string commonName, UniversalTagNumber type = UniversalTagNumber.UTF8String)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        using (writer.PushSetOf())
+        using (writer.PushSequence())
+        {
+            writer.WriteObjectIdentifier("2.5.4.3");
+            writer.WriteCharacterString(type, commonName);
+        }
+        return new X500DistinguishedName(writer.Encode());
+    }
+
+    private static string RequestPem(ECDsa key, X500DistinguishedName subject)
+        => PemEncoding.WriteString("CERTIFICATE REQUEST", new CertificateRequest(subject, key, HashAlgorithmName.SHA256).CreateSigningRequest());
+
+    [Fact]
+    public void A_subject_is_compared_by_its_parts_and_the_certificate_gets_the_one_decided()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        static string Says(Verdict<SignerAction, SignerBlocker> verdict) => verdict.IsAct ? verdict.Action.Kind + ": " + verdict.Action.Reason : verdict.Blocker.ToString();
+
+        // A NUL is not shown in the subject's text, which reads CN=agent-node-1.
+        string nul = RequestPem(key, RawSubject("agent-node-1\0"));
+        Assert.Equal("CN=agent-node-1", CertificateAuthority.LoadRequest(nul).SubjectName.Name);
+        Assert.Equal("Deny: the subject holds a control character", Says(CertificateSigner.Decision(Observation(Csr(nul)))));
+        Assert.StartsWith("Deny: the subject", Says(CertificateSigner.Decision(Observation(Csr(RequestPem(key, "CN=agent-node-1, O=system:masters"))))), StringComparison.Ordinal);
+        Assert.StartsWith("Deny: the subject", Says(CertificateSigner.Decision(Observation(Csr(RequestPem(key, "CN=agent-node-1 + O=system:masters"))))), StringComparison.Ordinal);
+
+        // The same name in another encoding is the same name; the certificate carries the one decided, not the request's bytes.
+        string bmp = RequestPem(key, RawSubject("agent-node-1", UniversalTagNumber.BMPString));
+        Verdict<SignerAction, SignerBlocker> sign = CertificateSigner.Decision(Observation(Csr(bmp, conditions: "Approved")));
+        Assert.Equal("Sign: CN=agent-node-1", Says(sign));
+        using X509Certificate2 signed = X509Certificate2.CreateFromPem(_authority.Sign(bmp, TimeSpan.FromDays(1), TimeProvider.System.GetUtcNow(), subject: sign.Action.Reason));
+        Assert.Equal(new X500DistinguishedName("CN=agent-node-1").RawData, signed.SubjectName.RawData);
+        Assert.NotEqual(RawSubject("agent-node-1", UniversalTagNumber.BMPString).RawData, signed.SubjectName.RawData);
     }
 
     public static TheoryData<string> OtherNames => ["uri", "email", "upn"];

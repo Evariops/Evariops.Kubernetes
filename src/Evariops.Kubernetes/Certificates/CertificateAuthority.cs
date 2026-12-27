@@ -161,16 +161,20 @@ public sealed class CertificateAuthority : IDisposable
     /// <param name="now">When it starts.</param>
     /// <param name="server">Whether a server may present it.</param>
     /// <param name="client">Whether a client may present it.</param>
+    /// <param name="subject">
+    /// The certificate's subject, as the caller decided it: <c>CN=agent-node-1</c>. The request's, byte for byte, when
+    /// <see langword="null"/>: what was checked of it is its text, which does not show every byte.
+    /// </param>
     /// <returns>The certificate, PEM.</returns>
     /// <exception cref="CryptographicException">
     /// The request does not read, its signature is not its key's, or it asks for a name that is neither a DNS name nor an
     /// IP address (a URI, an e-mail address): those are never signed.
     /// </exception>
-    public string Sign(string requestPem, TimeSpan lifetime, DateTimeOffset now, bool server = true, bool client = true)
+    public string Sign(string requestPem, TimeSpan lifetime, DateTimeOffset now, bool server = true, bool client = true, string? subject = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(requestPem);
         CertificateRequest asked = LoadRequest(requestPem);
-        var leaf = new CertificateRequest(asked.SubjectName, asked.PublicKey, HashAlgorithmName.SHA256);
+        var leaf = new CertificateRequest(subject is null ? asked.SubjectName : new X500DistinguishedName(subject), asked.PublicKey, HashAlgorithmName.SHA256);
         // The names are the requester's to ask; the rest is the authority's to decide. They are written anew from what was
         // read, and never copied: the extension could hold what nobody looked at.
         AskedNames names = AskedNames.Of(asked);
