@@ -13,11 +13,21 @@ public sealed record LeaderElectorOptions
     public required string Namespace { get; init; }
 
     /// <summary>
-    /// The identity this process holds the lease under: its pod's name, as a rule. A container restarted in its pod keeps
-    /// it, and takes the lease its previous process held at once, as a new term, instead of waiting for it to expire;
-    /// two live processes must never share one.
+    /// The identity this process holds the lease under: its pod's incarnation, <c>{name}_{uid}</c>
+    /// (<see cref="Pods.PodIdentity.Incarnation"/>), as a rule. A container restarted in its pod keeps it, and takes the
+    /// lease its previous process held at once, as a new term, instead of waiting for it to expire: the kubelet starts a
+    /// container once the previous one has stopped. Two live processes must never share one. A pod's name alone is
+    /// shared by a StatefulSet's pod and the one recreated after it on another node, which may still run when the first
+    /// was deleted by force: the new one would lead beside it.
     /// </summary>
     public required string Identity { get; init; }
+
+    /// <summary>
+    /// When this process began. A lease held under <see cref="Identity"/> is taken at once only when it was renewed before:
+    /// renewed since, another process holds it under the same identity, and it is waited out like any holder. Default:
+    /// when the elector is created.
+    /// </summary>
+    public DateTimeOffset? IncarnationStartedAt { get; init; }
 
     /// <summary>
     /// How long a holder may go silent before a candidate takes the lease, measured by each candidate on its own clock

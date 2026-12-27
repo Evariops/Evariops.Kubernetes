@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
 using Evariops.Kubernetes.Coordination;
 using Evariops.Kubernetes.Diagnostics;
 using Evariops.Kubernetes.Manifests;
@@ -131,14 +132,17 @@ public sealed class OperatorOptions
 
     /// <summary>
     /// Leader election on a Lease: the runtimes and the leader-scoped services act while this process leads. The identity
-    /// is the pod's name (<c>POD_NAME</c>, by the downward API), else the host's; the namespace, the pod's.
+    /// is the pod's incarnation, <c>{name}_{uid}</c> (<c>POD_NAME</c> and <c>POD_UID</c>, by the downward API), which a
+    /// container restarted in its pod keeps and a pod recreated under the same name does not. Without the uid, the pod's
+    /// name, else the host's, with a suffix of this process: a restarted container then waits for the lease to expire.
+    /// The namespace is the pod's.
     /// </summary>
     /// <param name="lease">The Lease's name.</param>
     /// <param name="ns">Its namespace; the pod's when left out.</param>
     /// <param name="configure">
     /// Changes the election's options. It is called by <c>generate</c> too, for the rights they ask for, outside a pod: the
-    /// identity, and the namespace when it is the pod's, are then empty. A label on the leader's pod is told from them:
-    /// <c>o => o with { PodLabel = new(o.Namespace, o.Identity, "example.com/leader") }</c>.
+    /// identity, and the namespace when it is the pod's, are then empty. A label on the leader's pod names the pod:
+    /// <c>o => o with { PodLabel = new(o.Namespace, PodIdentity.TryFromEnvironment()?.Name ?? "", "example.com/leader") }</c>.
     /// </param>
     /// <returns>These options.</returns>
     public OperatorOptions LeaderElection(string lease, string? ns = null, Func<LeaderElectorOptions, LeaderElectorOptions>? configure = null)
@@ -165,12 +169,15 @@ public sealed class OperatorOptions
                 LeaseName = lease,
                 Namespace = ns ?? pod?.Namespace ?? throw new InvalidOperationException(
                     "The election's namespace is not given, and the pod's is not known (POD_NAMESPACE): give it to LeaderElection."),
-                Identity = pod?.Name ?? Environment.MachineName,
+                Identity = ElectionIdentity(pod),
             };
             return configure?.Invoke(options) ?? options;
         };
         return this;
     }
+
+    internal static string ElectionIdentity(PodIdentity? pod)
+        => pod?.Incarnation ?? (pod?.Name ?? Environment.MachineName) + "_" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6));
 
     /// <summary>
     /// Installs the CRDs at the start (PLAN F3, F5): off unless asked. Not with a GitOps tool that manages the same CRDs.

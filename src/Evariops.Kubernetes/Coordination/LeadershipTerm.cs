@@ -13,8 +13,10 @@ namespace Evariops.Kubernetes.Coordination;
 /// <remarks>
 /// <para>The transitions alone start again at 0 when the lease is recreated (deleted by hand, a namespace reinstalled),
 /// and every receiver would refuse the new leader. A recreated lease is younger, so its terms are higher than any term
-/// before it, as long as one lease does not count 2^20 transitions, and is not recreated within the second it was
-/// created in.</para>
+/// before it, as long as it is not recreated within the second the other was created in. Past 2^20 transitions, they
+/// carry into the seconds: the terms of one lease still rise, and stay below those of a lease created after it while
+/// it counts fewer transitions than 2^20 per second of its life, which an acquisition at most a second takes.
+/// <see cref="Transitions"/> and <see cref="LeaseCreated"/> are then off, never the order.</para>
 /// <para>The API server does not check terms: an order to the API is guarded by its precondition
 /// (<c>resourceVersion</c>, <c>uid</c>), not by the term.</para>
 /// </remarks>

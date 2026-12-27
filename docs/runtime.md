@@ -145,7 +145,9 @@ and its indexes. Disposing a handle ends that caller's part only, twice as well 
 - **The lease does not wait behind the client's rate limit**: a busy pass cannot delay a renewal.
 - **An election that fails before any acquisition is not a loss**: a candidate retries through an outage at startup
   instead of crash-looping.
-- **A lease left by a previous container of the same pod** is taken back at once.
+- **A lease left by a previous container of the same pod** is taken back at once. The identity is the pod's incarnation,
+  `{name}_{uid}`: a StatefulSet's pod recreated under the same name, while the first may still run after a forced
+  deletion, waits for its lease to expire. Without `POD_UID`, each process has an identity of its own.
 - **The lease stays readable by client-go and KubernetesClient candidates**: a rolling update from one elector to the
   other keeps one leader.
 - **Every leader-scoped service reports a heartbeat**, which `/healthz` checks.

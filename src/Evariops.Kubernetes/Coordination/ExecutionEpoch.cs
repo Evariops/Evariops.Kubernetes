@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using Evariops.Formats.SimdJson;
 using Evariops.Kubernetes.Diagnostics;
 using Evariops.Kubernetes.Models;
+using Evariops.Kubernetes.Pods;
 
 namespace Evariops.Kubernetes.Coordination;
 
@@ -13,7 +14,12 @@ public sealed record ExecutionEpochOptions
     /// <summary>The namespace of the epochs' leases.</summary>
     public required string Namespace { get; init; }
 
-    /// <summary>The identity of this process: its pod's name. An epoch is named <c>{Identity}.{mint}</c>.</summary>
+    /// <summary>
+    /// The identity of this process: its pod's incarnation, <c>{name}_{uid}</c> (<see cref="Pods.PodIdentity.Incarnation"/>),
+    /// as a rule. An epoch is named <c>{Identity}.{mint}</c>, and an epoch under this identity is an earlier container of
+    /// this pod, ended once this one runs. A pod's name alone is shared by a StatefulSet's pod and the one recreated after
+    /// it, which may run beside it after a forced deletion: its work would be taken over while it goes on.
+    /// </summary>
     public required string Identity { get; init; }
 
     /// <summary>The prefix of an epoch's lease: the lease is named <c>{LeasePrefix}{mint}</c>, a valid object name.</summary>
@@ -29,9 +35,9 @@ public sealed record ExecutionEpochOptions
     public IReadOnlyDictionary<string, string>? Labels { get; init; }
 
     /// <summary>
-    /// The namespace of the epochs' pods: an epoch whose lease is absent has ended once its pod is gone.
-    /// <see langword="null"/> (the default): no pod is read, and such an epoch is never proven ended, unless it is an
-    /// earlier container of this pod.
+    /// The namespace of the epochs' pods: an epoch whose lease is absent has ended once its pod is gone, or replaced by
+    /// another of the same name when the identity is an incarnation. <see langword="null"/> (the default): no pod is
+    /// read, and such an epoch is never proven ended, unless it is an earlier container of this pod.
     /// </summary>
     public string? PodNamespace { get; init; }
 
@@ -443,10 +449,16 @@ public sealed class ExecutionEpoch
             {
                 continue;
             }
+            (string podName, string? uid) = PodIdentity.OfHolder(pod);
             using var call = new KubernetesApi.Deadline(Options.CallTimeout, _time, cancellationToken);
-            if (await _api.GetMetadataAsync<V1Pod>(podNamespace, pod, call.Token).ConfigureAwait(false) is null)
+            V1PartialObjectMetadata? found = await _api.GetMetadataAsync<V1Pod>(podNamespace, podName, call.Token).ConfigureAwait(false);
+            if (found is null)
             {
-                Prove(epoch, null, $"its pod {pod} is gone");
+                Prove(epoch, null, $"its pod {podName} is gone");
+            }
+            else if (uid is not null && found.Metadata?.Uid is { } current && current != uid)
+            {
+                Prove(epoch, null, $"its pod {podName} was replaced by another of the same name");
             }
         }
     }

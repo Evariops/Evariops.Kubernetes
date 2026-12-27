@@ -21,6 +21,8 @@ public sealed partial class Greeting : CustomResource<RawJson, RawJson>;
 /// </summary>
 internal static class OperatorSmoke
 {
+    private const string PodUid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
     public static async Task<int> RunAsync(KubernetesApi api, string kubeconfig, string context, string binary, CancellationToken ct)
     {
         long started = Stopwatch.GetTimestamp();
@@ -57,6 +59,7 @@ internal static class OperatorSmoke
             {
                 ["KUBECONFIG"] = kubeconfig, ["KUBE_CONTEXT"] = context, ["HEALTH_PORT"] = Text(health), ["WEBHOOK_PORT"] = Text(webhooks),
                 ["WEBHOOK_CERT_DIR"] = certificates, ["LEASE_NAMESPACE"] = ns, ["POD_NAME"] = "greetings-0", ["POD_NAMESPACE"] = ns,
+                ["POD_UID"] = PodUid,
             }, log);
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
             long ready = await WaitAsync(async () => (await TryGetAsync(http, $"http://127.0.0.1:{health}/readyz", ct)) == HttpStatusCode.OK, "the readiness", log, ct);
@@ -112,7 +115,8 @@ internal static class OperatorSmoke
                 && (await api.GetAsync<Greeting>(ns, name, ct))?.Status?.ToString().Contains("\"phase\":\"Written\"", StringComparison.Ordinal) == true,
                 "the ConfigMap and the status", log, ct);
             V1Lease? lease = await api.GetAsync<V1Lease>(ns, "greetings-operator", ct);
-            Expect(lease?.Spec?.HolderIdentity == "greetings-0", $"the lease is held by {lease?.Spec?.HolderIdentity ?? "nobody"}");
+            // The pod's incarnation: a pod recreated under its name does not take its lease at once.
+            Expect(lease?.Spec?.HolderIdentity == "greetings-0_" + PodUid, $"the lease is held by {lease?.Spec?.HolderIdentity ?? "nobody"}");
 
             // 7. The preStop hook's verb, then SIGTERM.
             (int drained, string drainOutput) = await RunToEndAsync(binary, ["drain", $"http://127.0.0.1:{health}/prestop"], [], ct);

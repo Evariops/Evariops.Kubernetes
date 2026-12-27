@@ -198,6 +198,23 @@ public sealed class ExecutionEpochTests : IDisposable
     }
 
     [Fact]
+    public async Task An_absent_epoch_of_an_incarnation_has_ended_once_its_pod_is_replaced_under_the_same_name()
+    {
+        const string Before = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        string Now = _server.Seed(new V1Pod { Metadata = new V1ObjectMeta { Name = "web-0", Namespace = "apps" } }).Metadata!.Uid!;
+        _leadership.Grant(new LeadershipTerm(10));
+        ExecutionEpoch epoch = Epoch(o => o with { PodNamespace = "apps" });
+        Assert.True(await epoch.PassAsync(Ct));
+
+        Assert.False(epoch.HasEnded($"web-0_{Before}.0123456789ab"));
+        Assert.False(epoch.HasEnded($"web-0_{Now}.0123456789ac"));
+        Assert.True(await epoch.PassAsync(Ct));
+
+        Assert.True(epoch.HasEnded($"web-0_{Before}.0123456789ab"));
+        Assert.False(epoch.HasEnded($"web-0_{Now}.0123456789ac"));
+    }
+
+    [Fact]
     public async Task Without_a_pod_namespace_no_pod_is_read()
     {
         _leadership.Grant(new LeadershipTerm(10));

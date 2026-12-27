@@ -390,6 +390,8 @@ Evariops.Kubernetes.Coordination.LeaderElectorOptions.ExitDelay.get -> System.Ti
 Evariops.Kubernetes.Coordination.LeaderElectorOptions.ExitDelay.init -> void
 Evariops.Kubernetes.Coordination.LeaderElectorOptions.Identity.get -> string!
 Evariops.Kubernetes.Coordination.LeaderElectorOptions.Identity.init -> void
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.IncarnationStartedAt.get -> System.DateTimeOffset?
+Evariops.Kubernetes.Coordination.LeaderElectorOptions.IncarnationStartedAt.init -> void
 Evariops.Kubernetes.Coordination.LeaderElectorOptions.LeaderElectorOptions() -> void
 Evariops.Kubernetes.Coordination.LeaderElectorOptions.LeaseDuration.get -> System.TimeSpan
 Evariops.Kubernetes.Coordination.LeaderElectorOptions.LeaseDuration.init -> void
@@ -498,8 +500,6 @@ Evariops.Kubernetes.Coordination.LeaseManagerOptions.Labels.init -> void
 Evariops.Kubernetes.Coordination.LeaseManagerOptions.LeaseManagerOptions() -> void
 Evariops.Kubernetes.Coordination.LeaseManagerOptions.Namespace.get -> string!
 Evariops.Kubernetes.Coordination.LeaseManagerOptions.Namespace.init -> void
-Evariops.Kubernetes.Coordination.LeaseManagerOptions.PodNamespace.get -> string?
-Evariops.Kubernetes.Coordination.LeaseManagerOptions.PodNamespace.init -> void
 Evariops.Kubernetes.Coordination.LeaseSilence
 Evariops.Kubernetes.Coordination.LeaseSilence.Count.get -> int
 Evariops.Kubernetes.Coordination.LeaseSilence.Expired(string! lease, string? version, System.TimeSpan duration) -> bool
@@ -1275,6 +1275,7 @@ Evariops.Kubernetes.Pods.PodIdentity
 Evariops.Kubernetes.Pods.PodIdentity.<Clone>$() -> Evariops.Kubernetes.Pods.PodIdentity!
 Evariops.Kubernetes.Pods.PodIdentity.Deconstruct(out string! Name, out string! Namespace, out string? Ip, out string? NodeName, out string? Uid) -> void
 Evariops.Kubernetes.Pods.PodIdentity.Equals(Evariops.Kubernetes.Pods.PodIdentity? other) -> bool
+Evariops.Kubernetes.Pods.PodIdentity.Incarnation.get -> string?
 Evariops.Kubernetes.Pods.PodIdentity.Ip.get -> string?
 Evariops.Kubernetes.Pods.PodIdentity.Ip.init -> void
 Evariops.Kubernetes.Pods.PodIdentity.Name.get -> string!

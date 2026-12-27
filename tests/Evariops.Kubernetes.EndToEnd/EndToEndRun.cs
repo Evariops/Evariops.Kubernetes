@@ -466,8 +466,9 @@ public sealed class EndToEndRun(KubernetesApi api, EndToEndSettings settings)
             (await api.GetAsync<V1ConfigMap>(_namespace, name, Ct))?.Data?.GetValueOrDefault("greeting") == text
             && (await api.GetAsync<Greeting>(_namespace, name, Ct))?.Status is { Phase: "Written", ObservedGeneration: long seen } && seen >= generation);
 
+    // The leader's pod: the lease's holder is its incarnation, `{name}_{uid}`, and a pod's name holds no '_'.
     private async Task<string?> LeaderAsync()
-        => (await api.GetAsync<V1Lease>(_namespace, Operator, Ct))?.Spec?.HolderIdentity is { Length: > 0 } holder ? holder : null;
+        => (await api.GetAsync<V1Lease>(_namespace, Operator, Ct))?.Spec?.HolderIdentity is { Length: > 0 } holder ? holder.Split('_')[0] : null;
 
     private async Task<List<V1Pod>> PodsAsync()
         => (await api.ListAsync<V1Pod>(_namespace, new ListOptions { LabelSelector = Selector }, cancellationToken: Ct)).Items;
