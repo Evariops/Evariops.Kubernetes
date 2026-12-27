@@ -29,6 +29,9 @@ public sealed partial class KubernetesApi : IDisposable
 
     private readonly Connections _connections;
     private readonly string _server;
+    // The name the API server's certificate is checked against, as a Host header: SocketsHttpHandler takes the name of
+    // its handshake (SNI and the check) from there, or from the URI, never from SslOptions.TargetHost.
+    private readonly string? _host;
     private readonly TokenBucket? _rateLimit;
     private readonly KubernetesLog _log;
     private readonly Lock _authorizationLock = new();
@@ -46,6 +49,7 @@ public sealed partial class KubernetesApi : IDisposable
         options.Impersonate?.Validate();
         Options = options;
         _server = options.Server.ToString().TrimEnd('/');
+        _host = HostOf(options);
         _connections = new Connections(options);
         _rateLimit = BucketOf(options);
         _log = new KubernetesLog(options.Log, Category);
@@ -55,10 +59,26 @@ public sealed partial class KubernetesApi : IDisposable
     {
         Options = options;
         _server = parent._server;
+        _host = parent._host;
         _connections = parent._connections;
         _ownsConnections = false;
         _rateLimit = rateLimit;
         _log = parent._log;
+    }
+
+    private static string? HostOf(KubernetesApiOptions options)
+    {
+        if (options.TlsServerName is not { } name)
+        {
+            return null;
+        }
+        string host = Uri.CheckHostName(name) switch
+        {
+            UriHostNameType.Dns or UriHostNameType.IPv4 => name,
+            UriHostNameType.IPv6 => "[" + name + "]",
+            _ => throw new ArgumentException($"The TLS server name '{name}' is not a host name.", nameof(options)),
+        };
+        return options.Server.IsDefaultPort ? host : host + ":" + options.Server.Port.ToString(CultureInfo.InvariantCulture);
     }
 
     private static TokenBucket? BucketOf(KubernetesApiOptions options)
@@ -483,6 +503,10 @@ public sealed partial class KubernetesApi : IDisposable
     private void AddHeaders(HttpRequestMessage request, string? accept)
     {
         HttpRequestHeaders headers = request.Headers;
+        if (_host is not null)
+        {
+            headers.Host = _host;
+        }
         headers.TryAddWithoutValidation("Accept", accept ?? "application/json");
         headers.TryAddWithoutValidation("User-Agent", Options.UserAgent);
         if (Options.Impersonate is { } impersonation)
