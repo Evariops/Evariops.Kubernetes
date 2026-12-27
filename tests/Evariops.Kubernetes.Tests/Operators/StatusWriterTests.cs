@@ -134,6 +134,13 @@ public sealed class StatusWriterTests : IDisposable
     }
 
     [Fact]
+    public void Two_statuses_whose_names_and_texts_run_into_each_other_hash_apart()
+    {
+        var writer = new StatusWriter<Gadget>(_api);
+        Assert.NotEqual(writer.StatusHash("""{"status":{"a":"b:\""}}"""u8), writer.StatusHash("""{"status":{"a":"b","":""}}"""u8));
+    }
+
+    [Fact]
     public async Task A_member_excluded_from_the_hash_does_not_make_a_write()
     {
         var writer = new StatusWriter<Gadget>(_api, new StatusWriterOptions { ExcludedFromHash = ["lastTransitionTime"] });
