@@ -46,7 +46,9 @@ internal static class RequestUri
             AppendSegment(uri, name);
             if (subresource is not null)
             {
-                uri.Append('/').Append(subresource);
+                // Escaped as a name is: a '?' or a '#' would start the query or the fragment.
+                uri.Append('/');
+                AppendSegment(uri, subresource);
             }
         }
         if (!string.IsNullOrEmpty(query))
