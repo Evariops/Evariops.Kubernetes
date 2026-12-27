@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography.X509Certificates;
 using Evariops.Formats.SimdJson;
 using Evariops.Kubernetes.Contract;
 using Evariops.Kubernetes.Contract.Tests;
@@ -108,17 +109,30 @@ public sealed class RealServer : IAsyncDisposable
             Directory.Delete(work, recursive: true);
         }
         await RunAsync(Path.Combine(root, "tools", "apiserver", "start.sh"), version, work);
-        // The kubeconfig start.sh wrote, read by the client's own reader: every contract case goes through it.
-        string kubeconfig = Path.Combine(work, "kubeconfig");
-        KubernetesApiOptions options = Kubeconfig.LoadFile(kubeconfig).ToOptions("test") with
+        try
         {
-            RequestTimeout = TimeSpan.FromSeconds(30),
-            RateLimit = null,
-        };
-        Testing.TargetGuard.EnsureLocal(options); // the server start.sh started, never anything else
-        var server = new RealServer(root, version, work, options);
-        await server.InstallWidgetsAsync();
-        return server;
+            // The kubeconfig start.sh wrote, read by the client's own reader: every contract case goes through it.
+            string kubeconfig = Path.Combine(work, "kubeconfig");
+            KubernetesApiOptions options = Kubeconfig.LoadFile(kubeconfig).ToOptions("test") with
+            {
+                RequestTimeout = TimeSpan.FromSeconds(30),
+                RateLimit = null,
+            };
+            // The server start.sh started, never anything else: by its address, and by the authority it was started with.
+            using (X509Certificate2 authority = X509Certificate2.CreateFromPem(File.ReadAllText(Path.Combine(work, "pki", "ca.crt"))))
+            {
+                Testing.TargetGuard.EnsureLocal(options, authority);
+            }
+            var server = new RealServer(root, version, work, options);
+            await server.InstallWidgetsAsync();
+            return server;
+        }
+        catch
+        {
+            // Started, and given to no one who would stop it.
+            await RunAsync(Path.Combine(root, "tools", "apiserver", "stop.sh"), work);
+            throw;
+        }
     }
 
     private async Task InstallWidgetsAsync()
