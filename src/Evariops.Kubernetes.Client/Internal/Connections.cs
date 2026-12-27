@@ -110,11 +110,8 @@ internal sealed class Connections : IDisposable
             handler.Proxy = new OneProxy(options.Proxy);
             handler.UseProxy = true;
         }
+        // No TargetHost: the handler takes it from each request, whose Host header names TlsServerName (KubernetesApi).
         var ssl = new SslClientAuthenticationOptions();
-        if (options.TlsServerName is not null)
-        {
-            ssl.TargetHost = options.TlsServerName;
-        }
         if (options.ClientCertificate is not null)
         {
             ssl.ClientCertificates = [options.ClientCertificate];

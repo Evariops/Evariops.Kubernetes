@@ -122,10 +122,17 @@ public sealed record KubernetesApiOptions
     // `with` replaces.
     internal (string Path, X509Certificate2Collection Read)? AuthorityFile { get; init; }
 
-    /// <summary>The name to check the API server's certificate against, when it differs from the server's host.</summary>
+    /// <summary>
+    /// The name to check the API server's certificate against, when it differs from the server's host: an address, a
+    /// tunnel. It is the name of the handshake (SNI) too, and the <c>Host</c> of each request, which the API server
+    /// does not read.
+    /// </summary>
     public string? TlsServerName { get; init; }
 
-    /// <summary>Accepts any certificate from the API server. For a test cluster on a workstation, never in a pod.</summary>
+    /// <summary>
+    /// Accepts any certificate from the API server. For a test cluster on a workstation, never in a pod. Refused with
+    /// <see cref="CertificateAuthorities"/>, as kubectl refuses it.
+    /// </summary>
     public bool InsecureSkipTlsVerify { get; init; }
 
     /// <summary>The client certificate, with its private key, when the client authenticates by certificate.</summary>

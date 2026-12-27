@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using Evariops.Kubernetes.Authentication;
 using Evariops.Kubernetes.Yaml;
 
@@ -117,6 +118,49 @@ public sealed class KubeconfigTests : IDisposable
         Assert.Equal("team", options.Namespace);
         AccessToken token = await Assert.IsType<StaticTokenSource>(options.Token).GetTokenAsync(Ct);
         Assert.Equal("abc.def", token.Value);
+    }
+
+    [Fact]
+    public void A_token_file_wins_over_a_token_as_in_client_go()
+    {
+        Kubeconfig kubeconfig = Kubeconfig.Parse("""
+            clusters: [{name: c, cluster: {server: "https://k8s.example:443"}}]
+            users: [{name: u, user: {token: abc.def, tokenFile: the-token-file}}]
+            contexts: [{name: x, context: {cluster: c, user: u}}]
+            current-context: x
+            """);
+        Assert.Equal("the-token-file", Assert.IsType<FileTokenSource>(kubeconfig.ToOptions().Token).Path);
+    }
+
+    [Fact]
+    public void Insecure_with_a_certificate_authority_is_refused_as_kubectl_refuses_it()
+    {
+        Kubeconfig kubeconfig = Kubeconfig.Parse($"""
+            clusters:
+              - name: c
+                cluster:
+                  server: https://k8s.example:443
+                  insecure-skip-tls-verify: true
+                  certificate-authority-data: {Pki.Base64(s_pki.CaPem)}
+            users:
+              - name: u
+                user:
+                  token: t
+            contexts:
+              - name: x
+                context:
+                  cluster: c
+                  user: u
+            current-context: x
+            """);
+        Assert.Contains("insecure-skip-tls-verify", Assert.Throws<InvalidOperationException>(() => kubeconfig.ToOptions()).Message);
+        using X509Certificate2 authority = X509Certificate2.CreateFromPem(s_pki.CaPem);
+        Assert.Throws<ArgumentException>(() => new KubernetesApi(new KubernetesApiOptions
+        {
+            Server = new Uri("https://k8s.example:443"),
+            InsecureSkipTlsVerify = true,
+            CertificateAuthorities = [authority],
+        }));
     }
 
     [Fact]

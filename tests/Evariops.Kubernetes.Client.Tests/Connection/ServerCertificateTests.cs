@@ -42,6 +42,49 @@ public sealed class ServerCertificateTests : IDisposable
     }
 
     [Fact]
+    public async Task At_an_address_the_certificate_is_checked_against_the_tls_server_name_which_the_handshake_names()
+    {
+        using var authority = new Authority();
+        await using var server = new TlsServer(authority.Issue("kubernetes", ServerUsage));
+        using KubernetesApi api = KubernetesApi.Connect(new KubernetesApiOptions
+        {
+            Server = new Uri($"https://127.0.0.1:{server.Port}"),
+            TlsServerName = "kubernetes",
+            CertificateAuthorities = [authority.Certificate],
+            Token = new StaticTokenSource("the-token"),
+            ReadRetries = 0,
+        });
+        Assert.Equal("answered", (await api.GetAsync<V1ConfigMap>("shop", "a", Ct))!.Metadata!.Name);
+        Assert.Equal(1, server.Requests);
+        Assert.Equal("kubernetes", server.ServerName);
+    }
+
+    [Fact]
+    public async Task At_an_address_another_tls_server_name_is_refused()
+    {
+        using var authority = new Authority();
+        await using var server = new TlsServer(authority.Issue("kubernetes", ServerUsage));
+        using KubernetesApi api = KubernetesApi.Connect(new KubernetesApiOptions
+        {
+            Server = new Uri($"https://127.0.0.1:{server.Port}"),
+            TlsServerName = "elsewhere",
+            CertificateAuthorities = [authority.Certificate],
+            Token = new StaticTokenSource("the-token"),
+            ReadRetries = 0,
+        });
+        await Assert.ThrowsAsync<KubernetesTransportException>(async () => await api.GetAsync<V1ConfigMap>("shop", "a", Ct));
+        Assert.Equal(0, server.Requests);
+    }
+
+    [Fact]
+    public void A_tls_server_name_that_is_no_host_is_refused_with_the_client()
+        => Assert.Throws<ArgumentException>(() => new KubernetesApi(new KubernetesApiOptions
+        {
+            Server = new Uri("https://127.0.0.1:6443"),
+            TlsServerName = "not a host",
+        }));
+
+    [Fact]
     public async Task Another_authority_is_refused()
     {
         using var authority = new Authority();
@@ -131,6 +174,9 @@ public sealed class ServerCertificateTests : IDisposable
 
         public int Requests => Volatile.Read(ref _requests);
 
+        /// <summary>The name the last handshake asked for (SNI), if it named one.</summary>
+        public string? ServerName { get; private set; }
+
         private async Task ServeAsync()
         {
             while (true)
@@ -149,7 +195,14 @@ public sealed class ServerCertificateTests : IDisposable
                     try
                     {
                         using var tls = new SslStream(client.GetStream());
-                        await tls.AuthenticateAsServerAsync(_certificate);
+                        await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                        {
+                            ServerCertificateSelectionCallback = (_, name) =>
+                            {
+                                ServerName = name;
+                                return _certificate;
+                            },
+                        });
                         if (await tls.ReadAsync(new byte[8192]) > 0)
                         {
                             Interlocked.Increment(ref _requests);
