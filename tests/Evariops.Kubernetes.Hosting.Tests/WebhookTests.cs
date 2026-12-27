@@ -95,6 +95,64 @@ public sealed class WebhookTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync("/mutate-things", "{}")).Status);
     }
 
+    /// <summary>A review of about <paramref name="length"/> bytes, sent in <paramref name="chunk"/>s.</summary>
+    private Task<HttpContext> SendAsync(int length, int chunk, bool announced, Stream? body = null)
+    {
+        byte[] review = Encoding.UTF8.GetBytes(Review("CREATE", 1));
+        byte[] padded = [.. review.AsSpan(..^1), .. Enumerable.Repeat((byte)' ', Math.Max(0, length - review.Length)), (byte)'}'];
+        return _app!.GetTestServer().SendAsync(context =>
+        {
+            context.Request.Method = "POST";
+            context.Request.Path = "/validate/hosting.evariops.io/v1/things";
+            context.Request.ContentLength = announced ? length : null;
+            context.Request.Body = body ?? new Chunks(padded, chunk);
+        }, Ct);
+    }
+
+    private sealed class Chunks(byte[] body, int size) : MemoryStream(body, writable: false)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => base.ReadAsync(buffer.Length > size ? buffer[..size] : buffer, cancellationToken);
+    }
+
+    /// <summary>A body that must not be read.</summary>
+    private sealed class Unread : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("The body was read.");
+    }
+
+    [Theory]
+    [InlineData(1_000, 100, true)]
+    [InlineData(1_000, 100, false)]
+    [InlineData(8 * 1024, 8 * 1024, true)]
+    [InlineData(8 * 1024, 8 * 1024, false)]
+    [InlineData(200_000, 16_000, true)]
+    [InlineData(200_000, 16_000, false)]
+    [InlineData(3 * 1024 * 1024, 1 << 20, true)]
+    [InlineData(3 * 1024 * 1024, 1 << 20, false)]
+    public async Task A_review_of_any_length_is_read_whole_and_answered_at_its_length(int length, int chunk, bool announced)
+    {
+        await StartAsync();
+
+        HttpContext context = await SendAsync(length, chunk, announced);
+
+        Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
+        using var answer = new MemoryStream();
+        await context.Response.Body.CopyToAsync(answer, Ct);
+        Assert.True(JsonNode.Parse(answer.ToArray())!["response"]!["allowed"]!.GetValue<bool>());
+        Assert.Equal(answer.Length, context.Response.ContentLength);
+    }
+
+    [Fact]
+    public async Task A_review_too_large_is_refused_unread_when_it_says_so()
+    {
+        await StartAsync();
+
+        Assert.Equal(StatusCodes.Status413PayloadTooLarge, (await SendAsync(3 * 1024 * 1024 + 1, 1 << 20, announced: false)).Response.StatusCode);
+        Assert.Equal(StatusCodes.Status413PayloadTooLarge, (await SendAsync(3 * 1024 * 1024 + 1, 1 << 20, announced: true, new Unread())).Response.StatusCode);
+    }
+
     [Fact]
     public async Task An_endpoint_served_on_a_port_ignores_the_others_and_a_local_one_refuses_remote_clients()
     {
@@ -260,5 +318,72 @@ public sealed class WebhookTests : IAsyncDisposable
             Assert.Equal(HttpStatusCode.OK, await PostAsync());
         }
         Assert.NotEqual(first, seen);
+    }
+
+    // The pod said it was ready, every handshake was cut, and nothing in the log said why.
+    [Fact]
+    public async Task Without_a_certificate_that_opens_the_pod_is_not_ready_says_why_and_serves_as_soon_as_it_has_one()
+    {
+        DateTimeOffset now = TimeProvider.System.GetUtcNow();
+        using CertificateAuthority authority = CertificateAuthority.Create("CN=webhooks test CA", TimeSpan.FromDays(1), now);
+        var request = new LeafRequest("CN=localhost") { DnsNames = ["localhost"] };
+        PemPair leaf = authority.Issue(request, now);
+        PemPair another = authority.Issue(request, now);
+        using var volume = new FakeSecretVolume(Tls(new PemPair(leaf.CertificatePem, another.KeyPem), authority));
+        int port = FreePort();
+        int health = FreePort();
+        var log = new Lines();
+
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(log);
+        builder.WebHost.UseOperatorCertificate(volume.Directory, port, health);
+        builder.Services.AddSingleton(_server.CreateClient());
+        builder.Services.AddOperator(o => o.FieldManager("things-operator")).AddValidatingWebhook(_ => Validator);
+        _app = builder.Build();
+        _app.MapOperatorEndpoints(healthPort: health, webhookPort: port);
+        await _app.StartAsync(Ct);
+        using var client = new HttpClient();
+        async Task<(HttpStatusCode Status, string Text)> GetAsync(string path)
+        {
+            using HttpResponseMessage response = await client.GetAsync($"http://localhost:{health}{path}", Ct);
+            return (response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
+        }
+
+        (HttpStatusCode status, string text) = await GetAsync("/readyz");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, status);
+        Assert.Contains("serving-certificate: Unhealthy", text, StringComparison.Ordinal);
+        await GetAsync("/readyz");
+        // Said once, not at each probe; and the liveness holds: a restart would not bring the certificate.
+        Assert.Single(log.Messages, m => m.Contains(volume.Directory, StringComparison.Ordinal));
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync("/healthz")).Status);
+
+        volume.Write(Tls(leaf, authority));
+        (status, text) = await GetAsync("/readyz");
+        Assert.Contains("serving-certificate: Healthy", text, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, status);
+    }
+
+    private sealed class Lines : ILoggerProvider, ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Messages { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel))
+            {
+                Messages.Enqueue(formatter(state, exception));
+            }
+        }
+
+        public void Dispose()
+        {
+        }
     }
 }

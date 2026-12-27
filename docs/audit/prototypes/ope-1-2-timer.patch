@@ -1,0 +1,20 @@
+diff --git a/src/Evariops.Kubernetes/Operators/WorkQueue.cs b/src/Evariops.Kubernetes/Operators/WorkQueue.cs
+index 9ca6170..0a13bbf 100644
+--- a/src/Evariops.Kubernetes/Operators/WorkQueue.cs
++++ b/src/Evariops.Kubernetes/Operators/WorkQueue.cs
+@@ -450,8 +450,13 @@ public sealed class WorkQueue<TKey> : IDisposable
+     private void Arm(long due)
+     {
+         _armedAt = due;
+-        long wait = due - _time.GetTimestamp();
+-        _timer.Change(wait <= 0 ? TimeSpan.Zero : TimeSpan.FromTicks(Math.Max(1, wait * TimeSpan.TicksPerSecond / _time.TimestampFrequency)), Timeout.InfiniteTimeSpan);
++        long now = _time.GetTimestamp();
++        TimeSpan wait = due <= now ? TimeSpan.Zero : _time.GetElapsedTime(now, due);
++        if (ReferenceEquals(_time, TimeProvider.System))
++        {
++            wait = TimeSpan.FromMilliseconds(Math.Ceiling(wait.TotalMilliseconds)); // its timer counts whole milliseconds, rounded down
++        }
++        _timer.Change(wait, Timeout.InfiniteTimeSpan);
+     }
+ 
+     /// <summary>How long a key must wait before its pass, in timestamp ticks; 0 to run now. A token bucket per key.</summary>

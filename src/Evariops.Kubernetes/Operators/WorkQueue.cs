@@ -21,7 +21,7 @@ public sealed record WorkQueueOptions
     /// </summary>
     public int DampingBurst { get; init; } = 10;
 
-    /// <summary>How long one pass of the damping budget takes to come back: the sustained rate of a key. Default: 1 s.</summary>
+    /// <summary>How long one pass of the damping budget takes to come back: the sustained rate of a key. More than zero, unless the damping is off. Default: 1 s.</summary>
     public TimeSpan DampingPeriod { get; init; } = TimeSpan.FromSeconds(1);
 
     /// <summary>The source of the backoff's jitter; <see cref="Random.Shared"/> by default.</summary>
@@ -85,9 +85,13 @@ public sealed class WorkQueue<TKey> : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(Options.BaseBackoff, TimeSpan.Zero, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(Options.MaxBackoff, Options.BaseBackoff, nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegative(Options.DampingBurst, nameof(options));
+        if (Options.DampingBurst > 0)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(Options.DampingPeriod, TimeSpan.Zero, nameof(options));
+        }
         _time = Options.TimeProvider;
         _random = Options.Random ?? Random.Shared;
-        _dampingPeriod = Ticks(Options.DampingPeriod);
+        _dampingPeriod = Math.Max(1, Ticks(Options.DampingPeriod)); // a coarse clock rounds a short one to nothing
         _timer = _time.CreateTimer(static state => ((WorkQueue<TKey>)state!).Fire(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
@@ -450,8 +454,9 @@ public sealed class WorkQueue<TKey> : IDisposable
     private void Arm(long due)
     {
         _armedAt = due;
-        long wait = due - _time.GetTimestamp();
-        _timer.Change(wait <= 0 ? TimeSpan.Zero : TimeSpan.FromTicks(Math.Max(1, wait * TimeSpan.TicksPerSecond / _time.TimestampFrequency)), Timeout.InfiniteTimeSpan);
+        long now = _time.GetTimestamp();
+        // Converted by the clock: in nanoseconds, a deadline 15 min 22 s away times the ticks of a second is past a long.
+        _timer.Change(due <= now ? TimeSpan.Zero : TimeSpan.FromTicks(Math.Max(1, _time.GetElapsedTime(now, due).Ticks)), Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>How long a key must wait before its pass, in timestamp ticks; 0 to run now. A token bucket per key.</summary>

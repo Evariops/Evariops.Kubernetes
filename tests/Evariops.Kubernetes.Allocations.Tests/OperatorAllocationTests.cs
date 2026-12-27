@@ -13,15 +13,12 @@ public sealed class OperatorAllocationTests
         using var queue = new WorkQueue<ResourceKey>(new WorkQueueOptions { DampingBurst = damping, DampingPeriod = TimeSpan.FromTicks(1) });
         var key = new ResourceKey("shop", "web");
 
-        long bytes = Measure.Bytes(() =>
+        Measure.Nothing($"WorkQueue add, take, done of a known key (damping {damping})", () =>
         {
             queue.Add(key);
             Measure.Synchronously(queue.GetAsync());
             queue.Done(key, success: true);
         });
-
-        Measure.Report($"WorkQueue add, take, done of a known key (damping {damping}): {bytes} B");
-        Assert.Equal(0, bytes);
     }
 
     [Fact]
@@ -31,14 +28,8 @@ public sealed class OperatorAllocationTests
         var key = new ResourceKey("shop", "web");
         long delay = 0;
 
-        long bytes = Measure.Bytes(() =>
-        {
-            // Each one earlier than the last: the deadline is replaced, the timer moved.
-            queue.AddAfter(key, TimeSpan.FromHours(23) - TimeSpan.FromTicks(++delay));
-        });
-
-        Measure.Report($"WorkQueue AddAfter that moves a deadline: {bytes} B");
-        Assert.Equal(0, bytes);
+        // Each one earlier than the last: the deadline is replaced, the timer moved.
+        Measure.Nothing("WorkQueue AddAfter that moves a deadline", () => queue.AddAfter(key, TimeSpan.FromHours(23) - TimeSpan.FromTicks(++delay)));
     }
 }
 
@@ -74,17 +65,22 @@ public sealed class IdlePassAllocationTests
         context.Key = key;
         context.CancellationToken = CancellationToken.None;
 
-        long bytes = Measure.Bytes(() => Measure.Synchronously(runtime.PassAsync(key, context)));
-
-        Measure.Report($"Idle pass (runtime alone, resync scheduled): {bytes} B");
-        Assert.Equal(Budgets.IdlePass, bytes);
+        Measure.Nothing("Idle pass (runtime alone, resync scheduled)", () => Measure.Synchronously(runtime.PassAsync(key, context)));
     }
 }
 
 /// <summary>The status writer's pass with nothing to write: the status computed again, the same as the one written.</summary>
 public sealed class StatusWriterAllocationTests
 {
-    private static Models.V1Deployment Deployment() => new()
+    /// <summary>The deployment as the API server stores it.</summary>
+    internal static byte[] StoredDeployment()
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        Internal.JsonCodec.Serialize(Deployment(), buffer);
+        return buffer.WrittenSpan.ToArray();
+    }
+
+    internal static Models.V1Deployment Deployment() => new()
     {
         Metadata = new Models.V1ObjectMeta { Name = "web", Namespace = "shop", Uid = "u-1", ResourceVersion = "42", Generation = 3 },
         Spec = new Models.V1DeploymentSpec { Replicas = 3 },
@@ -110,21 +106,27 @@ public sealed class StatusWriterAllocationTests
         Models.V1Deployment original = Deployment();
         Models.V1Deployment modified = Deployment();
 
-        long bytes = Measure.Bytes(() => Measure.Synchronously(writer.WriteAsync(original, modified)));
-
-        Measure.Report($"StatusWriter, unchanged status skipped: {bytes} B");
-        Assert.Equal(Budgets.StatusSkipped, bytes);
+        Measure.Nothing("StatusWriter, unchanged status skipped", () => Measure.Synchronously(writer.WriteAsync(original, modified)));
     }
 
-    private enum Idle
+    internal enum Idle
     {
         Synced,
     }
 
     /// <summary>A reconciler whose keys are in sync: it observes a value from memory, and does nothing.</summary>
-    private sealed class InSync(Diagnostics.IKubernetesLog log) : Reconciler<int, int, int, Idle>("InSync", new ReconcilerOptions { Log = log, DampingBurst = 0 })
+    internal sealed class InSync(Diagnostics.IKubernetesLog log) : Reconciler<int, int, int, Idle>("InSync", new ReconcilerOptions { Log = log, DampingBurst = 0 })
     {
-        protected override ValueTask<int> ObserveAsync(int key, CancellationToken cancellationToken) => new(key);
+        private int _passes;
+
+        /// <summary>The passes begun.</summary>
+        public int Passes => Volatile.Read(ref _passes);
+
+        protected override ValueTask<int> ObserveAsync(int key, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _passes);
+            return new(key);
+        }
 
         protected override Verdict<int, Idle> Decide(in int observation) => Verdict<int, Idle>.NoOp(Idle.Synced);
 
@@ -134,7 +136,7 @@ public sealed class StatusWriterAllocationTests
     }
 
     /// <summary>Every level on, every line dropped: a stable state must not even format one.</summary>
-    private sealed class Listening : Diagnostics.IKubernetesLog
+    internal sealed class Listening : Diagnostics.IKubernetesLog
     {
         public bool IsEnabled(Diagnostics.KubernetesLogLevel level) => true;
 
@@ -148,7 +150,7 @@ public sealed class StatusWriterAllocationTests
     {
         var reconciler = new InSync(new Listening());
 
-        long bytes = Measure.Bytes(() =>
+        Measure.Nothing("Reconciler pass without action (wake, take, observe, decide, publish, trace)", () =>
         {
             reconciler.Requeue(7, EdgeCause.Resync);
             if (!reconciler.Queue.TryTake(out int key))
@@ -161,9 +163,6 @@ public sealed class StatusWriterAllocationTests
                 throw new InvalidOperationException("The pass did not complete synchronously.");
             }
         });
-
-        Measure.Report($"Reconciler pass without action (wake, take, observe, decide, publish, trace): {bytes} B");
-        Assert.Equal(Budgets.ReconcilePassWithoutAction, bytes);
     }
 }
 
@@ -194,9 +193,7 @@ public sealed class EventAllocationTests
         Assert.Equal(1, writes);
 
         // The written Event waits for its series interval: a repeat only counts.
-        long bytes = Measure.Bytes(() => recorder.Normal(pod, "Scaled", "3 replicas"));
-        Measure.Report($"Event aggregated in its window: {bytes} B");
-        Assert.Equal(0, bytes);
+        Measure.Nothing("Event aggregated in its window", () => recorder.Normal(pod, "Scaled", "3 replicas"));
         // Nor on the writer's thread: a repeat does not wake it (each wake cost ~400 B there, PLAN LP).
         long before = GC.GetTotalAllocatedBytes(precise: true);
         for (int i = 0; i < 10_000; i++)

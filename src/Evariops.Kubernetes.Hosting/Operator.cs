@@ -339,7 +339,8 @@ public sealed class OperatorBuilder
     /// <summary>
     /// An informer of <typeparamref name="T"/> in the services, started by the host and part of its readiness. RBAC: watches
     /// <typeparamref name="T"/>. Added twice, for two namespaces, it is two informers: <c>GetServices</c> gives both,
-    /// <c>GetRequiredService</c> the last.
+    /// <c>GetRequiredService</c> the last. When the operator installs the CRD of <typeparamref name="T"/>, it starts as
+    /// a controller does, once the installer has opened its <see cref="CrdInstaller.Gate"/>.
     /// </summary>
     /// <typeparam name="T">The resource.</typeparam>
     /// <param name="options">The informer's namespace, selectors and lists.</param>
@@ -347,7 +348,8 @@ public sealed class OperatorBuilder
     public OperatorBuilder AddInformer<T>(InformerOptions? options = null) where T : class, IKubernetesResource<T>
     {
         var registration = new InformerRegistration<T>();
-        Services.AddOwn(registration, sp => sp.GetRequiredService<KubernetesApi>().Informer<T>(options));
+        Services.AddOwn(registration, sp => sp.GetRequiredService<KubernetesApi>().Informer<T>(
+            sp.GetService<CrdInstaller>() is { } installer && _state.InstalledCrd(T.Descriptor) ? installer.Gate.Before(options) : options));
         _state.Parts.Add(registration);
         _state.Rbac.Watches<T>();
         return this;

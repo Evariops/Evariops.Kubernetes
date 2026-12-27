@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Evariops.Kubernetes.Diagnostics;
 using Evariops.Kubernetes.Models;
 using Evariops.Kubernetes.Operators;
 using Evariops.Kubernetes.Testing;
@@ -109,5 +110,30 @@ public sealed partial class LogScopeTests : IAsyncDisposable
         // Outside a pass, no object.
         (string _, string _, List<object?> outside) = capture.Lines.First(l => l.Message.Contains("runs,", StringComparison.Ordinal));
         Assert.Null(ObjectScope(outside));
+    }
+
+    // The level was asked of the root category alone: a category turned to debug on its own said nothing.
+    [Fact]
+    public void A_category_has_its_own_level()
+    {
+        var capture = new Capture();
+        using ILoggerFactory factory = LoggerFactory.Create(logging => logging
+            .AddProvider(capture)
+            .SetMinimumLevel(LogLevel.Information)
+            .AddFilter("Evariops.Kubernetes.Operators", LogLevel.Debug)
+            .AddFilter("Evariops.Kubernetes.Informers", LogLevel.Warning));
+        var log = new LoggerKubernetesLog(factory);
+        var operators = new KubernetesLog(log, "Evariops.Kubernetes.Operators");
+        var informers = new KubernetesLog(log, "Evariops.Kubernetes.Informers");
+        var client = new KubernetesLog(log, "Evariops.Kubernetes.Client");
+
+        operators.Debug($"one");
+        informers.Information($"two");
+        client.Debug($"three");
+        client.Information($"four");
+
+        Assert.Equal(["one", "four"], capture.Lines.Select(l => l.Message));
+        Assert.True(operators.IsEnabled(KubernetesLogLevel.Debug));
+        Assert.False(informers.IsEnabled(KubernetesLogLevel.Information));
     }
 }

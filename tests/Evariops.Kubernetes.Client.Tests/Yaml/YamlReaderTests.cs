@@ -160,6 +160,26 @@ public sealed class YamlReaderTests
         Assert.Equal([2, 7, 9], documents.Select(d => d.Line));
     }
 
+    // CRDs exported in JSON: each node counted its line from the first, 5 s for 800 KB.
+    [Fact]
+    public void A_long_flow_collection_keeps_the_line_of_each_node()
+    {
+        const int Count = 40_000;
+        string text = "# a list\n[\n" + string.Concat(Enumerable.Range(0, Count).Select(i => $"  {{\"n\": {i},\n   plain: x{i} }},\n")) + "]\n";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var items = Assert.IsType<YamlSequence>(YamlReader.Read(text));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"{clock.Elapsed}");
+        Assert.Equal(Count, items.Items.Count);
+        for (int i = 0; i < Count; i++)
+        {
+            var item = (YamlMapping)items.Items[i];
+            Assert.Equal((3 + 2 * i, 3 + 2 * i, 4 + 2 * i), (item.Line, item.Entries[0].Value.Line, item.Entries[1].Value.Line));
+        }
+        Assert.StartsWith("Line 5:", Assert.Throws<YamlException>(() => YamlReader.Read("[\n1,\n2,\n3,\n *a, 4,\n5]")).Message, StringComparison.Ordinal);
+    }
+
     // Reading is recursive: a stack that overflows takes the process with it.
     [Fact]
     public void A_document_nested_too_deep_is_refused()

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Evariops.Formats.SimdJson;
 
 namespace Evariops.Kubernetes.Operators;
@@ -10,6 +11,11 @@ namespace Evariops.Kubernetes.Operators;
 /// </summary>
 internal static class EmptiedObjects
 {
+    private const long KeptParserBytes = 1L << 20;
+
+    [ThreadStatic]
+    private static SimdJsonParser? t_parser;
+
     /// <summary>Whether a status has an empty object, at any depth: without one, nothing is to be left out.</summary>
     /// <param name="status">The status.</param>
     /// <param name="others">The members at the top another writer owns, not looked at.</param>
@@ -66,8 +72,7 @@ internal static class EmptiedObjects
     /// <param name="writer">The writer, after the metadata.</param>
     public static void WriteStatus(SimdJsonElement status, ReadOnlySpan<byte> stored, byte[][] others, ref SimdJsonWriter writer)
     {
-        var parser = new SimdJsonParser();
-        List<SimdJsonElement> before = Members([parser.Parse(stored)], "status"u8);
+        Shape? before = Stored(stored);
         if (IsEmptied(status, before, others))
         {
             return;
@@ -76,7 +81,24 @@ internal static class EmptiedObjects
         Write(status, before, others, ref writer);
     }
 
-    private static void Write(SimdJsonElement value, List<SimdJsonElement> stored, byte[][] others, ref SimdJsonWriter writer)
+    private static Shape? Stored(ReadOnlySpan<byte> stored)
+    {
+        SimdJsonParser parser = t_parser ?? new SimdJsonParser();
+        t_parser = null;
+        Shape? shape = null;
+        if (parser.Parse(stored).TryGetProperty("status"u8, out SimdJsonElement status))
+        {
+            shape = new Shape();
+            shape.Merge(status);
+        }
+        if (parser.RetainedBytes <= KeptParserBytes)
+        {
+            t_parser = parser;
+        }
+        return shape;
+    }
+
+    private static void Write(SimdJsonElement value, Shape? stored, byte[][] others, ref SimdJsonWriter writer)
     {
         bool first = true;
         switch (value.ValueKind)
@@ -85,7 +107,7 @@ internal static class EmptiedObjects
                 writer.WriteRaw("{"u8);
                 foreach (SimdJsonProperty property in value.EnumerateObject())
                 {
-                    List<SimdJsonElement> before = Members(stored, property.Utf8Name);
+                    Shape? before = stored?.Member(property.Utf8Name);
                     if (!IsMember(property, others) || IsEmptied(property.Value, before, []))
                     {
                         continue;
@@ -102,7 +124,6 @@ internal static class EmptiedObjects
                 break;
             case SimdJsonValueKind.Array:
                 // Which stored item an item is, its keys say, which are not known here: any of them that has the member.
-                List<SimdJsonElement> items = Items(stored);
                 writer.WriteRaw("["u8);
                 foreach (SimdJsonElement item in value.EnumerateArray())
                 {
@@ -111,7 +132,7 @@ internal static class EmptiedObjects
                         writer.WriteRaw(","u8);
                     }
                     first = false;
-                    Write(item, items, [], ref writer);
+                    Write(item, stored?.Items, [], ref writer);
                 }
                 writer.WriteRaw("]"u8);
                 break;
@@ -122,15 +143,15 @@ internal static class EmptiedObjects
     }
 
     /// <summary>Whether nothing would be written of an object stored with members.</summary>
-    private static bool IsEmptied(SimdJsonElement value, List<SimdJsonElement> stored, byte[][] others)
+    private static bool IsEmptied(SimdJsonElement value, Shape? stored, byte[][] others)
     {
-        if (value.ValueKind != SimdJsonValueKind.Object || !HasMembers(stored))
+        if (value.ValueKind != SimdJsonValueKind.Object || stored is not { HasMembers: true })
         {
             return false;
         }
         foreach (SimdJsonProperty property in value.EnumerateObject())
         {
-            if (IsMember(property, others) && !IsEmptied(property.Value, Members(stored, property.Utf8Name), []))
+            if (IsMember(property, others) && !IsEmptied(property.Value, stored.Member(property.Utf8Name), []))
             {
                 return false;
             }
@@ -154,47 +175,61 @@ internal static class EmptiedObjects
         return true;
     }
 
-    private static bool HasMembers(List<SimdJsonElement> values)
+    /// <summary>
+    /// What is stored at a path, whatever the items of the lists on its way: read once, where each member of each item of a
+    /// status was looked for in every item stored, 33 MB for 400 of them.
+    /// </summary>
+    private sealed class Shape
     {
-        foreach (SimdJsonElement value in values)
+        private Dictionary<byte[], Shape>? _members;
+
+        public bool HasMembers => _members is not null;
+
+        /// <summary>Its items', all of them in one.</summary>
+        public Shape? Items { get; private set; }
+
+        public Shape? Member(ReadOnlySpan<byte> name)
+            => _members is not null && _members.GetAlternateLookup<ReadOnlySpan<byte>>().TryGetValue(name, out Shape? member) ? member : null;
+
+        public void Merge(SimdJsonElement value)
         {
             if (value.ValueKind == SimdJsonValueKind.Object)
             {
-                foreach (SimdJsonProperty _ in value.EnumerateObject())
+                foreach (SimdJsonProperty property in value.EnumerateObject())
                 {
-                    return true;
+                    _members ??= new Dictionary<byte[], Shape>(Utf8Names.Instance);
+                    ref Shape? member = ref CollectionsMarshal.GetValueRefOrAddDefault(_members.GetAlternateLookup<ReadOnlySpan<byte>>(), property.Utf8Name, out _);
+                    (member ??= new Shape()).Merge(property.Value);
                 }
             }
-        }
-        return false;
-    }
-
-    private static List<SimdJsonElement> Members(List<SimdJsonElement> values, ReadOnlySpan<byte> name)
-    {
-        var members = new List<SimdJsonElement>();
-        foreach (SimdJsonElement value in values)
-        {
-            if (value.ValueKind == SimdJsonValueKind.Object && value.TryGetProperty(name, out SimdJsonElement member))
-            {
-                members.Add(member);
-            }
-        }
-        return members;
-    }
-
-    private static List<SimdJsonElement> Items(List<SimdJsonElement> values)
-    {
-        var items = new List<SimdJsonElement>();
-        foreach (SimdJsonElement value in values)
-        {
-            if (value.ValueKind == SimdJsonValueKind.Array)
+            else if (value.ValueKind == SimdJsonValueKind.Array)
             {
                 foreach (SimdJsonElement item in value.EnumerateArray())
                 {
-                    items.Add(item);
+                    (Items ??= new Shape()).Merge(item);
                 }
             }
         }
-        return items;
+    }
+
+    /// <summary>Names in UTF-8, looked up without a copy.</summary>
+    private sealed class Utf8Names : IEqualityComparer<byte[]>, IAlternateEqualityComparer<ReadOnlySpan<byte>, byte[]>
+    {
+        public static readonly Utf8Names Instance = new();
+
+        public byte[] Create(ReadOnlySpan<byte> alternate) => alternate.ToArray();
+
+        public bool Equals(byte[]? x, byte[]? y) => x.AsSpan().SequenceEqual(y);
+
+        public bool Equals(ReadOnlySpan<byte> alternate, byte[] other) => alternate.SequenceEqual(other);
+
+        public int GetHashCode(byte[] name) => GetHashCode(name.AsSpan());
+
+        public int GetHashCode(ReadOnlySpan<byte> name)
+        {
+            var hash = new HashCode();
+            hash.AddBytes(name);
+            return hash.ToHashCode();
+        }
     }
 }

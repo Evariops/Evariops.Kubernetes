@@ -78,6 +78,72 @@ public sealed class WorkQueueTests
         Assert.Equal(0, queue.Scheduled);
     }
 
+    // In nanoseconds, the conversion to ticks overflowed past 15 min 22 s: the timer fired at once, again and again until the deadline came near.
+    [Theory]
+    [InlineData(5)]
+    [InlineData(16)]
+    [InlineData(60)]
+    [InlineData(24 * 60)]
+    public void A_far_deadline_arms_the_timer_once_on_a_clock_that_counts_nanoseconds(int minutes)
+    {
+        var time = new ManualTimeProvider();
+        var clock = new NanosecondClock(time);
+        using var queue = new WorkQueue<int>(new WorkQueueOptions { TimeProvider = clock, DampingBurst = 0 });
+        TimeSpan delay = TimeSpan.FromMinutes(minutes);
+
+        queue.AddAfter(1, delay);
+
+        Assert.Equal([delay], clock.Armed);
+        time.Advance(delay - TimeSpan.FromTicks(1));
+        Assert.False(queue.TryTake(out _));
+        time.Advance(TimeSpan.FromTicks(1));
+        Assert.Equal(1, Take(queue));
+        Assert.Equal([delay], clock.Armed);
+    }
+
+    /// <summary>A manual clock whose timestamps count nanoseconds, as those of Linux and macOS do, and what its timers are armed for.</summary>
+    private sealed class NanosecondClock(ManualTimeProvider inner) : TimeProvider
+    {
+        private readonly DateTimeOffset _start = inner.GetUtcNow();
+
+        public List<TimeSpan> Armed { get; } = [];
+
+        public override long TimestampFrequency => 1_000_000_000;
+
+        public override long GetTimestamp() => (inner.GetUtcNow() - _start).Ticks * TimeSpan.NanosecondsPerTick;
+
+        public override DateTimeOffset GetUtcNow() => inner.GetUtcNow();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+            => new Timer(this, inner.CreateTimer(callback, state, dueTime, period));
+
+        private sealed class Timer(NanosecondClock clock, ITimer timer) : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                clock.Armed.Add(dueTime);
+                return timer.Change(dueTime, period);
+            }
+
+            public void Dispose() => timer.Dispose();
+
+            public ValueTask DisposeAsync() => timer.DisposeAsync();
+        }
+    }
+
+    // A null period divided by zero at the first return of a key: the worker that took it died.
+    [Fact]
+    public void A_damping_needs_a_period()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WorkQueue<int>(new WorkQueueOptions { DampingPeriod = TimeSpan.Zero }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WorkQueue<int>(new WorkQueueOptions { DampingPeriod = TimeSpan.FromSeconds(-1) }));
+
+        // Without damping, the period says nothing.
+        using var queue = new WorkQueue<int>(new WorkQueueOptions { DampingBurst = 0, DampingPeriod = TimeSpan.Zero });
+        queue.Add(1);
+        Assert.Equal(1, Take(queue));
+    }
+
     [Fact]
     public void The_backoff_doubles_with_equal_jitter_and_resets_on_success()
     {

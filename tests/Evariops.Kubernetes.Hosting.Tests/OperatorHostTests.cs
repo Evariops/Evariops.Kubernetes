@@ -438,6 +438,26 @@ public sealed class OperatorHostTests : IAsyncDisposable
         Assert.Equal("b", await _app!.Services.GetRequiredService<ThingController>().Reconciled.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct));
     }
 
+    // It asked for a resource the API server did not know, again and again, each time later, and was the last to be ready.
+    [Fact]
+    public async Task An_informer_of_an_installed_crd_waits_for_it()
+    {
+        var leadership = new FakeLeadership();
+        _server.Inject(FakeFault.Respond(HttpStatusCode.NotFound, "GET", "things"));
+        await StartAsync(builder => builder.Services.AddSingleton<ILeadership>(leadership),
+            op => op.AddInformer<Thing>().AddInformer<V1ConfigMap>(), o => o.InstallCrds(CustomResourceDefinitions.All()));
+        await _app!.Services.GetRequiredService<ResourceInformer<V1ConfigMap>>().WaitForSyncAsync(Ct);
+        ResourceInformer<Thing> things = _app.Services.GetRequiredService<ResourceInformer<Thing>>();
+        await Task.Delay(200, Ct);
+        Assert.False(things.IsSynced);
+        Assert.Equal(1, _server.PendingFaults); // not asked for
+
+        leadership.Grant();
+
+        await things.WaitForSyncAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        Assert.Equal(0, _server.PendingFaults);
+    }
+
     [Fact]
     public async Task Generate_writes_manifests_whose_rbac_comes_from_the_registrations()
     {

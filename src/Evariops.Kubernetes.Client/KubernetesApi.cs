@@ -243,6 +243,14 @@ public sealed partial class KubernetesApi : IDisposable
         return response.StatusCode;
     }
 
+    /// <summary>What a list of one object of a resource is answered, everywhere, a 429 told rather than waited for.</summary>
+    internal async ValueTask<HttpStatusCode> ListStatusAsync(string group, string version, string plural, CancellationToken cancellationToken)
+    {
+        using Response response = await SendAsync(HttpMethod.Get, _server + "/apis/" + group + "/" + version + "/" + plural + "?limit=1", null, RequestKind.Read,
+            "list", plural, cancellationToken, retryThrottled: false).ConfigureAwait(false);
+        return response.StatusCode;
+    }
+
     /// <summary>
     /// Sends a request, with the retries its kind allows. <paramref name="verb"/> and <paramref name="resource"/> name it
     /// in metrics and in its span, <c>k8s patch widgets/status</c> (PLAN §4.6): bounded sets, never a name or a path.
@@ -305,7 +313,7 @@ public sealed partial class KubernetesApi : IDisposable
                 if (wait > TimeSpan.Zero)
                 {
                     _log.Debug($"{method} {resource} waits {wait.TotalMilliseconds:0} ms in the rate limiter.");
-                    await Task.Delay(wait, Options.TimeProvider, cancellationToken).ConfigureAwait(false);
+                    await _rateLimit.WaitAsync(wait, cancellationToken).ConfigureAwait(false);
                 }
             }
 
