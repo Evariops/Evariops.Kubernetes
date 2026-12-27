@@ -61,6 +61,9 @@ public sealed class CrdInstaller
     // How many times a resource just served is asked for, over 1.3 s, before the informers are left to it.
     private const int Asks = 8;
 
+    // The questions of AskAsync together, whatever the lists do: past it the informers find out for themselves.
+    private static readonly TimeSpan AskBound = TimeSpan.FromSeconds(2);
+
     /// <summary>An installer of CRDs.</summary>
     /// <param name="api">The client.</param>
     /// <param name="definitions">The CRDs, each with its name.</param>
@@ -254,9 +257,25 @@ public sealed class CrdInstaller
     /// <summary>
     /// Asks for the resources of the CRDs just served until the API server answers. Established, one is still answered 404,
     /// then 429 with a second to wait, while its storage starts: asked here at short intervals, so that no informer waits
-    /// that second. Any other answer will do, a refusal too: the role may not list everywhere.
+    /// that second. Any other answer will do, a refusal too: the role may not list everywhere. Bounded as a whole by
+    /// <see cref="AskBound"/>: a list that hangs costs its own timeout and its retries, at each question.
     /// </summary>
     private async Task AskAsync(CancellationToken cancellationToken)
+    {
+        using var bound = new CancellationTokenSource(AskBound, _time);
+        using var asking = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, bound.Token);
+        try
+        {
+            await AskEachAsync(asking.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (bound.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            _log.Debug($"The resources of the CRDs just served were not all answered within {AskBound.TotalSeconds:0} s; the gate opens.");
+        }
+        _starting.Clear();
+    }
+
+    private async Task AskEachAsync(CancellationToken cancellationToken)
     {
         foreach (V1CustomResourceDefinition definition in _definitions)
         {
@@ -287,7 +306,6 @@ public sealed class CrdInstaller
                 }
             }
         }
-        _starting.Clear();
     }
 
     private TimeSpan Delay(TimeSpan first, int failures)
