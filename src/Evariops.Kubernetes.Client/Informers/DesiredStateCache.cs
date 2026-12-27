@@ -108,8 +108,9 @@ public sealed class DesiredStateCache<T>
         {
             bytes = File.ReadAllBytes(Path);
         }
-        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            // Absent, or that cannot be read (its rights, a directory in its place): a cache, not a source of truth.
             return false;
         }
         if (SimdJsonSerializer.TryDeserialize(bytes, out Envelope envelope) != SimdJsonError.None
