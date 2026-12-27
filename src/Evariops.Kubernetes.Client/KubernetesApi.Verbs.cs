@@ -429,9 +429,9 @@ public sealed partial class KubernetesApi
         where T : class, IKubernetesResource<T>
     {
         ResourceDescriptor descriptor = T.Descriptor;
-        if (patch.Type == PatchType.Apply && options?.FieldManager is null)
+        if (patch.Type == PatchType.Apply && (options?.FieldManager ?? Options.FieldManager) is null)
         {
-            throw new ArgumentException("Server-side apply needs a field manager.", nameof(options));
+            throw new ArgumentException("Server-side apply needs a field manager: the write's, or the client's.", nameof(options));
         }
         using var content = JsonBodyContent.Of(patch);
         using Response response = await SendAsync(Patch, RequestUri.Of(_server, descriptor, ns, name, subresource, WriteQuery(options, force)),

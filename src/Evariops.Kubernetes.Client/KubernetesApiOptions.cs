@@ -185,9 +185,9 @@ public sealed record KubernetesApiOptions
     public string UserAgent { get; init; } = DefaultUserAgent;
 
     /// <summary>
-    /// The field manager of the writes that name none (create, replace, patch, status): the application's (PLAN F2).
-    /// A server-side apply always names its own. <see langword="null"/> by default: the API server then takes the
-    /// <see cref="UserAgent"/>'s.
+    /// The field manager of the writes that name none (create, replace, patch, status, an apply patch): the
+    /// application's (PLAN F2). <c>ApplyAsync</c> always names its own. <see langword="null"/> by default: the API
+    /// server then takes the <see cref="UserAgent"/>'s, and an apply patch is refused.
     /// </summary>
     public string? FieldManager { get; init; }
 
