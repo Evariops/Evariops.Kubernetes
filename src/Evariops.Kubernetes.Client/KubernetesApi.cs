@@ -47,6 +47,11 @@ public sealed partial class KubernetesApi : IDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         options.Impersonate?.Validate();
+        if (options.InsecureSkipTlsVerify && options.CertificateAuthorities.Count > 0)
+        {
+            // Which one was meant is not known: kubectl refuses it as well.
+            throw new ArgumentException("InsecureSkipTlsVerify and CertificateAuthorities are both set: keep one.", nameof(options));
+        }
         Options = options;
         _server = options.Server.ToString().TrimEnd('/');
         _host = HostOf(options);

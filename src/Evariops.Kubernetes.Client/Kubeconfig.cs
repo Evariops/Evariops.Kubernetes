@@ -18,7 +18,8 @@ public sealed record KubeconfigContext(string Name, string Cluster, string User,
 /// it wins; the current context comes from the first file that sets one. Paths in a file resolve against its directory.
 /// </summary>
 /// <remarks>
-/// Supported: certificate authorities (file or data), client certificates (file or data), tokens, token files,
+/// Supported: certificate authorities (file or data), client certificates (file or data), tokens, token files (which
+/// win over a token, as in client-go),
 /// <c>exec</c> credential plugins, impersonation (<c>as</c>, <c>as-uid</c>, <c>as-groups</c>, <c>as-user-extra</c>, within
 /// the limits of <see cref="Impersonation"/>), <c>tls-server-name</c>, <c>proxy-url</c>, <c>insecure-skip-tls-verify</c>.
 /// <c>auth-provider</c> and basic authentication are refused with a message that says what to use instead.
@@ -187,11 +188,16 @@ public sealed class Kubeconfig
         {
             authorities.ImportFromPemFile(Resolve(caFile, cluster.Directory));
         }
+        bool insecure = (cluster.Value["insecure-skip-tls-verify"] as YamlScalar)?.AsBoolean() == true;
+        if (insecure && authorities.Count > 0)
+        {
+            throw new InvalidOperationException($"The cluster '{selected.Cluster}' sets insecure-skip-tls-verify and a certificate authority, which kubectl refuses too: keep one.");
+        }
         var options = new KubernetesApiOptions
         {
             Server = new Uri(server),
             CertificateAuthorities = authorities,
-            InsecureSkipTlsVerify = (cluster.Value["insecure-skip-tls-verify"] as YamlScalar)?.AsBoolean() == true,
+            InsecureSkipTlsVerify = insecure,
             TlsServerName = cluster.Value.Scalar("tls-server-name"),
             Proxy = cluster.Value.Scalar("proxy-url") is { } proxy ? new Uri(proxy) : null,
             Namespace = selected.Namespace,
@@ -233,14 +239,15 @@ public sealed class Kubeconfig
             }
         }
 
+        // The file first, as client-go: it is read again, the token in the kubeconfig is not.
         IAccessTokenSource? token = null;
-        if (user.Scalar("token") is { Length: > 0 } value)
-        {
-            token = new StaticTokenSource(value);
-        }
-        else if (user.Scalar("tokenFile") is { Length: > 0 } tokenFile)
+        if (user.Scalar("tokenFile") is { Length: > 0 } tokenFile)
         {
             token = new FileTokenSource(Resolve(tokenFile, directory), time);
+        }
+        else if (user.Scalar("token") is { Length: > 0 } value)
+        {
+            token = new StaticTokenSource(value);
         }
         else if (user["exec"] is YamlMapping exec)
         {

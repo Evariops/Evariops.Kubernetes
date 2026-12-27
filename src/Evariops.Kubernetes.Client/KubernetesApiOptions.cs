@@ -129,7 +129,10 @@ public sealed record KubernetesApiOptions
     /// </summary>
     public string? TlsServerName { get; init; }
 
-    /// <summary>Accepts any certificate from the API server. For a test cluster on a workstation, never in a pod.</summary>
+    /// <summary>
+    /// Accepts any certificate from the API server. For a test cluster on a workstation, never in a pod. Refused with
+    /// <see cref="CertificateAuthorities"/>, as kubectl refuses it.
+    /// </summary>
     public bool InsecureSkipTlsVerify { get; init; }
 
     /// <summary>The client certificate, with its private key, when the client authenticates by certificate.</summary>
