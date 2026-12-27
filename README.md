@@ -81,8 +81,8 @@ and scale subresources, finalizers and deletion, the four kinds of patches, serv
 conflicts, selectors, pagination, metadata-only reads, and injected faults (lost requests, hangs, any status). One contract
 suite runs against the fake and against real API servers, and a differential test compares them on random writes.
 
-`TargetGuard` keeps a live suite off clusters nobody named: in a pod, the pod's own cluster; elsewhere, a context named
-in a variable of the application's choosing, or the suite skips. The active kube context is never the fallback.
+`TargetGuard` keeps a live suite off clusters nobody named: a context named in a variable of the application's choosing,
+or `in-cluster` for the pod's own cluster, or the suite skips. The active kube context is never the fallback.
 
 ## Supported versions
 

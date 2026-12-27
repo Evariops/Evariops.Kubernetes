@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography.X509Certificates;
 using Evariops.Kubernetes;
 using Evariops.Kubernetes.Models;
 using Evariops.Kubernetes.Testing;
@@ -17,7 +18,11 @@ double minutes = args.Length > 2 ? double.Parse(args[2], CultureInfo.InvariantCu
 int rate = args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : 100;
 
 KubernetesApiOptions options = Kubeconfig.LoadFile(args[0]).ToOptions() with { RequestTimeout = TimeSpan.FromSeconds(30), RateLimit = null };
-TargetGuard.EnsureLocal(options);
+// The server tools/apiserver started: its authority lies beside the kubeconfig it wrote.
+using (X509Certificate2 authority = X509Certificate2.CreateFromPem(File.ReadAllText(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "pki", "ca.crt"))))
+{
+    TargetGuard.EnsureLocal(options, authority);
+}
 using var api = KubernetesApi.Connect(options);
 string ns = "endurance-" + Guid.NewGuid().ToString("N")[..8];
 await api.CreateAsync(new V1Namespace { Metadata = new V1ObjectMeta { Name = ns } });

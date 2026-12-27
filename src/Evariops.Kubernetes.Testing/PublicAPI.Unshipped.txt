@@ -188,6 +188,7 @@ Evariops.Kubernetes.Testing.TargetGuard.Verdict.InCluster = 0 -> Evariops.Kubern
 Evariops.Kubernetes.Testing.TargetGuard.Verdict.Skip = 2 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
 Evariops.Kubernetes.Testing.TargetGuard.Verdict.UnknownContext = 3 -> Evariops.Kubernetes.Testing.TargetGuard.Verdict
 Evariops.Kubernetes.Testing.TestPods
+const Evariops.Kubernetes.Testing.TargetGuard.InClusterContext = "in-cluster" -> string!
 const Evariops.Kubernetes.Testing.TestPods.PauseImage = "registry.k8s.io/pause:3.10" -> string!
 override Evariops.Kubernetes.Testing.BoundaryNames.Equals(object? obj) -> bool
 override Evariops.Kubernetes.Testing.BoundaryNames.GetHashCode() -> int
@@ -252,6 +253,7 @@ static Evariops.Kubernetes.Testing.TargetGuard.Decide(bool inCluster, string! co
 static Evariops.Kubernetes.Testing.TargetGuard.Decision.operator !=(Evariops.Kubernetes.Testing.TargetGuard.Decision left, Evariops.Kubernetes.Testing.TargetGuard.Decision right) -> bool
 static Evariops.Kubernetes.Testing.TargetGuard.Decision.operator ==(Evariops.Kubernetes.Testing.TargetGuard.Decision left, Evariops.Kubernetes.Testing.TargetGuard.Decision right) -> bool
 static Evariops.Kubernetes.Testing.TargetGuard.EnsureLocal(Evariops.Kubernetes.KubernetesApiOptions! options) -> void
+static Evariops.Kubernetes.Testing.TargetGuard.EnsureLocal(Evariops.Kubernetes.KubernetesApiOptions! options, System.Security.Cryptography.X509Certificates.X509Certificate2! authority) -> void
 static Evariops.Kubernetes.Testing.TargetGuard.Resolve(string! contextVariable, string? danger = null) -> Evariops.Kubernetes.Testing.TargetGuard.Decision
 static Evariops.Kubernetes.Testing.TestPods.Pod(string! ns, string! name, string! image = "registry.k8s.io/pause:3.10", params string![]! command) -> Evariops.Kubernetes.Models.V1Pod!
 ~override Evariops.Kubernetes.Testing.TargetGuard.Decision.Equals(object obj) -> bool

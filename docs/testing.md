@@ -103,9 +103,10 @@ function it is, and the whole reconciler on the fake, with `GetTrace(key)` to se
 
 ## Against a real cluster
 
-**`TargetGuard` keeps a suite off clusters nobody named.** In a pod, it targets the pod's own cluster; elsewhere, a
-context named in a variable of the application's choosing, or the suite skips. The active kube context is never the
-fallback: a developer's current context may be production.
+**`TargetGuard` keeps a suite off clusters nobody named.** The target is named in a variable of the application's
+choosing: a context of the kubeconfig, or `in-cluster` (`TargetGuard.InClusterContext`) for the cluster of the pod the
+suite runs in. Unnamed, the suite skips, in a pod too: a self-hosted runner or a devcontainer names no cluster by being
+one. The active kube context is never the fallback: a developer's current context may be production.
 
 ```csharp
 TargetGuard.Decision target = TargetGuard.Resolve("SHOP_E2E_CONTEXT");
@@ -113,6 +114,10 @@ Assert.SkipWhen(target.Verdict == TargetGuard.Verdict.Skip, target.Message);
 using var api = new KubernetesApi(target.Options());
 string[] kubectl = ["get", "pods", .. target.KubectlArguments()];   // --kubeconfig and --context, explicit
 ```
+
+A suite that starts its own API server checks that it talks to it and to nothing else: `TargetGuard.EnsureLocal(options,
+authority)` wants a loopback address and the authority the server was started with, trusted alone. The address alone
+(`EnsureLocal(options)`) lets a tunnel to another cluster through, `ssh -L` or `kubectl port-forward`.
 
 The helpers of `Testing.Cluster` are the waits and actions such suites keep rewriting:
 

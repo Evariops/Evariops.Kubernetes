@@ -152,7 +152,7 @@ public sealed class ClusterHelperTests : IDisposable
         TargetGuard.Decision decision = TargetGuard.Decide(false, "TESTS_CONTEXT", "kind-e2e", ["kind-e2e", "prod"], "prod");
         IReadOnlyList<string> arguments = decision.KubectlArguments();
         Assert.Equal(["--context", "kind-e2e"], arguments.Skip(arguments.Count - 2));
-        Assert.Empty(TargetGuard.Decide(true, "TESTS_CONTEXT", null, [], null).KubectlArguments());
+        Assert.Empty(TargetGuard.Decide(true, "TESTS_CONTEXT", TargetGuard.InClusterContext, [], null).KubectlArguments());
         Assert.Throws<InvalidOperationException>(() => TargetGuard.Decide(false, "TESTS_CONTEXT", null, ["prod"], "prod").KubectlArguments());
     }
 }

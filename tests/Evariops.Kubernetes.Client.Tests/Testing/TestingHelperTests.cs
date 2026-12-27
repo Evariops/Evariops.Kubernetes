@@ -1,5 +1,7 @@
 using System.Net;
+using System.Security.Cryptography.X509Certificates;
 using Evariops.Kubernetes.Authentication;
+using Evariops.Kubernetes.Client.Tests.Connection;
 using Evariops.Kubernetes.Models;
 using Evariops.Kubernetes.Testing;
 
@@ -117,8 +119,19 @@ public sealed class TargetGuardTests
     }
 
     [Fact]
-    public void In_a_pod_no_variable_is_needed()
-        => Assert.Equal(TargetGuard.Verdict.InCluster, TargetGuard.Decide(true, Variable, null, [], null).Verdict);
+    public void In_a_pod_its_cluster_is_the_target_once_named_and_only_there()
+    {
+        // A self-hosted runner, a devcontainer: being in a pod names no cluster.
+        TargetGuard.Decision unnamed = TargetGuard.Decide(true, Variable, null, Contexts, null);
+        Assert.Equal(TargetGuard.Verdict.Skip, unnamed.Verdict);
+        Assert.Contains($"{Variable}={TargetGuard.InClusterContext}", unnamed.Message, StringComparison.Ordinal);
+
+        Assert.Equal(TargetGuard.Verdict.InCluster, TargetGuard.Decide(true, Variable, TargetGuard.InClusterContext, [], null).Verdict);
+        Assert.Equal(TargetGuard.Verdict.ExplicitContext, TargetGuard.Decide(true, Variable, "kind-garnet-e2e", Contexts, null).Verdict);
+        TargetGuard.Decision outside = TargetGuard.Decide(false, Variable, TargetGuard.InClusterContext, Contexts, "admin@turing");
+        Assert.Equal(TargetGuard.Verdict.UnknownContext, outside.Verdict);
+        Assert.Contains("does not run in one", outside.Message, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void Without_any_kubeconfig_it_still_skips()
@@ -137,4 +150,21 @@ public sealed class TargetGuardTests
     [InlineData("https://k8s.prod.example:6443")]
     public void Any_other_server_is_not(string server)
         => Assert.Throws<InvalidOperationException>(() => TargetGuard.EnsureLocal(new KubernetesApiOptions { Server = new Uri(server) }));
+
+    [Fact]
+    public void A_tunnel_to_another_cluster_is_local_by_its_address_and_not_by_its_authority()
+    {
+        using X509Certificate2 ours = X509Certificate2.CreateFromPem(Pki.Create().CaPem);
+        using X509Certificate2 theirs = X509Certificate2.CreateFromPem(Pki.Create().CaPem);
+        var started = new KubernetesApiOptions { Server = new Uri("https://127.0.0.1:6443"), CertificateAuthorities = [ours] };
+        TargetGuard.EnsureLocal(started, ours);
+
+        // ssh -L 6443:prod:6443, with the kubeconfig of that cluster: the same address, another authority.
+        Assert.Throws<InvalidOperationException>(() => TargetGuard.EnsureLocal(started with { CertificateAuthorities = [theirs] }, ours));
+        Assert.Throws<InvalidOperationException>(() => TargetGuard.EnsureLocal(started with { CertificateAuthorities = [ours, theirs] }, ours));
+        Assert.Throws<InvalidOperationException>(() => TargetGuard.EnsureLocal(started with { CertificateAuthorities = [], InsecureSkipTlsVerify = true }, ours));
+        Assert.Throws<InvalidOperationException>(() => TargetGuard.EnsureLocal(started with { Server = new Uri("https://10.0.0.1:6443") }, ours));
+        // The fake has no authority: its address is enough.
+        TargetGuard.EnsureLocal(new KubernetesApiOptions { Server = new Uri("https://fake-api-server.invalid") }, ours);
+    }
 }
