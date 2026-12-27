@@ -325,7 +325,10 @@ public static class ClusterNodes
 /// <summary>Who leads, read from a lease (PLAN L9).</summary>
 public static class ClusterLeases
 {
-    /// <summary>The pod that holds a lease, its identity a pod's name in the lease's namespace, as the elector writes it.</summary>
+    /// <summary>
+    /// The pod that holds a lease, in the lease's namespace: its identity is the pod's incarnation, <c>{name}_{uid}</c>, as
+    /// the hosted elector writes it, or a pod's name.
+    /// </summary>
     /// <param name="api">The client.</param>
     /// <param name="ns">The lease's namespace.</param>
     /// <param name="lease">The lease.</param>
@@ -335,9 +338,14 @@ public static class ClusterLeases
     {
         ArgumentNullException.ThrowIfNull(api);
         V1Lease? held = await api.GetAsync<V1Lease>(ns, lease, cancellationToken).ConfigureAwait(false);
-        return held?.Spec?.HolderIdentity is { Length: > 0 } holder
-            ? await api.GetAsync<V1Pod>(ns, holder, cancellationToken).ConfigureAwait(false)
-            : null;
+        if (held?.Spec?.HolderIdentity is not { Length: > 0 } holder)
+        {
+            return null;
+        }
+        (string name, string? uid) = Pods.PodIdentity.OfHolder(holder);
+        V1Pod? pod = await api.GetAsync<V1Pod>(ns, name, cancellationToken).ConfigureAwait(false);
+        // Another pod under the same name, recreated since: not the holder.
+        return uid is null || pod?.Metadata?.Uid == uid ? pod : null;
     }
 }
 

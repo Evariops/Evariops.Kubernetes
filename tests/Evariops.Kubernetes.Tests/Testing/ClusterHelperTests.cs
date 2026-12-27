@@ -105,6 +105,13 @@ public sealed class ClusterHelperTests : IDisposable
         Assert.Equal("operator-1", (await _api.LeaderPodAsync("ops", "operator", Ct))!.Metadata!.Name);
         Assert.Null(await _api.LeaderPodAsync("ops", "idle", Ct));
         Assert.Null(await _api.LeaderPodAsync("ops", "missing", Ct));
+
+        // The hosted elector's identity, the pod's incarnation: that pod, and not another of its name.
+        string uid = _server.Seed(TestPods.Pod("ops", "operator-2")).Metadata!.Uid!;
+        _server.Seed(new V1Lease { Metadata = new V1ObjectMeta { Name = "incarnation", Namespace = "ops" }, Spec = new V1LeaseSpec { HolderIdentity = "operator-2_" + uid } });
+        _server.Seed(new V1Lease { Metadata = new V1ObjectMeta { Name = "replaced", Namespace = "ops" }, Spec = new V1LeaseSpec { HolderIdentity = "operator-2_0f8fad5b-d9cb-469f-a165-70867728950e" } });
+        Assert.Equal("operator-2", (await _api.LeaderPodAsync("ops", "incarnation", Ct))!.Metadata!.Name);
+        Assert.Null(await _api.LeaderPodAsync("ops", "replaced", Ct));
     }
 
     [Fact]

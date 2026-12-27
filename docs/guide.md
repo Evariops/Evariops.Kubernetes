@@ -333,7 +333,8 @@ failing the same way, and `TraceStamp` carries a trace from the writer of a chan
 
 ## Pods and certificates
 
-- `PodIdentity` reads the downward API; `StatefulSetOrdinal`, `ContainerLimits` and `CpuQuota` what a pod is given.
+- `PodIdentity` reads the downward API, and `PodIdentity.Incarnation` (`{name}_{uid}`) is the identity of a lease holder;
+  `StatefulSetOrdinal`, `ContainerLimits` and `CpuQuota` what a pod is given.
 - `MountedSecret` follows a mounted Secret's rotations; `MountedCertificate` serves a rotating certificate.
 - `DrainCoordinator` drains a pod at `preStop`: readiness first, then new work refused, then the work in flight awaited.
 - `CertificateAuthority`, `SecretBackedAuthority`: an authority kept in a Secret. `CertificateRequester` asks the
