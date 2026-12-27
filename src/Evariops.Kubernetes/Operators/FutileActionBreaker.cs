@@ -30,6 +30,9 @@ public sealed class FutileActionBreaker
 
     private readonly ConcurrentDictionary<string, State> _state = new(StringComparer.Ordinal);
     private readonly TimeProvider _time;
+    // Every time here is on the monotonic clock, from _origin: a step of the wall clock neither stretches a cooldown nor
+    // ends it early.
+    private readonly long _origin;
     private long _lastSweep;
 
     /// <summary>A breaker.</summary>
@@ -37,8 +40,10 @@ public sealed class FutileActionBreaker
     public FutileActionBreaker(TimeProvider? time = null)
     {
         _time = time ?? TimeProvider.System;
-        _lastSweep = _time.GetUtcNow().UtcTicks;
+        _origin = _time.GetTimestamp();
     }
+
+    private TimeSpan Now => _time.GetElapsedTime(_origin);
 
     /// <summary>How many pairs are tracked.</summary>
     public int Tracked => _state.Count;
@@ -49,9 +54,9 @@ public sealed class FutileActionBreaker
     /// <returns>The pair's key.</returns>
     public static string KeyFor(string action, string target) => string.Concat(action, "|", target);
 
-    private sealed record State(int Failures, int Applied, DateTimeOffset? LastApplied, DateTimeOffset? CoolingUntil, TimeSpan Cooldown, string? Reason)
+    private sealed record State(int Failures, int Applied, TimeSpan? LastApplied, TimeSpan? CoolingUntil, TimeSpan Cooldown, string? Reason)
     {
-        public DateTimeOffset Touched { get; init; }
+        public TimeSpan Touched { get; init; }
 
         public string? Incarnation { get; init; }
 
@@ -67,7 +72,7 @@ public sealed class FutileActionBreaker
     /// <returns>Whether it cools down.</returns>
     public bool IsCoolingDown(string pair, string? incarnation = null)
     {
-        DateTimeOffset now = _time.GetUtcNow();
+        TimeSpan now = Now;
         Sweep(now);
         if (!_state.TryGetValue(pair, out State? state))
         {
@@ -96,7 +101,7 @@ public sealed class FutileActionBreaker
     /// <returns>The time left, or <see langword="null"/>.</returns>
     public TimeSpan? CooldownRemaining(string pair)
     {
-        DateTimeOffset now = _time.GetUtcNow();
+        TimeSpan now = Now;
         return _state.TryGetValue(pair, out State? state) && state.CoolingUntil is { } until && until > now ? until - now : null;
     }
 
@@ -110,7 +115,7 @@ public sealed class FutileActionBreaker
     /// <param name="incarnation">The target's process, when known.</param>
     public void RecordApplied(string pair, string? incarnation = null)
     {
-        DateTimeOffset now = _time.GetUtcNow();
+        TimeSpan now = Now;
         Sweep(now);
         _state.AddOrUpdate(pair,
             static (_, a) => new State(0, 1, a.Now, null, InitialCooldown, null) { Touched = a.Now, Incarnation = a.Incarnation },
@@ -146,7 +151,7 @@ public sealed class FutileActionBreaker
     /// <param name="incarnation">The target's process, when known.</param>
     public void RecordFailure(string pair, string? reason = null, TimeSpan? maxCooldown = null, string? incarnation = null)
     {
-        DateTimeOffset now = _time.GetUtcNow();
+        TimeSpan now = Now;
         Sweep(now);
         TimeSpan cap = maxCooldown is { } m && m < MaxCooldown ? m : MaxCooldown;
         TimeSpan initial = InitialCooldown < cap ? InitialCooldown : cap;
@@ -173,10 +178,10 @@ public sealed class FutileActionBreaker
             (Now: now, Incarnation: incarnation, Reason: reason, Initial: initial, Cap: cap));
     }
 
-    private void Sweep(DateTimeOffset now)
+    private void Sweep(TimeSpan now)
     {
         long last = Interlocked.Read(ref _lastSweep);
-        if (now.UtcTicks - last < SweepPeriod.Ticks || Interlocked.CompareExchange(ref _lastSweep, now.UtcTicks, last) != last)
+        if (now.Ticks - last < SweepPeriod.Ticks || Interlocked.CompareExchange(ref _lastSweep, now.Ticks, last) != last)
         {
             return;
         }
