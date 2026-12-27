@@ -12,6 +12,35 @@ namespace Evariops.Kubernetes.Client.Tests.Connection;
 /// <summary>What the client's connections ask of a server and of a proxy, as seen on the wire.</summary>
 public sealed class HandlerTests
 {
+    [Fact]
+    public void The_connections_a_rotation_replaced_are_kept_for_a_few_rotations_then_closed()
+    {
+        using var directory = new TempDirectory();
+        directory.Write("token", "the-token");
+        directory.Write("ca.crt", Pki.Create().CaPem);
+        KubernetesApiOptions options = KubernetesApiOptions.InPod(directory.Path, "localhost", 6443);
+        using var connections = new Internal.Connections(options);
+        var generations = new List<HttpMessageInvoker> { connections.Current };
+        for (int rotation = 0; rotation <= Internal.Connections.MaxReplaced; rotation++)
+        {
+            directory.Write("ca.crt", Pki.Create().CaPem);
+            Assert.True(connections.ReadAuthoritiesAgain(options));
+            generations.Add(connections.Current);
+        }
+
+        // The oldest is closed; the others still carry what they opened.
+        Assert.Throws<ObjectDisposedException>(() => Send(generations[0]));
+        Assert.IsNotType<ObjectDisposedException>(Record.Exception(() => Send(generations[1])));
+
+        static void Send(HttpMessageInvoker invoker)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "https://localhost:1/");
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            _ = invoker.SendAsync(request, cancelled.Token);
+        }
+    }
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // From the protocol's 64 KiB, a page of 1 MiB took five round trips.
