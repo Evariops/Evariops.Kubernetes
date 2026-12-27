@@ -247,6 +247,28 @@ public sealed partial class EventRecorderTests : IDisposable
         await run;
     }
 
+    [Fact]
+    public async Task A_step_back_of_the_wall_clock_holds_no_event_back()
+    {
+        Gadget gadget = await GadgetAsync();
+        var clock = new SteppedClock(_time);
+        using KubernetesApi api = _server.CreateClient(o => o with { ReadRetries = 0, RequestTimeout = Timeout.InfiniteTimeSpan, TimeProvider = clock });
+        var recorder = new EventRecorder(api, new EventRecorderOptions { ReportingController = Controller, ReportingInstance = "gadgets-0", WritesPerSecond = 1, Burst = 1 });
+        recorder.Normal(gadget, "Before", "x");
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        Task run = recorder.RunAsync(stop.Token);
+        await Wait.Until(() => Writes("create") == 1, "the first written");
+
+        // Ten minutes back on the wall clock: the rate is measured on the monotonic one, which went a second on.
+        clock.StepWall(TimeSpan.FromMinutes(-10));
+        _time.Advance(TimeSpan.FromSeconds(1));
+        recorder.Normal(gadget, "After", "x");
+        await Wait.Until(() => Writes("create") == 2, "the second a second later");
+
+        await stop.CancelAsync();
+        await run;
+    }
+
     [Theory]
     [InlineData("web", "web")]
     [InlineData("Web_Server", "web-server")]
